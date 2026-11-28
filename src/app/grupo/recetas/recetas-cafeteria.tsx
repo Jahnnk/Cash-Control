@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Archive, ArchiveRestore, ChevronDown, Download, FileText, Loader2, Plus } from "lucide-react";
+import { Archive, ArchiveRestore, ChevronDown, Download, FileText, Loader2 } from "lucide-react";
 import { archivarReceta, marcarRecetaRevisada, type Revisada, getRecetasCafeteria } from "@/app/actions/recetas";
 import { soles4 } from "@/components/buscador-costo";
 import { Pastilla } from "@/components/productos/ui";
@@ -37,6 +37,18 @@ export function RecetasCafeteria({ abiertaDesdeInicio = false }: { abiertaDesdeI
   const [soloSinRevisar, setSoloSinRevisar] = useState(false);
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [precioCarta, setPrecioCarta] = useState<{ cartaRef: string; carta?: number } | undefined>(undefined);
+
+  // «Nueva receta» (arriba) → producto o sub-receta de cafetería: llega con ?nueva=1 y abre el editor en blanco.
+  useEffect(() => {
+    if (!cat) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("nueva") !== "1") return;
+    url.searchParams.delete("nueva");
+    window.history.replaceState(null, "", url);
+    /* eslint-disable-next-line react-hooks/set-state-in-effect -- abrir una vez al llegar */
+    setPrecioCarta(undefined);
+    setBorrador({ id: null, nombre: "", tipo: "producto", categoria: null, detalle: { rendimiento: 1, merma: 0, ingredientes: [] }, reemplaza: null });
+  }, [cat]);
 
   const cargar = useCallback(async () => {
     const r = await getRecetasCafeteria();
@@ -173,10 +185,6 @@ export function RecetasCafeteria({ abiertaDesdeInicio = false }: { abiertaDesdeI
                   <input type="checkbox" checked={soloRevisar} onChange={(e) => setSoloRevisar(e.target.checked)} />
                   Solo las que hay que revisar ({nRevisar})
                 </label>
-                <button type="button" onClick={() => { setPrecioCarta(undefined); setBorrador({ id: null, nombre: "", tipo: "producto", categoria: null, detalle: { rendimiento: 1, merma: 0, ingredientes: [] }, reemplaza: null }); }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-primary border border-primary/40 bg-white hover:bg-emerald-50 rounded-lg">
-                  <Plus className="w-3.5 h-3.5" /> Receta o sub-receta nueva
-                </button>
               </div>
               {secciones.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-gray-50/60 px-3 py-2">
@@ -203,6 +211,7 @@ export function RecetasCafeteria({ abiertaDesdeInicio = false }: { abiertaDesdeI
         <EditorReceta
           sede="cafeterias"
           precios={precioCarta}
+          secciones={[...new Set(cat.carta.map((c) => c.seccion).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b, "es"))}
           onPrecioGuardado={() => void cargar()}
           borrador={borrador}
           catalogo={cat.efectivo}

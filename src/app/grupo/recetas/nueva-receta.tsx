@@ -39,7 +39,7 @@ const etiqueta = "text-[11px] uppercase tracking-wide text-gray-500";
 const CLASES: { valor: Clase; titulo: string; texto: string; icono: typeof Layers }[] = [
   { valor: "sub", titulo: "Sub-receta de Atelier", texto: "Frosting, masa, relleno. El costo sale por kg.", icono: Layers },
   { valor: "atelier", titulo: "Producto de Atelier", texto: "Casitas de jengibre, tortas, panes. El costo sale por unidad.", icono: CakeSlice },
-  { valor: "cafeteria", titulo: "Producto de cafetería", texto: "Sánguche, bebida. Se prepara en la tienda.", icono: Coffee },
+  { valor: "cafeteria", titulo: "Producto o sub-receta de cafetería", texto: "Sánguche, bebida, salsa. Se abre en Recetas Cafeterías.", icono: Coffee },
 ];
 
 export function NuevaReceta() {
@@ -256,7 +256,11 @@ export function AsistenteReceta({ onCerrar, inicial }: { onCerrar: () => void; i
             <div className="grid gap-3 sm:grid-cols-3">
               {CLASES.map(({ valor, titulo, texto, icono: Icono }) => (
                 <button key={valor} type="button"
-                  onClick={() => { if (valor !== clase) { setFilas([filaVacia()]); setExtras([]); } setClase(valor); setPaso(2); }}
+                  onClick={() => {
+                    // Lo de las cafeterías se crea en Recetas Cafeterías (28-nov-2026: un solo camino, con ficha y recetario).
+                    if (valor === "cafeteria") { window.location.assign("/grupo/recetas?recetas=cafeterias&nueva=1"); return; }
+                    if (valor !== clase) { setFilas([filaVacia()]); setExtras([]); } setClase(valor); setPaso(2);
+                  }}
                   className="text-left rounded-xl border border-gray-200 hover:border-primary hover:bg-emerald-50/40 p-4 space-y-1">
                   <Icono className="w-5 h-5 text-primary" />
                   <div className="text-sm font-semibold text-gray-900">{titulo}</div>
