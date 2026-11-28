@@ -170,6 +170,22 @@ export async function guardarPrecioVenta(input: {
     return { ok: true };
   }
   if (input.campo !== "interno" && input.campo !== "carta") return { ok: false, error: "Precio inválido." };
+  // Precio interno de algo de Atelier que no está en la carta (frosting en manga, sub-receta): va a precios_internos.
+  if (input.campo === "interno" && !(typeof input.cartaRef === "string" && input.cartaRef.trim())) {
+    const ref = typeof input.b2bRef === "string" ? input.b2bRef.trim().slice(0, 40) : "";
+    if (!ref) return { ok: false, error: "Falta la receta del producto." };
+    const quien = role.nombre ?? (role.quien === "kelly" ? "Kelly" : "Jahnn");
+    try {
+      await sql`
+        INSERT INTO precios_internos (ref, precio, actualizado_por) VALUES (${ref}, ${precio}, ${quien})
+        ON CONFLICT (ref) DO UPDATE SET precio = EXCLUDED.precio, actualizado_por = EXCLUDED.actualizado_por, actualizado_el = now()`;
+    } catch (e) {
+      console.error("[guardarPrecioVenta:interno]", e);
+      return { ok: false, error: /precios_internos.*does not exist/i.test(String(e)) ? "Falta crear la tabla de precios internos." : "No se pudo guardar el precio interno." };
+    }
+    revalidatePath("/grupo/recetas");
+    return { ok: true };
+  }
   const ref = typeof input.cartaRef === "string" ? input.cartaRef.trim() : "";
   if (!ref) return { ok: false, error: "No está en la carta: agrégalo en Carta de las cafeterías." };
   const anterior = (await leerCambiosCarta(sql)).find((c) => c.ref === ref);

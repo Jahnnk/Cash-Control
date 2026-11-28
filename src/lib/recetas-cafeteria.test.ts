@@ -66,3 +66,21 @@ describe("costear con la lista de las cafeterías", () => {
     expect(s.reemplaza).toBe("CF-001");
   });
 });
+
+import { recetasAtelierParaCafeterias } from "./recetas-cafeteria";
+describe("recetas de Atelier para las cafeterías (28-nov-2026)", () => {
+  const atelier = [
+    { ref: "AT-001", tipo: "producto" as const, nombre: "Ya en la carta", categoria: null, unidad: "und" as const, costo: 2 },
+    { ref: "REC:9", tipo: "producto" as const, nombre: "Manga", categoria: null, unidad: "und" as const, costo: 1.8, origen: "sistema" as const, reemplaza: "AT-002" },
+    { ref: "REC:10", tipo: "preparacion" as const, nombre: "Crema", categoria: null, unidad: "kg" as const, costo: 10, origen: "sistema" as const },
+    { ref: "X1", tipo: "insumo" as const, nombre: "Harina", categoria: null, unidad: "kg" as const, costo: 3 },
+    { ref: "REC:11", tipo: "producto" as const, nombre: "Archivada", categoria: null, unidad: "und" as const, costo: 1, origen: "sistema" as const },
+  ];
+  const r = recetasAtelierParaCafeterias(atelier, new Set(["AT-001"]), new Map([["AT-002", 3.5]]), new Set(["REC:11"]), (c) => c * 2.5);
+  it("sin lo de la carta, sin insumos ni archivadas; precio guardado o sugerido marcado", () => {
+    expect(r).toEqual([
+      { ref: "AT-002", nombre: "Manga", interno: 3.5, unidad: "und" },
+      { ref: "ATR:10", nombre: "Crema (precio interno sugerido)", interno: 25, unidad: "kg" },
+    ]);
+  });
+});

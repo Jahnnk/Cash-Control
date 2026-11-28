@@ -37,6 +37,15 @@ async function leerArchivadas(bId: number): Promise<string[]> {
   }
 }
 
+/** Precios internos de lo de Atelier que no está en la carta (28-nov-2026). Sin la tabla, ninguno. */
+async function leerPreciosInternos(q: typeof sql): Promise<{ ref: string; precio: number }[]> {
+  try {
+    return (await q`SELECT ref, precio::float AS precio FROM precios_internos`) as { ref: string; precio: number }[];
+  } catch {
+    return [];
+  }
+}
+
 /** Recetas revisadas (27-nov-2026), por ref: quién y cuándo. Sin la tabla, ninguna. */
 export type Revisada = { el: string; por: string };
 async function leerRevisadas(bId: number): Promise<Record<string, Revisada>> {
@@ -264,6 +273,8 @@ export async function getPreciosVenta(): Promise<{ ok: true; precios: Record<str
     const out: Record<string, PreciosVenta> = {};
     const poner = (ref: string, p: PreciosVenta) => { out[ref] = { ...out[ref], ...p }; };
     for (const r of b2b) if (r.precio > 0) poner(r.ref, { b2b: r.precio });
+    // Precio interno de lo que no está en la carta (28-nov-2026); lo de la carta, abajo, manda.
+    for (const r of await leerPreciosInternos(sql)) poner(r.ref, { interno: r.precio });
     const recetaDe = new Map(cambios.filter((c) => c.nuevo && c.receta?.tipo === "atelier" && c.receta.recetaRef).map((c) => [c.ref, (c.receta as { recetaRef: string }).recetaRef]));
     for (const c of carta) {
       // Lo del exhibidor (fuera de la carta digital) también se vende al público: su ruta usa sus precios (26-nov-2026).

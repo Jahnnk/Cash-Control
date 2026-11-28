@@ -22,9 +22,32 @@ import { refDeReceta } from "@/lib/recetas";
 export const CAFETERIAS = 2;
 
 export type InsumoCafeteria = { sku: string; nombre: string; unidad: "kg" | "l" | "und"; precio: number };
-export type ProductoAtelier = { ref: string; nombre: string; interno: number };
+export type ProductoAtelier = { ref: string; nombre: string; interno: number; /** und (por defecto) o kg/l: sub-recetas. */ unidad?: "und" | "kg" | "l" };
 
 export const CATEGORIA_ATELIER = "De Atelier (precio interno)";
+
+/**
+ * Las demás recetas de Atelier para la lista de las cafeterías (28-nov-2026: «que me permita jalar cualquier receta o
+ * sub-receta de Atelier»): lo que no está en la carta, a su precio interno guardado o, si no tiene, al sugerido (meta
+ * de Atelier), marcado en el nombre. La ref es la de su ruta de precios (la del Excel o REC:n → ATR:n, para no
+ * confundirla con las recetas de las cafeterías).
+ */
+export function recetasAtelierParaCafeterias(
+  atelier: CostoPreparacion[], yaEstan: Set<string>, internos: Map<string, number>, archivadas: Set<string>,
+  sugerido: (costo: number) => number,
+): ProductoAtelier[] {
+  const out: ProductoAtelier[] = [];
+  for (const i of atelier) {
+    if (i.tipo === "insumo" || !(i.costo > 0) || archivadas.has(i.ref)) continue;
+    const clave = i.reemplaza ?? i.ref;
+    if (yaEstan.has(clave) || yaEstan.has(i.ref)) continue;
+    const ref = clave.startsWith("REC:") ? `ATR:${clave.slice(4)}` : clave;
+    const guardado = internos.get(clave);
+    const unidad = i.unidad === "kg" || i.unidad === "l" ? i.unidad : "und";
+    out.push({ ref, nombre: guardado ? i.nombre : `${i.nombre} (precio interno sugerido)`, interno: guardado ?? sugerido(i.costo), unidad });
+  }
+  return out;
+}
 
 /** La lista base de costos de las cafeterías (sin sus recetas). */
 export function catalogoBaseCafeteria(insumos: InsumoCafeteria[], atelier: ProductoAtelier[]): CostoPreparacion[] {
@@ -39,7 +62,7 @@ export function catalogoBaseCafeteria(insumos: InsumoCafeteria[], atelier: Produ
   for (const a of atelier) {
     if (!(a.interno > 0) || vistos.has(a.ref)) continue;
     vistos.add(a.ref);
-    out.push({ ref: a.ref, tipo: "producto", nombre: a.nombre, categoria: CATEGORIA_ATELIER, unidad: "und", costo: a.interno });
+    out.push({ ref: a.ref, tipo: "producto", nombre: a.nombre, categoria: CATEGORIA_ATELIER, unidad: a.unidad ?? "und", costo: a.interno });
   }
   return out;
 }

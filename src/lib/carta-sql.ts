@@ -12,7 +12,8 @@ import { ajustarDesglose } from "@/lib/productos/precios-vigentes";
 import { claveInsumo, leerArchivados, leerCatalogo, leerPreciosVigentes } from "@/lib/catalogo-costos-sql";
 import { costoTienda } from "@/lib/productos/receta-carta";
 import { catalogoEfectivo, type RecetaSistema } from "@/lib/recetas";
-import { CAFETERIAS, catalogoBaseCafeteria } from "@/lib/recetas-cafeteria";
+import { CAFETERIAS, catalogoBaseCafeteria, recetasAtelierParaCafeterias, type ProductoAtelier } from "@/lib/recetas-cafeteria";
+import { METAS, precioPorMargen } from "@/lib/precios-sugeridos";
 import type { CostoPreparacion, DetalleReceta } from "@/lib/costos-preparaciones";
 import type { PrecioVigente } from "@/lib/productos/precios-vigentes";
 
@@ -40,12 +41,24 @@ async function leerRecetasCafeteria(sql: Sql): Promise<RecetaSistema[]> {
   }
 }
 
+/** Las recetas de Atelier que no están en la carta, para la lista de las cafeterías (28-nov-2026). */
+function masAtelierDe(carta: CostoCarta[], atelier: CostoPreparacion[], internos: { ref: string; precio: number }[], arch: { ref: string }[]): ProductoAtelier[] {
+  const yaEstan = new Set(carta.filter((c) => c.ref.startsWith("AT-") && c.costo > 0).map((c) => c.ref));
+  return recetasAtelierParaCafeterias(atelier, yaEstan, new Map(internos.map((x) => [x.ref, x.precio])),
+    new Set(arch.map((a) => a.ref)), (costo) => precioPorMargen(costo, METAS.margenInterno));
+}
+const leerInternos = (sql: Sql) => (sql`SELECT ref, precio::float AS precio FROM precios_internos` as unknown as Promise<{ ref: string; precio: number }[]>).catch(() => []);
+const leerArchAtelier = (sql: Sql) => (sql`SELECT ref FROM recetas_archivadas WHERE business_id = 1` as unknown as Promise<{ ref: string }[]>).catch(() => []);
+
 /** La lista de costos de las cafeterías: sus insumos, lo de Atelier a precio interno y sus recetas (lib/recetas-cafeteria.ts). */
-function catalogoCafeteria(carta: CostoCarta[], vigentes: PrecioVigente[], recetas: RecetaSistema[]) {
-  const base = catalogoBaseCafeteria(
-    vigentes.filter((v) => v.origen === "Cafetería"),
-    carta.filter((c) => c.ref.startsWith("AT-") && c.costo > 0).map((c) => ({ ref: c.ref, nombre: c.nombre, interno: c.costo })),
-  );
+function catalogoCafeteria(carta: CostoCarta[], vigentes: PrecioVigente[], recetas: RecetaSistema[], masAtelier: ProductoAtelier[] = [], atelier: CostoPreparacion[] = []) {
+  // La unidad de lo de Atelier sale de su receta: «Crema Pastelera (kg)» se vende por kilo, no por unidad (28-nov-2026).
+  const unidadAt = new Map(atelier.map((i) => [i.reemplaza ?? i.ref, i.unidad]));
+  const deCarta = carta.filter((c) => c.ref.startsWith("AT-") && c.costo > 0).map((c) => {
+    const u = unidadAt.get(c.ref);
+    return { ref: c.ref, nombre: c.nombre, interno: c.costo, unidad: u === "kg" || u === "l" ? u : "und" as const };
+  });
+  const base = catalogoBaseCafeteria(vigentes.filter((v) => v.origen === "Cafetería"), [...deCarta, ...masAtelier]);
   return { base, efectivo: catalogoEfectivo(base, recetas) };
 }
 
@@ -60,11 +73,14 @@ export type CatalogoCafeteria = {
 };
 
 export async function leerCatalogoCafeteria(sql: Sql): Promise<CatalogoCafeteria> {
-  const [carta, { vigentes }, recetas, archivados, excel] = await Promise.all([
+  const [carta, { vigentes }, recetas, archivados, excel, atelier, internos, archAtelier] = await Promise.all([
     leerCarta(sql), leerPreciosVigentes(sql), leerRecetasCafeteria(sql), leerArchivados(sql),
     (sql`SELECT ref, costo::float AS costo FROM costos_carta` as unknown as Promise<{ ref: string; costo: number }[]>).catch(() => []),
+    leerCatalogo(sql, 1).then((c) => c.efectivo).catch(() => [] as CostoPreparacion[]),
+    leerInternos(sql), leerArchAtelier(sql),
   ]);
-  const { base, efectivo } = catalogoCafeteria(carta, vigentes, recetas);
+  const masAtelier = masAtelierDe(carta, atelier, internos, archAtelier);
+  const { base, efectivo } = catalogoCafeteria(carta, vigentes, recetas, masAtelier, atelier);
   const costoExcel = new Map(excel.map((e) => [e.ref, e.costo]));
   return {
     base, recetas, efectivo,
@@ -103,6 +119,7 @@ export async function leerCartaConCostos(sql: Sql): Promise<{ costos: CostoCarta
     leerCambiosCarta(sql),
     leerRecetasCafeteria(sql),
   ]);
+  const [internosAt, archAt] = recetasCafeteria.length > 0 ? await Promise.all([leerInternos(sql), leerArchAtelier(sql)]) : [[], []];
   const recetas = new Map(cambios.filter((c) => c.nuevo && c.receta).map((c) => [c.ref, c.receta!]));
   for (const c of costos) {
     if (!c.desglose || c.desglose.length === 0 || recetas.has(c.ref)) continue;
@@ -125,7 +142,7 @@ export async function leerCartaConCostos(sql: Sql): Promise<{ costos: CostoCarta
   // Recetas de las cafeterías (26-nov-2026): el producto de la carta que tiene receta cuesta lo que dice su
   // receta, con los precios de hoy (el desglose por insumo se escala al costo nuevo).
   if (recetasCafeteria.length > 0) {
-    const { efectivo } = catalogoCafeteria(costos, vigentes, recetasCafeteria);
+    const { efectivo } = catalogoCafeteria(costos, vigentes, recetasCafeteria, masAtelierDe(costos, catalogoAtelier, internosAt, archAt), catalogoAtelier);
     const porCarta = new Map(efectivo.filter((i) => i.origen === "sistema" && i.reemplaza).map((i) => [i.reemplaza!, i.costo]));
     for (const c of costos) {
       const nuevo = porCarta.get(c.ref);
