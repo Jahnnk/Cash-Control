@@ -187,8 +187,13 @@ function NodoSim({ titulo, real, valor, onValor, utilidad, m, meta, etiquetaMarg
 }
 
 /** Producto de Atelier: costo → cafeterías → público, y costo → B2B. */
-export function RutaPreciosAtelier({ costo, interno, carta, b2b, editables, onGuardar }: {
+export function RutaPreciosAtelier({ costo, interno, carta, b2b, editables, onGuardar, alPublico = true }: {
   costo: number; interno: PrecioRuta; carta: PrecioRuta; b2b: PrecioRuta;
+  /**
+   * false = lo que Atelier vende a las cafeterías como insumo (frosting en manga, mermelada): no se vende al público,
+   * así que el precio de carta no se muestra salvo que se pida (28-nov-2026).
+   */
+  alPublico?: boolean;
   /** Qué precios se pueden cambiar aquí (interno y carta solo si está en la carta). */
   editables?: Partial<Record<CampoPrecio, boolean>>; onGuardar?: GuardarPrecio;
 }) {
@@ -197,6 +202,7 @@ export function RutaPreciosAtelier({ costo, interno, carta, b2b, editables, onGu
   // «Jugar con los precios» (pedido de Jahnn, 26-nov-2026): se escribe un precio y se ven la utilidad, el margen
   // y el food cost al instante. No se guarda nada salvo que se toque «Guardar» en ese precio.
   const [sim, setSim] = useState<Record<CampoPrecio, string> | null>(null);
+  const [verPublico, setVerPublico] = useState(alPublico);
   const texto = (p: PrecioRuta) => (p ? p.valor.toFixed(2) : "");
   const empezar = () => setSim({ interno: texto(interno), carta: texto(carta), b2b: texto(b2b) });
   const valores = sim
@@ -239,6 +245,7 @@ export function RutaPreciosAtelier({ costo, interno, carta, b2b, editables, onGu
               <Nodo titulo="Cafeterías Yayi's (precio interno)" precio={interno} m={k.atelierCafeterias?.margen ?? null} base={costo}
                 meta={METAS.margenInterno} etiquetaMargen="Margen de Atelier" {...ed("interno")} />
             )}
+            {verPublico ? <>
             <ArrowRight className="hidden h-4 w-4 shrink-0 text-gray-400 sm:block" />
             {sim ? (
               <NodoSim titulo="Público final (carta)" real={carta?.valor ?? null} valor={sim.carta} onValor={poner("carta")}
@@ -247,6 +254,12 @@ export function RutaPreciosAtelier({ costo, interno, carta, b2b, editables, onGu
             ) : (
               <Nodo titulo="Público final (carta)" precio={carta} m={k.cafeteriaPublico?.margen ?? null} base={interno?.valor ?? null} fc={k.foodCostSede}
                 meta={metaSede} etiquetaMargen="Margen de la sede" {...ed("carta")} />
+            )}
+            </> : (
+              <button type="button" onClick={() => setVerPublico(true)}
+                className="min-w-0 flex-1 rounded-xl border border-dashed border-gray-200 px-3 py-2 text-left text-[11px] text-gray-500 hover:bg-white">
+                Insumo para las cafeterías: no se vende al público. <span className="underline decoration-dotted">¿Se vende también? Ver precio al público</span>
+              </button>
             )}
           </div>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
