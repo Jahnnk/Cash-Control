@@ -83,6 +83,9 @@ function leerCarta(rows: Fila[], avisos: string[]): CostoCarta[] {
   const col = (nombre: string) => cab.findIndex((c) => c === nombre);
   const cId = col("ID"), cCat = col("Categoría"), cNom = col("Producto maestro"), cCarta = col("Nombre en carta");
   const cCosto = col("Costo para cafetería"), cPrecio = col("Precio público carta"), cVig = col("Vigente"), cOri = col("Origen");
+  // Lo de Atelier que la cafetería compra sin estar en la carta (frosting en manga, base de cheesecake): a veces el
+  // Excel deja vacío «Costo para cafetería» y solo trae el precio interno. Si es por unidad, vale el interno (28-nov-2026).
+  const cInterno = col("Precio Atelier → Yayi's"), cUni = col("Unidad");
   console.log(`[costos-carta] ${HOJA_PRICING}: header=${h} costo=${cCosto} precio=${cPrecio} carta=${cCarta}`);
   if (cCosto === -1 || cNom === -1) {
     avisos.push(`La hoja ${HOJA_PRICING} no tiene la columna "Costo para cafetería": la rentabilidad de las cafeterías no se actualiza.`);
@@ -93,9 +96,12 @@ function leerCarta(rows: Fila[], avisos: string[]): CostoCarta[] {
   for (const r of rows.slice(h + 1)) {
     if (typeof r[cNom] !== "string") continue;
     if (cVig !== -1 && typeof r[cVig] === "string" && norm(r[cVig] as string) !== "si") continue;
-    const costo = num(r[cCosto]);
+    const refExcel = String(r[cId] ?? "").trim();
+    const porUnidad = cUni === -1 || (typeof r[cUni] === "string" && norm(r[cUni] as string) === "unidad");
+    const soloB2B = /\bb2b\b/i.test(String(r[cNom]));
+    const costo = num(r[cCosto]) || (refExcel.startsWith("AT-") && porUnidad && !soloB2B && cInterno !== -1 ? num(r[cInterno]) : null);
     if (!costo || costo <= 0) continue;
-    const ref = String(r[cId] ?? "").trim() || `CARTA:${norm(r[cNom] as string)}`;
+    const ref = refExcel || `CARTA:${norm(r[cNom] as string)}`;
     if (vistos.has(ref)) continue;
     vistos.add(ref);
     const precio = cPrecio === -1 ? null : num(r[cPrecio]);
