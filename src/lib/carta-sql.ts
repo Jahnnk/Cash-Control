@@ -146,7 +146,8 @@ export async function leerCartaConCostos(sql: Sql): Promise<{ costos: CostoCarta
     const porCarta = new Map(efectivo.filter((i) => i.origen === "sistema" && i.reemplaza).map((i) => [i.reemplaza!, i.costo]));
     for (const c of costos) {
       const nuevo = porCarta.get(c.ref);
-      if (nuevo === undefined || c.ref.startsWith("AT-") || recetas.has(c.ref)) continue;
+      // La receta de Recetas Cafeterías manda también sobre la «receta de tienda» vieja del asistente (28-nov-2026).
+      if (nuevo === undefined || c.ref.startsWith("AT-") || recetas.get(c.ref)?.tipo === "atelier") continue;
       if (c.desglose && c.costo > 0) c.desglose = c.desglose.map((x) => ({ ...x, costo: Math.round((x.costo * nuevo) / c.costo * 10000) / 10000 }));
       c.costo = nuevo;
     }

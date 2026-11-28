@@ -324,6 +324,33 @@ export async function guardarProductoNuevo(input: {
   }
 }
 
+/**
+ * Producto nuevo de la carta para una receta de Recetas Cafeterías (28-nov-2026: un solo botón «Nueva receta»).
+ * Crea solo la fila de la carta (nombre, sección, precio al público); el costo sale de la receta que la reemplaza.
+ */
+export async function crearProductoCartaCafeteria(input: { nombre: string; seccion: string | null; precio: number | null }): Promise<{ ok: true; ref: string } | { ok: false; error: string }> {
+  if (!(await requireFullSession())) return { ok: false, error: "Solo dirección." };
+  const nombre = typeof input?.nombre === "string" ? input.nombre.replace(/\s+/g, " ").trim().slice(0, 120) : "";
+  if (nombre.length < 2) return { ok: false, error: "Ponle nombre al producto." };
+  const precio = input.precio == null ? null : Math.round(Number(input.precio) * 100) / 100;
+  if (precio !== null && !precioValido(precio)) return { ok: false, error: "El precio de carta no es válido." };
+  const seccion = typeof input.seccion === "string" && input.seccion.trim() ? input.seccion.trim().slice(0, 60) : null;
+  try {
+    const [cambios, { costos }] = await Promise.all([leerCambiosCarta(sql), leerCartaConCostos(sql)]);
+    const ref = refNueva("tienda", [...costos.map((c) => c.ref), ...cambios.map((c) => c.ref)]);
+    const receta: RecetaCarta = { tipo: "tienda", merma: 0, porciones: 1, lineas: [] };
+    await sql`
+      INSERT INTO carta_sistema (ref, nombre, nombre_carta, seccion, origen, categoria, precio, costo, receta, nuevo)
+      VALUES (${ref}, ${nombre}, ${nombre}, ${seccion}, ${ORIGEN_DE.tienda}, ${seccion?.toUpperCase() ?? null}, ${precio}, NULL, ${JSON.stringify(receta)}::jsonb, true)`;
+    revalidatePath("/grupo/recetas");
+    revalidatePath("/grupo/productos");
+    return { ok: true, ref };
+  } catch (e) {
+    console.error("[crearProductoCartaCafeteria] failed:", e);
+    return { ok: false, error: "No se pudo crear el producto en la carta." };
+  }
+}
+
 /** Quita un producto creado en el sistema (por ejemplo, uno que se creó por error). Los del Excel no. */
 export async function quitarProductoNuevo(ref: string): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!(await requireFullSession())) return { ok: false, error: "Solo dirección." };

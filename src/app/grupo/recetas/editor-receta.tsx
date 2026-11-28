@@ -20,7 +20,7 @@ import { CamposPrecio, EditarInsumo } from "./insumo-en-receta";
 import { RutaPreciosAtelier, RutaPreciosCafeteria, type PrecioRuta, rutaB2B } from "@/components/productos/ruta-precios";
 import { METAS, sugeridoCafeteria, sugeridosAtelier } from "@/lib/precios-sugeridos";
 import type { PreciosVenta } from "@/app/actions/recetas";
-import { guardarPrecioVenta } from "@/app/actions/carta";
+import { crearProductoCartaCafeteria, guardarPrecioVenta, quitarProductoNuevo } from "@/app/actions/carta";
 import { comprasPara, precioPorBase, type PrecioCompra } from "@/lib/precio-compra";
 import { aplicarPanadero, enMasa, harinaBase, produccion, sumaPct } from "@/lib/recetas-panadero";
 
@@ -47,7 +47,9 @@ const gramos = (n: number) => n.toLocaleString("es-PE", { maximumFractionDigits:
 const RECARGO_GRAND = 2;
 const UNIDADES: Record<CostoPreparacion["unidad"], string[]> = { kg: ["g", "kg"], l: ["ml", "l"], und: ["und"] };
 
-export function EditorReceta({ borrador, catalogo, archivados = [], precios: preciosIniciales, onCerrar, onGuardada, onPrecioGuardado, sede = "atelier" }: {
+export function EditorReceta({ borrador, catalogo, archivados = [], precios: preciosIniciales, onCerrar, onGuardada, onPrecioGuardado, sede = "atelier", secciones = [] }: {
+  /** Secciones de la carta (cafeterías): para el producto nuevo que va a la carta (28-nov-2026). */
+  secciones?: string[];
   /** De quién es la receta (26-nov-2026): Atelier o las cafeterías (sin ruta de precios de Atelier ni % panadero). */
   sede?: "atelier" | "cafeterias";
   /** Avisa a la lista que un precio de venta cambió (para no recargar todo). */
@@ -72,6 +74,10 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
   // Panes y focaccias en % panadero (26-nov-2026): peso de masa por bandeja + % de cada insumo.
   const [pan, setPan] = useState(!!borrador.detalle.panadero);
   const [llevar, setLlevar] = useState(!!borrador.detalle.paraLlevar);
+  // Receta nueva de cafetería (28-nov-2026, un solo botón «Nueva receta»): su categoría y, si va a la carta, sección y precio.
+  const esNuevaCafeteria = sede === "cafeterias" && borrador.id === null && !borrador.reemplaza;
+  const [categoriaNueva, setCategoriaNueva] = useState(borrador.categoria ?? "");
+  const [aLaCarta, setALaCarta] = useState({ va: true, seccion: "", precio: "" });
   // Ficha técnica para el recetario de cocina (27-nov-2026): pasos, recomendaciones, vida útil y medida de cocina.
   const [fichaTexto, setFichaTexto] = useState({
     pasos: (borrador.detalle.ficha?.pasos ?? []).join("\n"),
@@ -213,11 +219,22 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
 
   async function guardar() {
     setBusy("guardando");
+    // Producto nuevo de cafetería que va a la carta: primero su fila en la carta; la receta la reemplaza (su costo).
+    let reemplaza = excel?.ref ?? null;
+    if (esNuevaCafeteria && tipo === "producto" && aLaCarta.va) {
+      const precioCarta = Number(aLaCarta.precio.replace(",", "."));
+      const p = await crearProductoCartaCafeteria({ nombre, seccion: aLaCarta.seccion.trim() || null, precio: precioCarta > 0 ? precioCarta : null });
+      if (!p.ok) { setBusy(null); showToast(p.error, "error"); return; }
+      reemplaza = p.ref;
+    }
     const r = await guardarReceta({
-      id: borrador.id, nombre, tipo, categoria: borrador.categoria, detalle, reemplaza: excel?.ref ?? null, sede,
+      id: borrador.id, nombre, tipo, categoria: esNuevaCafeteria ? (categoriaNueva.trim() || null) : borrador.categoria, detalle, reemplaza, sede,
     });
     setBusy(null);
-    if (!r.ok) { showToast(r.error, "error"); return; }
+    if (!r.ok) {
+      if (reemplaza && reemplaza !== (excel?.ref ?? null)) await quitarProductoNuevo(reemplaza); // no dejar la fila suelta en la carta
+      showToast(r.error, "error"); return;
+    }
     showToast(sede === "cafeterias" ? `"${nombre.trim()}" guardada: ya cuenta en la carta.` : `"${nombre.trim()}" guardada: ya se usa en las mermas.`, "success");
     onGuardada();
   }
@@ -322,6 +339,44 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
           </div>
           )}
 
+          {esNuevaCafeteria && (
+            <div className="rounded-xl border border-gray-200 px-4 py-3 space-y-3">
+              <label className="block max-w-xs">
+                <span className="text-[11px] uppercase tracking-wide text-gray-500">Categoría de la receta</span>
+                <select value={categoriaNueva} onChange={(e) => setCategoriaNueva(e.target.value)}
+                  className="mt-1 w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white">
+                  <option value="">Elige…</option>
+                  {["Sánguches", "Bebidas", "Desayunos", "Postres", "Adicionales", "Sub-recetas"].map((c) => <option key={c}>{c}</option>)}
+                </select>
+              </label>
+              {tipo === "producto" && (
+                <>
+                  <label className="flex items-start gap-2 text-sm text-gray-800 cursor-pointer">
+                    <input type="checkbox" checked={aLaCarta.va} onChange={(e) => setALaCarta((a) => ({ ...a, va: e.target.checked }))} className="mt-0.5" />
+                    <span>
+                      <span className="font-medium">Va a la carta</span>
+                      <span className="block text-[11px] text-gray-500">Se crea el producto en la carta de las cafeterías; su costo sale de esta receta.</span>
+                    </span>
+                  </label>
+                  {aLaCarta.va && (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="block">
+                        <span className="text-[11px] uppercase tracking-wide text-gray-500">Sección de la carta</span>
+                        <input list="secciones-carta" value={aLaCarta.seccion} onChange={(e) => setALaCarta((a) => ({ ...a, seccion: e.target.value }))} placeholder="ej. Postres"
+                          className="mt-1 w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" />
+                        <datalist id="secciones-carta">{secciones.map((x) => <option key={x} value={x} />)}</datalist>
+                      </label>
+                      <label className="block">
+                        <span className="text-[11px] uppercase tracking-wide text-gray-500">Precio al público (S/)</span>
+                        <input inputMode="decimal" value={aLaCarta.precio} onChange={(e) => setALaCarta((a) => ({ ...a, precio: e.target.value }))} placeholder="ej. 12"
+                          className="mt-1 w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" />
+                      </label>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
           {sede === "cafeterias" && tipo === "producto" && (
             <label className="flex items-start gap-2 text-sm text-gray-800 cursor-pointer">
               <input type="checkbox" checked={llevar} onChange={(e) => setLlevar(e.target.checked)} className="mt-0.5" />
