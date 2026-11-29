@@ -43,7 +43,11 @@ table {
   border-collapse: collapse;
 }
 
-/* Input focus ring */
+/* Input focus ring.
+   Los buscadores lo llevan siempre (pedido de Jahnn, 29-nov-2026: «para que no se me haga difícil encontrarlos»):
+   todo campo cuyo texto de ayuda empieza con «Buscar», o de tipo búsqueda. */
+input[type="search"],
+input[placeholder^="buscar" i],
 input:focus,
 select:focus,
 textarea:focus {
