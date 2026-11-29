@@ -312,8 +312,10 @@ function FilaGrand({ titulo, costo, precio, meta, etiqueta = "GRAND · costo" }:
  * También con «Jugar con los precios» (27-nov-2026). `meta` = margen meta de la sede (por defecto, cocina propia).
  * Con `grand`, una segunda fila: la bebida GRAND entera (costo de la bebida + lo extra, precio + recargo).
  */
-export function RutaPreciosCafeteria({ costo, carta, onGuardar, meta = 1 - METAS.foodCostCafeteria, grand, llevar }: {
+export function RutaPreciosCafeteria({ costo, carta, onGuardar, meta = 1 - METAS.foodCostCafeteria, grand, llevar, avisoSinCarta = false }: {
   costo: number; carta: PrecioRuta; onGuardar?: GuardarPrecio; meta?: number; grand?: GrandRuta | null;
+  /** La receta no tiene producto en la carta: avisa dónde ponerla (29-nov-2026). */
+  avisoSinCarta?: boolean;
   /** Se vende también para llevar: precio del vaso de 350 ml y del de 500 ml (GRAND); null = todavía sin precio. */
   llevar?: { vaso350: number | null; vaso500: number | null } | null;
 }) {
@@ -336,6 +338,7 @@ export function RutaPreciosCafeteria({ costo, carta, onGuardar, meta = 1 - METAS
         )}
       </div>
       {sim !== null && <p className="text-[11px] text-gray-500">Prueba precios: todo se recalcula al instante. No se guarda nada hasta que toques «Guardar».</p>}
+      {avisoSinCarta && <p className="text-[11px] text-amber-800">Esta receta no está en la carta: su precio al público no se puede guardar aquí. Marca «Va a la carta» (arriba) y escribe el precio.</p>}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="rounded-xl border border-primary/30 bg-emerald-50/60 px-3 py-2 sm:w-[150px]">
           <div className="text-[11px] text-gray-500">Cafetería · costo</div>

@@ -209,6 +209,9 @@ export async function guardarReceta(input: RecetaInput): Promise<{ ok: true; ref
     const rows = (await sql`
       UPDATE recetas_sistema
       SET nombre = ${nombre}, tipo = ${input.tipo}, categoria = ${input.categoria}, detalle = ${json}::jsonb,
+          -- Una receta de cafetería sin producto en la carta puede ponerse en la carta después (29-nov-2026); un enlace
+          -- que ya existe no se cambia.
+          reemplaza_ref = COALESCE(reemplaza_ref, ${bId === CAFETERIAS ? reemplaza : null}),
           actualizado_por = ${autor}, actualizado_el = NOW()
       WHERE id = ${input.id} AND business_id = ${bId}
       RETURNING id

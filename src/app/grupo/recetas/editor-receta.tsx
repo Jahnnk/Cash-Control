@@ -76,8 +76,10 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
   const [llevar, setLlevar] = useState(!!borrador.detalle.paraLlevar);
   // Receta nueva de cafetería (28-nov-2026, un solo botón «Nueva receta»): su categoría y, si va a la carta, sección y precio.
   const esNuevaCafeteria = sede === "cafeterias" && borrador.id === null && !borrador.reemplaza;
+  // Receta de cafetería sin producto en la carta (nueva o ya guardada): se puede poner en la carta (29-nov-2026).
+  const sinCarta = sede === "cafeterias" && !borrador.reemplaza;
   const [categoriaNueva, setCategoriaNueva] = useState(borrador.categoria ?? "");
-  const [aLaCarta, setALaCarta] = useState({ va: true, seccion: "", precio: "" });
+  const [aLaCarta, setALaCarta] = useState({ va: borrador.id === null, seccion: "", precio: "" });
   // Ficha técnica para el recetario de cocina (27-nov-2026): pasos, recomendaciones, vida útil y medida de cocina.
   const [fichaTexto, setFichaTexto] = useState({
     pasos: (borrador.detalle.ficha?.pasos ?? []).join("\n"),
@@ -221,7 +223,7 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
     setBusy("guardando");
     // Producto nuevo de cafetería que va a la carta: primero su fila en la carta; la receta la reemplaza (su costo).
     let reemplaza = excel?.ref ?? null;
-    if (esNuevaCafeteria && tipo === "producto" && aLaCarta.va) {
+    if (sinCarta && tipo === "producto" && aLaCarta.va) {
       const precioCarta = Number(aLaCarta.precio.replace(",", "."));
       const p = await crearProductoCartaCafeteria({ nombre, seccion: aLaCarta.seccion.trim() || null, precio: precioCarta > 0 ? precioCarta : null });
       if (!p.ok) { setBusy(null); showToast(p.error, "error"); return; }
@@ -339,23 +341,23 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
           </div>
           )}
 
-          {esNuevaCafeteria && (
+          {sinCarta && (esNuevaCafeteria || tipo === "producto") && (
             <div className="rounded-xl border border-gray-200 px-4 py-3 space-y-3">
-              <label className="block max-w-xs">
+              {esNuevaCafeteria && <label className="block max-w-xs">
                 <span className="text-[11px] uppercase tracking-wide text-gray-500">Categoría de la receta</span>
                 <select value={categoriaNueva} onChange={(e) => setCategoriaNueva(e.target.value)}
                   className="mt-1 w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white">
                   <option value="">Elige…</option>
                   {["Sánguches", "Bebidas", "Desayunos", "Postres", "Adicionales", "Sub-recetas"].map((c) => <option key={c}>{c}</option>)}
                 </select>
-              </label>
+              </label>}
               {tipo === "producto" && (
                 <>
                   <label className="flex items-start gap-2 text-sm text-gray-800 cursor-pointer">
                     <input type="checkbox" checked={aLaCarta.va} onChange={(e) => setALaCarta((a) => ({ ...a, va: e.target.checked }))} className="mt-0.5" />
                     <span>
                       <span className="font-medium">Va a la carta</span>
-                      <span className="block text-[11px] text-gray-500">Se crea el producto en la carta de las cafeterías; su costo sale de esta receta.</span>
+                      <span className="block text-[11px] text-gray-500">{borrador.id === null ? "Se crea el producto en la carta de las cafeterías; su costo sale de esta receta." : "Esta receta todavía no está en la carta: márcalo para crearla ahí con su precio al público."}</span>
                     </span>
                   </label>
                   {aLaCarta.va && (
@@ -661,7 +663,7 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
           {sede === "cafeterias" && tipo === "producto" && c.costo !== null && c.costo > 0 && c.faltantes.length === 0 && (
             <RutaPreciosCafeteria costo={c.costo}
               carta={precios?.carta && precios.carta > 0 ? { valor: precios.carta, sugerido: false } : { valor: sugeridoCafeteria(c.costo), sugerido: true }}
-              meta={metaCafeteria} grand={grand} llevar={vasosLlevar}
+              meta={metaCafeteria} grand={grand} llevar={vasosLlevar} avisoSinCarta={!precios?.cartaRef}
               onGuardar={precios?.cartaRef ? async (_campo, precio) => {
                 const r = await guardarPrecioVenta({ campo: "carta", precio, cartaRef: precios.cartaRef ?? null });
                 if (!r.ok) return r.error;
