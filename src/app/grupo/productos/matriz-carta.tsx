@@ -348,7 +348,7 @@ function Ficha({ f, veredicto, acciones, anotadas, onCerrar }: {
       {f.situacion === "prueba" && f.prueba && <EnPrueba items={[f.prueba]} acciones={acciones} anotadas={anotadas} />}
       {f.situacion === "sin-costo" && (
         <p className="text-xs text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 leading-relaxed">
-          Vende ~{un(f.unidadesSemana)} por semana, pero <b>no tiene costo en el Excel de pricing</b>: sin costo no se sabe cuánto deja por venta y no se puede ubicar en la matriz. Vincula su costo en «Costos sin vincular», más abajo.
+          Vende ~{un(f.unidadesSemana)} por semana, pero <b>no tiene costo en el sistema</b>: sin costo no se sabe cuánto deja por venta y no se puede ubicar en la matriz. Vincula su costo en «Costos sin vincular», más abajo.
         </p>
       )}
       {f.situacion === "fuera" && <p className="text-xs text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 leading-relaxed">{f.motivoFuera}</p>}
@@ -553,7 +553,7 @@ export function MatrizCarta({ matriz, cartas, veredictos, elegidoInicial = null,
 
           <p className="text-[11px] text-gray-500 leading-relaxed">
             Cortes de esta vista: se vende más que {un(m.cortes.unidadesSemana)} por semana y deja más de {soles(m.cortes.margenUnidad)} por venta.
-            {m.sinCosto.length > 0 && <> No se ubican {m.sinCosto.length} {m.sinCosto.length === 1 ? "producto" : "productos"} sin costo en el Excel de pricing.</>}
+            {m.sinCosto.length > 0 && <> No se ubican {m.sinCosto.length} {m.sinCosto.length === 1 ? "producto" : "productos"} sin costo en el sistema.</>}
             {m.fuera > 0 && <> Quedan fuera {m.fuera} que ya no se venden o son acompañamientos.</>}
             {" "}La tendencia compara lo que vendía por semana antes contra los últimos 3 meses, solo con meses completos.
           </p>

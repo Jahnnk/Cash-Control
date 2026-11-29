@@ -213,7 +213,6 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
   }, [sede, llevar, catalogo]);
   const metaCafeteria = c.total > 0 && costoAtelier / c.total > 0.5 ? 1 - METAS.foodCostAtelierEnCarta : 1 - METAS.foodCostCafeteria;
   const excel = borrador.reemplaza;
-  const dif = excel && c.costo !== null && excel.costo > 0 ? (c.costo - excel.costo) / excel.costo : null;
   // Ruta de precios: el guardado si lo hay; si no, el sugerido con el costo de ahora.
   const sug = tipo === "producto" && c.costo !== null && c.faltantes.length === 0 ? sugeridosAtelier(c.costo, precios?.interno ?? null) : null;
   const ruta = (guardado: number | undefined, sugerido: number): PrecioRuta =>
@@ -244,14 +243,14 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
   async function borrar() {
     if (borrador.id === null) return;
     const msg = excel
-      ? `¿Volver a la receta del Excel? Se borra tu versión de "${nombre}".`
+      ? `¿Volver a la receta original? Se borra tu versión de "${nombre}".`
       : `¿Borrar la receta "${nombre}"? Las mermas ya registradas no cambian.`;
     if (!window.confirm(msg)) return;
     setBusy("borrando");
     const r = await eliminarReceta(borrador.id, sede);
     setBusy(null);
     if (!r.ok) { showToast(r.error, "error"); return; }
-    showToast(excel ? "Se volvió a la receta del Excel." : "Receta borrada.", "success");
+    showToast(excel ? "Se volvió a la receta original." : "Receta borrada.", "success");
     onGuardada();
   }
 
@@ -261,13 +260,8 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
         <div className="px-6 py-4 border-b border-gray-100 flex items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-gray-900">
-              {borrador.id !== null ? "Editar receta" : excel ? "Modificar receta del Excel" : "Nueva receta"}
+              {borrador.id !== null || excel ? "Editar receta" : "Nueva receta"}
             </h2>
-            {excel && (
-              <p className="text-xs text-gray-500 mt-0.5">
-                Tu versión reemplaza a la del Excel ({soles4(excel.costo)} por {excel.unidad}) también cuando vuelvas a subir el Excel.
-              </p>
-            )}
           </div>
           <button onClick={onCerrar} className="text-gray-400 hover:text-gray-600 p-1 rounded hover:bg-gray-100" aria-label="Cerrar">
             <X className="w-4 h-4" />
@@ -616,7 +610,7 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
             </div>
           )}
 
-          <div className="rounded-xl bg-primary-50/60 border border-primary-100 px-4 py-3 grid gap-3 sm:grid-cols-3 text-sm">
+          <div className="rounded-xl bg-primary-50/60 border border-primary-100 px-4 py-3 grid gap-3 sm:grid-cols-2 text-sm">
             <div>
               <div className="text-[11px] uppercase tracking-wide text-gray-500">Ingredientes</div>
               <div className="font-semibold tabular-nums text-gray-900">{soles4(c.total)}</div>
@@ -636,17 +630,6 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
                 )
               )}
             </div>
-            {excel && (
-              <div>
-                <div className="text-[11px] uppercase tracking-wide text-gray-500">En el Excel</div>
-                <div className="font-semibold tabular-nums text-gray-700">{soles4(excel.costo)} / {excel.unidad}</div>
-                {dif !== null && Math.abs(dif) >= 0.005 && (
-                  <div className={`text-[11px] ${Math.abs(dif) > 0.1 ? "text-amber-700" : "text-gray-500"}`}>
-                    {dif > 0 ? "+" : ""}{(dif * 100).toFixed(1)}% con tu versión
-                  </div>
-                )}
-              </div>
-            )}
           </div>
           {sede !== "cafeterias" && sug && c.costo !== null && (
             <RutaPreciosAtelier costo={c.costo} interno={ruta(precios?.interno, sug.interno)} carta={ruta(precios?.carta, sug.carta)} b2b={rutaB2B(precios?.b2bByte, precios?.b2b, sug.b2b)}
@@ -686,7 +669,7 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
               <button onClick={() => void borrar()} disabled={!!busy}
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-red-700 hover:bg-red-50 rounded-lg disabled:opacity-50">
                 {busy === "borrando" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : excel ? <RotateCcw className="w-3.5 h-3.5" /> : <Trash2 className="w-3.5 h-3.5" />}
-                {excel ? "Volver a la del Excel" : "Borrar receta"}
+                {excel ? "Volver a la original" : "Borrar receta"}
               </button>
             )}
           </div>

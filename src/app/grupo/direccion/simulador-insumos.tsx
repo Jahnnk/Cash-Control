@@ -29,7 +29,7 @@ function LoQueYaSubio({ h, onUsar }: { h: HistorialPrecios; onUsar: () => void }
     return (
       <p className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-xs text-gray-600 leading-relaxed">
         <strong>Historial de precios de compra:</strong> la primera foto es del {h.fechas[0] ? fechaCorta(h.fechas[0]) : "—"}.
-        Cada vez que subas el Excel de pricing en Recetas y costos se guarda otra. Desde la segunda verás aquí cuánto subió cada insumo.
+        Cada cambio de precio que hagas en Grupo → Insumos queda guardado. Desde el segundo verás aquí cuánto subió cada insumo.
       </p>
     );
   }
@@ -187,9 +187,9 @@ function Cuerpo({ d }: { d: Datos }) {
       )}
 
       <div className="rounded-lg bg-gray-50 border border-gray-100 px-3.5 py-3 text-[11px] text-gray-600 leading-relaxed space-y-1.5">
-        <p><strong>De dónde sale.</strong> Del Excel de pricing: cada receta dice cuánto de cada insumo lleva una unidad, en soles. Las sub-recetas se abren: si sube el aceite, sube también la mayonesa de la casa y el sánguche que la lleva. Lo que la cafetería le compra a Atelier (el pan del sánguche) cuenta como un insumo más, a su precio interno.</p>
+        <p><strong>De dónde sale.</strong> De las recetas del sistema: cada receta dice cuánto de cada insumo lleva una unidad, en soles. Las sub-recetas se abren: si sube el aceite, sube también la mayonesa de la casa y el sánguche que la lleva. Lo que la cafetería le compra a Atelier (el pan del sánguche) cuenta como un insumo más, a su precio interno.</p>
         <p><strong>El costo es el de insumos</strong> (la mirada del Grupo). En lo que hace Atelier, la subida la paga primero Atelier; la cafetería la siente cuando Atelier sube el precio interno. <strong>Precio para ganar lo mismo</strong> = el precio de hoy más lo que subió el costo, redondeado como la carta: así cada unidad deja los mismos soles que hoy.</p>
-        <p>{d.sinDesglose > 0 ? `${d.sinDesglose} productos vendidos no tienen receta desglosada en el Excel (reventa, porciones calculadas o recetas que faltan) y no entran. ` : ""}Los precios de compra se guardan cada vez que subes el Excel en Grupo → Recetas y costos.</p>
+        <p>{d.sinDesglose > 0 ? `${d.sinDesglose} productos vendidos no tienen receta desglosada (reventa, porciones calculadas o recetas que faltan) y no entran. ` : ""}Los precios de compra se guardan cada vez que cambias uno en Grupo → Insumos.</p>
       </div>
     </div>
   );

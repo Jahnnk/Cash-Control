@@ -126,7 +126,7 @@ export function RecetasClient() {
             </div>
             <div className="text-[11px] text-gray-500">
               {TIPO_COSTO[i.tipo]}
-              {i.origen !== "sistema" && !i.detalle && " · el Excel no trae su receta"}
+              {i.origen !== "sistema" && !i.detalle && " · sin receta desglosada"}
               {i.detalle && ` · ${i.detalle.ingredientes.length} ingredientes`}
             </div>
           </div>
@@ -158,7 +158,7 @@ export function RecetasClient() {
         <div className="min-w-0 max-w-2xl">
           <h2 className="text-[15px] font-semibold text-gray-900">Recetas de Atelier</h2>
           <p className="text-xs text-gray-500 mt-1 leading-relaxed">
-            Crea una receta con «Nueva receta» (arriba: costo y precios en 3 pasos) o abre una y cambia ingredientes o pesos: el costo se recalcula solo, sin volver a subir el Excel.
+            Crea una receta con «Nueva receta» (arriba: costo y precios en 3 pasos) o abre una y cambia ingredientes o pesos: el costo se recalcula solo.
           </p>
         </div>
       </header>

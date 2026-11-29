@@ -44,8 +44,8 @@ export function QueSacar({ candidatos, reventa = [], atelier = [] }: { candidato
       {sinOrigen > 0 && (
         <p className="text-xs rounded-lg bg-amber-50 border border-amber-200 text-amber-900 px-3 py-2">
           {sinOrigen === lista.length
-            ? "Todavía no sé de dónde sale cada producto. Sube el Excel de pricing con el botón «Subir pricing» de Productos y esta lectura se afina sola."
-            : `${sinOrigen} producto${sinOrigen === 1 ? "" : "s"} sin origen en el Excel de pricing: ${sinOrigen === 1 ? "queda" : "quedan"} en «Revisar».`}
+            ? "Todavía no sé de dónde sale cada producto (tienda, Atelier o reventa): falta en la carta."
+            : `${sinOrigen} producto${sinOrigen === 1 ? "" : "s"} sin origen en la carta: ${sinOrigen === 1 ? "queda" : "quedan"} en «Revisar».`}
         </p>
       )}
       <ColumnaSacar items={lista.filter((c) => c.lectura!.tipo === "sacar")} atelier={atelier} />
@@ -293,7 +293,7 @@ function FichaAtelier({ i, puesto }: { i: ItemAtelier; puesto?: number }) {
       <p className="text-xs text-gray-600 mt-1 leading-relaxed">{i.porQue}</p>
       <p className="text-[11px] text-gray-500 mt-1">
         Cafeterías <b className="tabular-nums text-gray-700">{i.semana.cafeterias}</b> + B2B <b className="tabular-nums text-gray-700">{i.semana.b2b}</b> por semana
-        {i.gananciaMes !== null ? <> · deja <b className="tabular-nums text-gray-700">{soles(i.gananciaMes)}</b> de ganancia al mes</> : <> · sin costo en el Excel de pricing</>}
+        {i.gananciaMes !== null ? <> · deja <b className="tabular-nums text-gray-700">{soles(i.gananciaMes)}</b> de ganancia al mes</> : <> · sin costo en el sistema</>}
       </p>
       {i.veredicto === "sacar" && i.compras.length > 0 && (
         <ul className="mt-1.5 space-y-0.5">
