@@ -567,6 +567,13 @@ export async function getEntradaCandadoVentas(
   const vinculante = (politica as { requiere_equilibrio: boolean }[])[0]?.requiere_equilibrio === true;
   const base = { ventas: ventas.total, diasConVenta: ventas.dias, vinculante };
 
+  // Meta planificada por dirección (metas dinámicas por mes, 29-nov-2026): si
+  // el mes tiene una, manda sobre el promedio y sobre la congelada.
+  const planificada = await metaPlanificada(bId, month);
+  if (planificada !== null) {
+    return { ...base, meta: planificada, provisional: false, mesesReferencia: [], planificada: true };
+  }
+
   // Un mes en que la meta NO es requisito se muestra con el cálculo del
   // día y nunca se congela: congelar solo tiene sentido cuando hay un
   // bono que depende de ella.
@@ -619,6 +626,32 @@ async function ventasTotalesDelMes(bId: number, start: string, end: string): Pro
   }
   const v = await ventasDelMesConFuente(bId, start, end);
   return { total: v.total, dias: v.dias };
+}
+
+/**
+ * La meta que dirección escribió para ese mes en `incentive_sales_plan`.
+ * null = no hay (o la tabla todavía no existe): sigue el promedio.
+ */
+async function metaPlanificada(bId: number, month: string): Promise<number | null> {
+  try {
+    const filas = (await sql`
+      SELECT meta::float AS meta FROM incentive_sales_plan WHERE business_id = ${bId} AND month = ${month}
+    `) as { meta: number }[];
+    return filas[0]?.meta ?? null;
+  } catch (err) {
+    console.error("[metaPlanificada] sin tabla de metas planificadas:", err);
+    return null;
+  }
+}
+
+/**
+ * La meta AUTOMÁTICA de un mes (promedio de 3 meses), solo como referencia
+ * para la pantalla de metas planificadas. Solo dirección.
+ */
+export async function metaAutomaticaDeVentas(bId: number, month: string): Promise<number | null> {
+  if (!(await requireFullSession())) return null;
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return null;
+  return (await metaDeVentas(bId, month))?.meta ?? null;
 }
 
 /** Meta de ventas del mes: promedio de los últimos 3 meses cerrados y completos. Ver lib/incentives/candado-ventas.ts. */

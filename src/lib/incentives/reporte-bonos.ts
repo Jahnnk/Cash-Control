@@ -93,6 +93,8 @@ export type SedeReporte = {
     vinculante: boolean;
     provisional: boolean;
     mesesReferencia: string[];
+    /** true = meta escrita por dirección para ese mes (no sale del promedio). */
+    planificada?: boolean;
   } | null;
   trafico: { personasPorDia: number | null; piso: number | null; cumple: boolean };
   personas: number;
@@ -178,6 +180,7 @@ function ventasDeSede(v: EstadoCandadoVentas | null): SedeReporte["ventas"] {
     vinculante: v.vinculante,
     provisional: v.provisional,
     mesesReferencia: v.mesesReferencia,
+    planificada: v.planificada === true,
   };
 }
 
