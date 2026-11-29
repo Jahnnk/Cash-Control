@@ -142,6 +142,28 @@ export async function guardarCambioCarta(input: { ref: string; precio: number | 
  * el de carta en la carta de las cafeterías (sin tocar lo demás que ya estaba cambiado), o el B2B en precios_b2b.
  * Vale desde ya en todo el sistema (Recetas, Productos, Precios). Solo dirección.
  */
+/**
+ * Hasta dónde llega la venta de algo de Atelier (29-nov-2026, pedido de Jahnn): las cafeterías siempre; público
+ * final y clientes B2B solo si se marca. La ruta de precios oculta lo que no aplica. ref = la de precios_internos.
+ */
+export async function guardarAlcanceVenta(input: { ref: string; publico: boolean; b2b: boolean }): Promise<{ ok: true } | { ok: false; error: string }> {
+  const role = await getSessionRole();
+  if (role?.kind !== "full") return { ok: false, error: "Solo dirección." };
+  const ref = typeof input?.ref === "string" ? input.ref.trim().slice(0, 40) : "";
+  if (!ref) return { ok: false, error: "Falta la receta del producto." };
+  const quien = role.nombre ?? (role.quien === "kelly" ? "Kelly" : "Jahnn");
+  try {
+    await sql`
+      INSERT INTO alcance_venta (ref, publico, b2b, actualizado_por) VALUES (${ref}, ${!!input.publico}, ${!!input.b2b}, ${quien})
+      ON CONFLICT (ref) DO UPDATE SET publico = EXCLUDED.publico, b2b = EXCLUDED.b2b, actualizado_por = EXCLUDED.actualizado_por, actualizado_el = now()`;
+  } catch (e) {
+    console.error("[guardarAlcanceVenta]", e);
+    return { ok: false, error: "No se pudo guardar hasta dónde llega la venta." };
+  }
+  revalidatePath("/grupo/recetas");
+  return { ok: true };
+}
+
 export async function guardarPrecioVenta(input: {
   campo: "interno" | "carta" | "b2b";
   /** Para interno y carta: el producto en la carta. */

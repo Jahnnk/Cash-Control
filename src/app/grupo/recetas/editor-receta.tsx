@@ -20,7 +20,7 @@ import { CamposPrecio, EditarInsumo } from "./insumo-en-receta";
 import { RutaPreciosAtelier, RutaPreciosCafeteria, type PrecioRuta, rutaB2B } from "@/components/productos/ruta-precios";
 import { METAS, sugeridoCafeteria, sugeridosAtelier } from "@/lib/precios-sugeridos";
 import type { PreciosVenta } from "@/app/actions/recetas";
-import { crearProductoCartaCafeteria, guardarPrecioVenta, quitarProductoNuevo } from "@/app/actions/carta";
+import { crearProductoCartaCafeteria, guardarAlcanceVenta, guardarPrecioVenta, quitarProductoNuevo } from "@/app/actions/carta";
 import { comprasPara, precioPorBase, type PrecioCompra } from "@/lib/precio-compra";
 import { aplicarPanadero, enMasa, harinaBase, produccion, sumaPct } from "@/lib/recetas-panadero";
 
@@ -636,6 +636,14 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
               editables={{ interno: !!precios?.cartaRef || !!b2bRef, carta: !!precios?.cartaRef, b2b: !!b2bRef }}
               alPublico={!!(precios?.carta && precios.carta > 0)}
               aB2B={!!precios?.b2bByte || !!(precios?.b2b && precios.b2b > 0)}
+              alcance={precios?.alcance ?? null}
+              onAlcance={b2bRef ? async (al) => {
+                const r = await guardarAlcanceVenta({ ref: b2bRef, ...al });
+                if (!r.ok) return r.error;
+                setPrecios((p) => ({ ...p, alcance: al }));
+                onPrecioGuardado?.();
+                return null;
+              } : undefined}
               onGuardar={async (campo, precio) => {
                 const r = await guardarPrecioVenta({ campo, precio, cartaRef: precios?.cartaRef ?? null, b2bRef });
                 if (!r.ok) return r.error;

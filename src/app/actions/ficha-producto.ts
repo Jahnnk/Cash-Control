@@ -41,6 +41,8 @@ export type DatosFicha = {
   b2bByte: PrecioB2BByte | null;
   /** Dónde se guarda su precio B2B (la receta del Excel si la del sistema la reemplaza). null = no aplica. */
   b2bRef: string | null;
+  /** Hasta dónde llega la venta, si se eligió (29-nov-2026). null = sin elegir: la ruta lo adivina. */
+  alcance: { publico: boolean; b2b: boolean } | null;
   /** Dirección puede cambiar los precios desde la ruta (fase 2); la llave de solo lectura, no. */
   puedeEditar: boolean;
   rendimiento: number | null;
@@ -69,12 +71,13 @@ export async function getFichaProducto(pedido: Pedido): Promise<{ ok: true; fich
   if (!puedeLeerDireccion(role)) return { ok: false, error: "Solo dirección." };
   if (!pedido?.cartaRef && !pedido?.recetaRef && !pedido?.nombreByte) return { ok: false, error: "Falta el producto." };
   try {
-    const [catalogo, { costos, vinculos }, cambios, b2b, excelCarta] = await Promise.all([
+    const [catalogo, { costos, vinculos }, cambios, b2b, excelCarta, alcances] = await Promise.all([
       leerCatalogo(sql, ATELIER),
       leerCartaConCostos(sql),
       leerCambiosCarta(sql),
       (sql`SELECT ref, precio::float AS precio FROM precios_b2b` as unknown as Promise<{ ref: string; precio: number }[]>).catch(() => []),
       (sql`SELECT ref, precio::float AS precio, costo::float AS costo, seccion FROM costos_carta` as unknown as Promise<{ ref: string; precio: number | null; costo: number; seccion: string | null }[]>).catch(() => []),
+      (sql`SELECT ref, publico, b2b FROM alcance_venta` as unknown as Promise<{ ref: string; publico: boolean; b2b: boolean }[]>).catch(() => []),
     ]);
     const efectivo = catalogo.efectivo;
     const b2bByte = await leerPreciosB2BByte(sql, efectivo).catch(() => new Map<string, PrecioB2BByte>());
@@ -135,6 +138,8 @@ export async function getFichaProducto(pedido: Pedido): Promise<{ ok: true; fich
     const costo = receta ? (receta.costo > 0 ? receta.costo : null) : carta ? (carta.costoInsumos ?? (carta.costo > 0 ? carta.costo : null)) : null;
     const cambio = carta ? cambios.find((c) => c.ref === carta!.ref) : undefined;
     const ex = carta && !cambio?.nuevo ? excelCarta.find((e) => e.ref === carta!.ref) ?? null : null;
+    const b2bRef = deAtelier ? (receta ? receta.reemplaza ?? receta.ref : carta?.ref ?? null) : null;
+    const alc = b2bRef ? alcances.find((a) => a.ref === b2bRef) : undefined;
     return {
       ok: true,
       ficha: {
@@ -143,7 +148,8 @@ export async function getFichaProducto(pedido: Pedido): Promise<{ ok: true; fich
         origen: deAtelier ? "Atelier" : "Cafetería",
         seccion: carta?.seccion ?? null,
         cartaRef: carta?.ref ?? null,
-        b2bRef: deAtelier ? (receta ? receta.reemplaza ?? receta.ref : carta?.ref ?? null) : null,
+        b2bRef,
+        alcance: alc ? { publico: alc.publico, b2b: alc.b2b } : null,
         puedeEditar: role?.kind === "full",
         recetaRef: receta?.ref ?? null,
         costo,
