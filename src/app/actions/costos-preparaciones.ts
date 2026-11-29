@@ -27,6 +27,7 @@ const sql = neon(process.env.DATABASE_URL!);
 const ATELIER = 1;
 const MAX_ITEMS = 5000;
 
+const EXCEL_PRICING_CONGELADO = true;
 const TIPOS: TipoCosto[] = ["producto", "preparacion", "insumo"];
 const UNIDADES = ["und", "kg", "l"];
 
@@ -49,6 +50,9 @@ export async function guardarCostos(input: {
   precios?: PrecioInsumo[];
 }): Promise<{ ok: true; guardados: number; reemplazadas: number } | { ok: false; error: string }> {
   if (!(await requireFullSession())) return { ok: false, error: "Solo dirección." };
+  // Congelado el 29-nov-2026 (decisión de Jahnn): recetas, insumos y carta se trabajan solo en el sistema.
+  // Lo que trajo el último Excel queda en la base como punto de partida; subir otro lo pisaría.
+  if (EXCEL_PRICING_CONGELADO) return { ok: false, error: "El Excel de pricing ya no se sube: recetas, insumos y carta se cambian en el sistema." };
   const it = Array.isArray(input.items) ? input.items : [];
   if (it.length === 0) return { ok: false, error: "El Excel no trae costos de Atelier." };
   if (it.length > MAX_ITEMS) return { ok: false, error: "El Excel trae demasiados ítems." };

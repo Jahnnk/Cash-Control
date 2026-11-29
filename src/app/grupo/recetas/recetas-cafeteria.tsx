@@ -69,7 +69,6 @@ export function RecetasCafeteria({ abiertaDesdeInicio = false }: { abiertaDesdeI
       const revisar: string[] = [];
       const fijos = (item.detalle?.ingredientes ?? []).map((g) => (g.ref ? porRef.get(g.ref) : undefined)).filter((x) => x && PRECIO_DEL_EXCEL.test(x.nombre));
       if (fijos.length > 0) revisar.push(`${fijos.map((x) => x!.nombre.replace(PRECIO_DEL_EXCEL, "").trim()).join(", ")} con precio del Excel`);
-      if (carta?.costoExcel && Math.abs(item.costo - carta.costoExcel) / carta.costoExcel > 0.03) revisar.push(`Excel decía ${soles4(carta.costoExcel)}`);
       return { item, carta, revisar };
     });
   }, [cat]);
