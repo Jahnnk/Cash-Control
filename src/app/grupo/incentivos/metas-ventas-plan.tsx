@@ -19,6 +19,7 @@ function anioActual(): number {
 }
 
 const clave = (id: number, month: string) => `${id}|${month}`;
+const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 function aNumero(texto: string): number | null | "error" {
   const limpio = texto.replace(/[S/\s,]/g, "").trim();
@@ -119,7 +120,7 @@ export function MetasVentasPlan() {
                   className={`rounded-xl border p-3 ${enCurso ? "border-primary/50 bg-primary/5" : "border-gray-200"} ${pasado ? "opacity-60" : ""}`}
                 >
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-semibold text-gray-900 capitalize">{monthLabel(m.month)}</span>
+                    <span className="text-sm font-semibold text-gray-900">{mayuscula(monthLabel(m.month))}</span>
                     {enCurso && <span className="text-[10px] uppercase text-primary font-semibold">En curso</span>}
                     {pasado && <span className="text-[10px] uppercase text-gray-400">Terminado</span>}
                   </div>
@@ -149,8 +150,12 @@ export function MetasVentasPlan() {
                             {c.plan !== null
                               ? "Planificada"
                               : auto !== null
-                                ? `Automática: ${formatCurrency(auto)}${c.congelada !== null ? " (congelada)" : ""}`
-                                : "Automática (se calcula al llegar el mes)"}
+                                ? c.congelada !== null
+                                  ? `Automática: ${formatCurrency(auto)} (congelada)`
+                                  : `Automática hoy: ${formatCurrency(auto)} (se congela el primer lunes)`
+                                : pasado
+                                  ? "Sin meta"
+                                  : "Automática (se calcula al llegar el mes)"}
                           </p>
                         </div>
                       );
