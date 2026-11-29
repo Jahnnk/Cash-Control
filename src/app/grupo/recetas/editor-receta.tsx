@@ -652,6 +652,7 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
             <RutaPreciosAtelier costo={c.costo} interno={ruta(precios?.interno, sug.interno)} carta={ruta(precios?.carta, sug.carta)} b2b={rutaB2B(precios?.b2bByte, precios?.b2b, sug.b2b)}
               editables={{ interno: !!precios?.cartaRef || !!b2bRef, carta: !!precios?.cartaRef, b2b: !!b2bRef }}
               alPublico={!!(precios?.carta && precios.carta > 0)}
+              aB2B={!!precios?.b2bByte || !!(precios?.b2b && precios.b2b > 0)}
               onGuardar={async (campo, precio) => {
                 const r = await guardarPrecioVenta({ campo, precio, cartaRef: precios?.cartaRef ?? null, b2bRef });
                 if (!r.ok) return r.error;

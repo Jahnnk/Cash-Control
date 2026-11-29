@@ -187,13 +187,18 @@ function NodoSim({ titulo, real, valor, onValor, utilidad, m, meta, etiquetaMarg
 }
 
 /** Producto de Atelier: costo → cafeterías → público, y costo → B2B. */
-export function RutaPreciosAtelier({ costo, interno, carta, b2b, editables, onGuardar, alPublico = true }: {
+export function RutaPreciosAtelier({ costo, interno, carta, b2b, editables, onGuardar, alPublico = true, aB2B = true }: {
   costo: number; interno: PrecioRuta; carta: PrecioRuta; b2b: PrecioRuta;
   /**
    * false = lo que Atelier vende a las cafeterías como insumo (frosting en manga, mermelada): no se vende al público,
    * así que el precio de carta no se muestra salvo que se pida (28-nov-2026).
    */
   alPublico?: boolean;
+  /**
+   * false = no se vende a clientes B2B (sub-recetas que solo van a Fonavi y Centro, como el frosting en manga):
+   * el precio B2B sugerido no se muestra salvo que se pida (29-nov-2026).
+   */
+  aB2B?: boolean;
   /** Qué precios se pueden cambiar aquí (interno y carta solo si está en la carta). */
   editables?: Partial<Record<CampoPrecio, boolean>>; onGuardar?: GuardarPrecio;
 }) {
@@ -203,6 +208,7 @@ export function RutaPreciosAtelier({ costo, interno, carta, b2b, editables, onGu
   // y el food cost al instante. No se guarda nada salvo que se toque «Guardar» en ese precio.
   const [sim, setSim] = useState<Record<CampoPrecio, string> | null>(null);
   const [verPublico, setVerPublico] = useState(alPublico);
+  const [verB2B, setVerB2B] = useState(aB2B);
   const texto = (p: PrecioRuta) => (p ? p.valor.toFixed(2) : "");
   const empezar = () => setSim({ interno: texto(interno), carta: texto(carta), b2b: texto(b2b) });
   const valores = sim
@@ -216,7 +222,7 @@ export function RutaPreciosAtelier({ costo, interno, carta, b2b, editables, onGu
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-[13px] font-semibold text-gray-900">Ruta de precios</h3>
         <div className="flex flex-wrap items-center gap-3">
-          {!sim && [interno, carta, b2b].some((p) => p?.sugerido) && (
+          {!sim && [interno, verPublico ? carta : null, verB2B ? b2b : null].some((p) => p?.sugerido) && (
             <span className="text-[11px] text-gray-500">«sugerido» = todavía no tiene precio guardado; sale de las metas.</span>
           )}
           {sim ? (
@@ -264,7 +270,12 @@ export function RutaPreciosAtelier({ costo, interno, carta, b2b, editables, onGu
           </div>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <CornerDownRight className="hidden h-4 w-4 shrink-0 text-gray-400 sm:block" />
-            {sim ? (
+            {!verB2B ? (
+              <button type="button" onClick={() => setVerB2B(true)}
+                className="min-w-0 flex-1 rounded-xl border border-dashed border-gray-200 px-3 py-2 text-left text-[11px] text-gray-500 hover:bg-white">
+                Solo para las cafeterías: no se vende a clientes B2B. <span className="underline decoration-dotted">¿Se vende también? Ver precio B2B</span>
+              </button>
+            ) : sim ? (
               <NodoSim titulo="Clientes B2B" real={b2b?.valor ?? null} valor={sim.b2b} onValor={poner("b2b")}
                 utilidad={k.atelierB2B?.utilidad ?? null} m={k.atelierB2B?.margen ?? null} meta={METAS.margenB2B} etiquetaMargen="Margen de Atelier"
                 campo="b2b" onGuardar={guardarSim("b2b")} byte={!!b2b?.byte} />
