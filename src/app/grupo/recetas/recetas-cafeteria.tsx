@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Archive, ArchiveRestore, ChevronDown, Download, FileText, Loader2 } from "lucide-react";
+import { Archive, ArchiveRestore, ChevronDown, Copy, Download, FileText, Loader2 } from "lucide-react";
 import { archivarReceta, marcarRecetaRevisada, type Revisada, getRecetasCafeteria } from "@/app/actions/recetas";
 import { soles4 } from "@/components/buscador-costo";
 import { Pastilla } from "@/components/productos/ui";
@@ -122,6 +122,10 @@ export function RecetasCafeteria({ abiertaDesdeInicio = false }: { abiertaDesdeI
             </div>
           </div>
           <div className="text-sm tabular-nums text-gray-900 whitespace-nowrap">{soles4(i.costo)} <span className="text-gray-400 text-xs">/ {i.unidad}</span></div>
+          <button type="button" onClick={() => duplicar(i)} title="Crear una receta nueva a partir de esta" aria-label={`Duplicar ${i.nombre}`}
+            className="inline-flex items-center gap-1 text-xs font-medium text-gray-600 hover:text-primary hover:bg-primary-50 rounded-lg px-2 py-1.5 whitespace-nowrap">
+            <Copy className="w-3.5 h-3.5" /> Duplicar
+          </button>
           <BotonRevisado revisada={revisadas[claveRev(i)]} cargando={revisando === claveRev(i)} onCambiar={(v) => void cambiarRevision(i, v)} nombre={i.nombre} />
           <button type="button" onClick={() => abrir(i)} className="text-xs font-medium text-primary hover:bg-primary-50 rounded-lg px-2.5 py-1.5 whitespace-nowrap">Editar</button>
           <button type="button" disabled={archivando === i.ref} onClick={() => void archivar(i, !archivada)}
@@ -139,6 +143,15 @@ export function RecetasCafeteria({ abiertaDesdeInicio = false }: { abiertaDesdeI
     const r = cat.recetas.find((x) => x.id === i.recetaId);
     if (r) abrirReceta(r.id);
   }
+  /** Duplicar (29-nov-2026): la misma receta como receta nueva, para cambiarle nombre, porciones o lo que haga falta. */
+  function duplicar(i: CostoPreparacion) {
+    if (!cat || i.recetaId === undefined) return;
+    const r = cat.recetas.find((x) => x.id === i.recetaId);
+    if (!r) return;
+    setPrecioCarta(undefined);
+    setBorrador({ id: null, nombre: `${r.nombre} (copia)`, tipo: r.tipo, categoria: r.categoria, detalle: structuredClone(r.detalle), reemplaza: null });
+  }
+
   function abrirReceta(id: number) {
     if (!cat) return;
     const r = cat.recetas.find((x) => x.id === id)!;
