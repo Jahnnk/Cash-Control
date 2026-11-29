@@ -9,7 +9,7 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, Search } from "lucide-react";
-import { Pastilla } from "@/components/productos/ui";
+import { Pastilla, type Tono } from "@/components/productos/ui";
 
 export type FilaLista = {
   clave: string;
@@ -32,6 +32,21 @@ export function etiquetaCategoria(c: string | null | undefined): string {
   if (t !== t.toUpperCase()) return t.charAt(0).toUpperCase() + t.slice(1);
   return t.toLowerCase().replace(/(^|[\s/(-])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase());
 }
+
+/**
+ * Color por tipo, para distinguirlos de un vistazo (pedido de Jahnn, 29-nov-2026):
+ * insumos (lo que Atelier hace para las cafeterías) en ámbar, sub-recetas en violeta, producto terminado en verde.
+ */
+export function tonoCategoria(c: string | null | undefined): Tono {
+  const t = sinTildes(c ?? "").replace(/[\s-]/g, "");
+  if (t.includes("insumo")) return "ambar";
+  if (t.includes("subreceta") || t.includes("preparacion")) return "violeta";
+  return "verde";
+}
+const PUNTO: Record<Tono, string> = {
+  ambar: "bg-amber-400", violeta: "bg-violet-400", verde: "bg-emerald-500",
+  rojo: "bg-red-400", gris: "bg-gray-300", azul: "bg-sky-400", marca: "bg-primary",
+};
 
 export function ListaPorCategorias({ filas, orden = [], placeholder }: {
   filas: FilaLista[];
@@ -76,7 +91,7 @@ export function ListaPorCategorias({ filas, orden = [], placeholder }: {
             {encontrados.length === 0 && <li className="px-4 py-6 text-sm text-gray-500 text-center">Nada con ese nombre.</li>}
             {encontrados.map((f) => (
               <li key={f.clave} className="px-4 py-2.5">
-                <div className="mb-0.5"><Pastilla tono={f.archivada ? "gris" : "azul"}>{f.archivada ? ARCHIVADOS : etiquetaCategoria(f.categoria)}</Pastilla></div>
+                <div className="mb-0.5"><Pastilla tono={f.archivada ? "gris" : tonoCategoria(f.categoria)}>{f.archivada ? ARCHIVADOS : etiquetaCategoria(f.categoria)}</Pastilla></div>
                 {f.contenido}
               </li>
             ))}
@@ -90,7 +105,8 @@ export function ListaPorCategorias({ filas, orden = [], placeholder }: {
               <div key={g} className={`rounded-xl border ${g === ARCHIVADOS ? "border-dashed border-gray-300" : "border-gray-200"}`}>
                 <button type="button" onClick={() => alternar(g)} aria-expanded={abierto}
                   className="w-full flex items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-gray-50 rounded-xl">
-                  <span className={`text-sm font-medium ${g === ARCHIVADOS ? "text-gray-500" : "text-gray-900"}`}>
+                  <span className={`inline-flex items-center gap-2 text-sm font-medium ${g === ARCHIVADOS ? "text-gray-500" : "text-gray-900"}`}>
+                    <span aria-hidden className={`w-2.5 h-2.5 rounded-full ${g === ARCHIVADOS ? "bg-gray-300" : PUNTO[tonoCategoria(g)]}`} />
                     {g} <span className="text-xs font-normal text-gray-400">· {fs.length}</span>
                   </span>
                   <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${abierto ? "rotate-180" : ""}`} />

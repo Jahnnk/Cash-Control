@@ -128,7 +128,7 @@ export function Segmentado<T extends string | number>({ opciones, valor, onChang
   );
 }
 
-type Tono = "verde" | "rojo" | "ambar" | "gris" | "azul" | "marca";
+export type Tono = "verde" | "rojo" | "ambar" | "gris" | "azul" | "marca" | "violeta";
 
 const TONOS: Record<Tono, string> = {
   verde: "bg-emerald-50 text-emerald-800 ring-emerald-200",
@@ -137,6 +137,7 @@ const TONOS: Record<Tono, string> = {
   gris: "bg-gray-100 text-gray-600 ring-gray-200",
   azul: "bg-sky-50 text-sky-800 ring-sky-200",
   marca: "bg-primary-50 text-primary ring-primary-100",
+  violeta: "bg-violet-50 text-violet-800 ring-violet-200",
 };
 
 export function Pastilla({ children, tono = "gris" }: { children: ReactNode; tono?: Tono }) {
