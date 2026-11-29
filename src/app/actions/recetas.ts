@@ -257,7 +257,17 @@ export type PreciosVenta = {
   /** Ref en la carta, para cambiar interno y carta. */ cartaRef?: string;
   /** El precio B2B real de Byte (fase 4, 26-nov-2026): manda sobre `b2b`, que queda para lo que no se vende en Byte. */
   b2bByte?: PrecioB2BByte;
+  /** Hasta dónde llega la venta, si Jahnn lo eligió (29-nov-2026). Sin elegir, la ruta lo adivina. */
+  alcance?: AlcanceVenta;
 };
+export type AlcanceVenta = { publico: boolean; b2b: boolean };
+async function leerAlcances(q: typeof sql): Promise<{ ref: string; publico: boolean; b2b: boolean }[]> {
+  try {
+    return (await q`SELECT ref, publico, b2b FROM alcance_venta`) as { ref: string; publico: boolean; b2b: boolean }[];
+  } catch {
+    return [];
+  }
+}
 
 /**
  * Precios de venta por ref de receta (25-nov-2026, «Ruta de precios»): B2B de precios_b2b; interno y carta de
@@ -287,6 +297,7 @@ export async function getPreciosVenta(): Promise<{ ok: true; precios: Record<str
       poner(ref, { cartaRef: c.ref, ...(c.costo > 0 ? { interno: c.costo } : {}), ...(c.precio && c.precio > 0 ? { carta: c.precio } : {}) });
     }
     for (const [ref, p] of deByte) poner(ref, { b2bByte: p });
+    for (const a of await leerAlcances(sql)) poner(a.ref, { alcance: { publico: a.publico, b2b: a.b2b } });
     return { ok: true, precios: out };
   } catch (e) {
     console.error("[getPreciosVenta]", e);

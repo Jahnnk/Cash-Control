@@ -187,7 +187,7 @@ function NodoSim({ titulo, real, valor, onValor, utilidad, m, meta, etiquetaMarg
 }
 
 /** Producto de Atelier: costo → cafeterías → público, y costo → B2B. */
-export function RutaPreciosAtelier({ costo, interno, carta, b2b, editables, onGuardar, alPublico = true, aB2B = true }: {
+export function RutaPreciosAtelier({ costo, interno, carta, b2b, editables, onGuardar, alPublico = true, aB2B = true, alcance = null, onAlcance }: {
   costo: number; interno: PrecioRuta; carta: PrecioRuta; b2b: PrecioRuta;
   /**
    * false = lo que Atelier vende a las cafeterías como insumo (frosting en manga, mermelada): no se vende al público,
@@ -199,6 +199,12 @@ export function RutaPreciosAtelier({ costo, interno, carta, b2b, editables, onGu
    * el precio B2B sugerido no se muestra salvo que se pida (29-nov-2026).
    */
   aB2B?: boolean;
+  /**
+   * Hasta dónde llega la venta, elegido por Jahnn (29-nov-2026). Manda sobre alPublico/aB2B: lo desmarcado no se
+   * muestra. Con onAlcance se ve el selector «¿Hasta dónde llega la venta?»; devuelve el error o null.
+   */
+  alcance?: { publico: boolean; b2b: boolean } | null;
+  onAlcance?: (a: { publico: boolean; b2b: boolean }) => Promise<string | null>;
   /** Qué precios se pueden cambiar aquí (interno y carta solo si está en la carta). */
   editables?: Partial<Record<CampoPrecio, boolean>>; onGuardar?: GuardarPrecio;
 }) {
@@ -207,8 +213,20 @@ export function RutaPreciosAtelier({ costo, interno, carta, b2b, editables, onGu
   // «Jugar con los precios» (pedido de Jahnn, 26-nov-2026): se escribe un precio y se ven la utilidad, el margen
   // y el food cost al instante. No se guarda nada salvo que se toque «Guardar» en ese precio.
   const [sim, setSim] = useState<Record<CampoPrecio, string> | null>(null);
-  const [verPublico, setVerPublico] = useState(alPublico);
-  const [verB2B, setVerB2B] = useState(aB2B);
+  const [verPublico, setVerPublico] = useState(alcance ? alcance.publico : alPublico);
+  const [verB2B, setVerB2B] = useState(alcance ? alcance.b2b : aB2B);
+  // Elegido = ya no se adivina: lo desmarcado se oculta del todo (sin el enlace «¿Se vende también?»).
+  const [elegido, setElegido] = useState(!!alcance);
+  const [guardandoAlcance, setGuardandoAlcance] = useState(false);
+  const [errorAlcance, setErrorAlcance] = useState<string | null>(null);
+  const cambiarAlcance = async (a: { publico: boolean; b2b: boolean }) => {
+    if (!onAlcance) return;
+    const antes = { publico: verPublico, b2b: verB2B, elegido };
+    setVerPublico(a.publico); setVerB2B(a.b2b); setElegido(true); setErrorAlcance(null); setGuardandoAlcance(true);
+    const e = await onAlcance(a);
+    setGuardandoAlcance(false);
+    if (e) { setVerPublico(antes.publico); setVerB2B(antes.b2b); setElegido(antes.elegido); setErrorAlcance(e); }
+  };
   const texto = (p: PrecioRuta) => (p ? p.valor.toFixed(2) : "");
   const empezar = () => setSim({ interno: texto(interno), carta: texto(carta), b2b: texto(b2b) });
   const valores = sim
@@ -234,6 +252,19 @@ export function RutaPreciosAtelier({ costo, interno, carta, b2b, editables, onGu
           )}
         </div>
       </div>
+      {onAlcance && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-[11px] text-gray-700">
+          <span className="font-medium text-gray-900">¿Hasta dónde llega la venta?</span>
+          <label className="flex items-center gap-1.5 text-gray-500"><input type="checkbox" checked disabled /> Cafeterías (siempre)</label>
+          <label className="flex items-center gap-1.5"><input type="checkbox" checked={verPublico} disabled={guardandoAlcance}
+            onChange={(e) => void cambiarAlcance({ publico: e.target.checked, b2b: verB2B })} /> Público final</label>
+          <label className="flex items-center gap-1.5"><input type="checkbox" checked={verB2B} disabled={guardandoAlcance}
+            onChange={(e) => void cambiarAlcance({ publico: verPublico, b2b: e.target.checked })} /> Clientes B2B</label>
+          {guardandoAlcance && <Loader2 className="h-3 w-3 animate-spin text-gray-400" />}
+          {!elegido && !guardandoAlcance && <span className="text-gray-400">sin elegir: el sistema lo adivina por sus precios</span>}
+          {errorAlcance && <span className="text-red-700">{errorAlcance}</span>}
+        </div>
+      )}
       {sim && <p className="text-[11px] text-gray-500">Prueba precios: todo se recalcula al instante. No se guarda nada hasta que toques «Guardar» en un precio.</p>}
       <div className="grid gap-2 sm:grid-cols-[150px_1fr] sm:items-center">
         <div className="rounded-xl border border-primary/30 bg-emerald-50/60 px-3 py-2">
@@ -261,14 +292,14 @@ export function RutaPreciosAtelier({ costo, interno, carta, b2b, editables, onGu
               <Nodo titulo="Público final (carta)" precio={carta} m={k.cafeteriaPublico?.margen ?? null} base={interno?.valor ?? null} fc={k.foodCostSede}
                 meta={metaSede} etiquetaMargen="Margen de la sede" {...ed("carta")} />
             )}
-            </> : (
+            </> : elegido ? null : (
               <button type="button" onClick={() => setVerPublico(true)}
                 className="min-w-0 flex-1 rounded-xl border border-dashed border-gray-200 px-3 py-2 text-left text-[11px] text-gray-500 hover:bg-white">
                 Insumo para las cafeterías: no se vende al público. <span className="underline decoration-dotted">¿Se vende también? Ver precio al público</span>
               </button>
             )}
           </div>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className={`flex flex-col gap-2 sm:flex-row sm:items-center ${!verB2B && elegido ? "hidden" : ""}`}>
             <CornerDownRight className="hidden h-4 w-4 shrink-0 text-gray-400 sm:block" />
             {!verB2B ? (
               <button type="button" onClick={() => setVerB2B(true)}

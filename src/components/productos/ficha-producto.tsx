@@ -14,7 +14,7 @@ import { Loader2, Pencil, X } from "lucide-react";
 import { getFichaProducto, type DatosFicha } from "@/app/actions/ficha-producto";
 import { getMenuDeProducto, type MenuDeProducto } from "@/app/actions/productos-panorama";
 import { RutaPreciosAtelier, RutaPreciosCafeteria, rutaB2B, type GuardarPrecio, type PrecioRuta } from "@/components/productos/ruta-precios";
-import { guardarPrecioVenta, guardarSeccionCarta, volverCartaAlExcel } from "@/app/actions/carta";
+import { guardarAlcanceVenta, guardarPrecioVenta, guardarSeccionCarta, volverCartaAlExcel } from "@/app/actions/carta";
 import { sugeridoCafeteria, sugeridosAtelier } from "@/lib/precios-sugeridos";
 import { CUADRANTES, type Cuadrante } from "@/lib/productos/matriz-carta";
 import { Pastilla } from "@/components/productos/ui";
@@ -88,12 +88,18 @@ export function FichaProducto({ cartaRef = null, recetaRef = null, nombreByte = 
                   if (!r.ok) return r.error;
                   setFicha((f) => f && { ...f, precios: { ...f.precios, [campo]: precio }, cambiadoAqui: f.cambiadoAqui || (campo !== "b2b" && !!f.excel) });
                   return null;
+                } : undefined} onAlcance={ficha.puedeEditar && ficha.b2bRef ? async (al) => {
+                  const r = await guardarAlcanceVenta({ ref: ficha.b2bRef!, ...al });
+                  if (!r.ok) return r.error;
+                  setFicha((f) => f && { ...f, alcance: al });
+                  return null;
                 } : undefined} />
-                {ficha.cartaRef && ficha.puedeEditar && (
+                {/* Si no llega al público (elegido), la sección y la matriz de la carta no aplican (29-nov-2026). */}
+                {ficha.cartaRef && ficha.puedeEditar && ficha.alcance?.publico !== false && (
                   <EnLaCarta f={ficha} onSeccion={(seccion) => setFicha((f) => f && { ...f, seccion, cambiadoAqui: f.cambiadoAqui || (!!f.excel && f.excel.seccion !== seccion) })}
                     onVolverAlExcel={() => setVuelta((v) => v + 1)} />
                 )}
-                <Matriz f={ficha} menu={menu} error={errorMenu} />
+                {ficha.alcance?.publico !== false && <Matriz f={ficha} menu={menu} error={errorMenu} />}
                 <Receta f={ficha} />
               </>
             )}
@@ -113,7 +119,7 @@ export function FichaProducto({ cartaRef = null, recetaRef = null, nombreByte = 
   );
 }
 
-function Ruta({ f, onGuardar }: { f: DatosFicha; onGuardar?: GuardarPrecio }) {
+function Ruta({ f, onGuardar, onAlcance }: { f: DatosFicha; onGuardar?: GuardarPrecio; onAlcance?: (a: { publico: boolean; b2b: boolean }) => Promise<string | null> }) {
   if (f.costo === null) {
     return <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">Sin costo: no se puede armar la ruta de precios. Revisa su receta en Recetas y costos.</p>;
   }
@@ -122,7 +128,9 @@ function Ruta({ f, onGuardar }: { f: DatosFicha; onGuardar?: GuardarPrecio }) {
   }
   const s = sugeridosAtelier(f.costo, f.precios.interno);
   return <RutaPreciosAtelier costo={f.costo} interno={ruta(f.precios.interno, s.interno)} carta={ruta(f.precios.carta, s.carta)} b2b={rutaB2B(f.b2bByte, f.precios.b2b, s.b2b)}
-    editables={{ interno: !!f.cartaRef, carta: !!f.cartaRef, b2b: !!f.b2bRef }} onGuardar={onGuardar} />;
+    editables={{ interno: !!f.cartaRef, carta: !!f.cartaRef, b2b: !!f.b2bRef }} onGuardar={onGuardar}
+    alPublico={!!(f.precios.carta && f.precios.carta > 0)} aB2B={!!f.b2bByte || !!(f.precios.b2b && f.precios.b2b > 0)}
+    alcance={f.alcance} onAlcance={onAlcance} />;
 }
 
 /** Sección y «volver a lo del Excel» (lo que antes hacía «Cambiar» en la Carta de las cafeterías). */
