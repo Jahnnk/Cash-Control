@@ -277,7 +277,7 @@ function paginaReglas(c: Ctx, r: ReporteBonos): void {
   // La meta de ventas: la pregunta de Jahnn.
   if (r.sedes.some((s) => s.ventas)) {
     titulo(c, "Meta de ventas: una sola por sede");
-    parrafo(c, "La meta de ventas es UNA cifra por mes y por sede. NO cambia cuando se sube de nivel: los niveles solo cambian cuánto se paga por el ticket. La meta es el promedio de lo vendido en los últimos tres meses cerrados (redondeado hacia arriba a los S/ 100, sin porcentaje de crecimiento) y queda fija desde el primer lunes del mes.", { tam: 8.8 });
+    parrafo(c, "La meta de ventas es UNA cifra por mes y por sede. NO cambia cuando se sube de nivel: los niveles solo cambian cuánto se paga por el ticket. Dirección puede planificar la meta de cada mes (hay meses altos y meses bajos). Si el mes no tiene meta planificada, la meta es el promedio de lo vendido en los últimos tres meses cerrados (redondeado hacia arriba a los S/ 100, sin porcentaje de crecimiento) y queda fija desde el primer lunes del mes.", { tam: 8.8 });
     autoTable(d, {
       startY: c.y,
       margin: { left: M, right: M },
@@ -288,7 +288,7 @@ function paginaReglas(c: Ctx, r: ReporteBonos): void {
         return [
           s.sede,
           entero(v.meta),
-          v.mesesReferencia.map(mesCorto).join(", ") || "-",
+          v.planificada ? "Planificada por dirección" : v.mesesReferencia.map(mesCorto).join(", ") || "-",
           fmtSoles(v.vendido),
           v.avancePct !== null ? `${v.avancePct.toFixed(1)}%` : "-",
           v.cumple ? "Cumplida" : "No se llegó",

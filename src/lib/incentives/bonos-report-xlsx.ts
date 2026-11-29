@@ -226,7 +226,7 @@ function hojaMetas(wb: ExcelJS.Workbook, r: ReporteBonos) {
   encabezado(ws.addRow(["Sede", "Meta del mes", "Vendido", "Avance", "Estado", "Este mes", "Sale del promedio de"]), "#004C40");
   for (const s of r.sedes) {
     const v = s.ventas;
-    const row = ws.addRow([s.sede, v?.meta ?? "sin meta", v?.vendido ?? "", v?.avancePct != null ? v.avancePct / 100 : "", v ? (v.cumple ? "Cumplida" : "No se llegó") : "", v ? (v.vinculante ? "Es requisito" : "Solo práctica") : "", v?.mesesReferencia.join(", ") ?? ""]);
+    const row = ws.addRow([s.sede, v?.meta ?? "sin meta", v?.vendido ?? "", v?.avancePct != null ? v.avancePct / 100 : "", v ? (v.cumple ? "Cumplida" : "No se llegó") : "", v ? (v.vinculante ? "Es requisito" : "Solo práctica") : "", v?.planificada ? "Planificada por dirección" : v?.mesesReferencia.join(", ") ?? ""]);
     row.getCell(1).font = { bold: true, color: { argb: argb(s.color) } };
     row.getCell(2).numFmt = SOLES0; row.getCell(3).numFmt = SOLES; row.getCell(4).numFmt = PCT;
   }

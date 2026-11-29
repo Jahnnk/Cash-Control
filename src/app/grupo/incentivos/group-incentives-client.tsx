@@ -10,6 +10,7 @@ import { armarReporte, conPremio } from "@/lib/incentives/reporte-bonos";
 import type { PagosDelMes } from "@/lib/incentives/reporte-bonos-tipos";
 import { PagoSedePanel } from "./pagos-panel";
 import { PorQueMonto } from "./por-que-monto";
+import { MetasVentasPlan } from "./metas-ventas-plan";
 import { BUSINESS_THEMES, type ScopeCode } from "@/lib/business-theme";
 import { buildSedeShareLines, buildShareHeader, SHARE_FOOTER } from "@/lib/incentives/share-text";
 
@@ -352,6 +353,9 @@ export function GroupIncentivesClient() {
           </section>
         </>
       )}
+
+      {/* Metas de ventas planificadas mes a mes (solo dirección escribe) — plegada */}
+      <MetasVentasPlan />
     </div>
   );
 }

@@ -39,8 +39,13 @@ export type EntradaCandadoVentas = {
    * la meta, pero el bono no depende de eso ese mes.
    */
   vinculante: boolean;
-  /** Meses cerrados que alimentan la meta (auditoría). */
+  /** Meses cerrados que alimentan la meta (auditoría). Vacío si la meta es planificada. */
   mesesReferencia: string[];
+  /**
+   * true = la meta la escribió dirección para ese mes (Grupo → Bonos e
+   * Incentivos → «Metas de ventas por mes»). Manda sobre el promedio.
+   */
+  planificada?: boolean;
   /** Ventas del mes a la fecha (el mismo total vendido que alimenta la meta). */
   ventas: number;
   /** Días con venta registrada. */
