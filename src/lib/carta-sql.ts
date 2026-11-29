@@ -54,9 +54,12 @@ const leerArchAtelier = (sql: Sql) => (sql`SELECT ref FROM recetas_archivadas WH
 function catalogoCafeteria(carta: CostoCarta[], vigentes: PrecioVigente[], recetas: RecetaSistema[], masAtelier: ProductoAtelier[] = [], atelier: CostoPreparacion[] = []) {
   // La unidad de lo de Atelier sale de su receta: «Crema Pastelera (kg)» se vende por kilo, no por unidad (28-nov-2026).
   const unidadAt = new Map(atelier.map((i) => [i.reemplaza ?? i.ref, i.unidad]));
+  // El nombre también sale de la receta de Atelier: si Jahnn la renombra, las cafeterías ven el nombre nuevo
+  // (29-nov-2026). Sin receta, queda el nombre de la carta.
+  const nombreAt = new Map(atelier.map((i) => [i.reemplaza ?? i.ref, i.nombre]));
   const deCarta = carta.filter((c) => c.ref.startsWith("AT-") && c.costo > 0).map((c) => {
     const u = unidadAt.get(c.ref);
-    return { ref: c.ref, nombre: c.nombre, interno: c.costo, unidad: u === "kg" || u === "l" ? u : "und" as const };
+    return { ref: c.ref, nombre: nombreAt.get(c.ref) || c.nombre, interno: c.costo, unidad: u === "kg" || u === "l" ? u : "und" as const };
   });
   const base = catalogoBaseCafeteria(vigentes.filter((v) => v.origen === "Cafetería"), [...deCarta, ...masAtelier]);
   return { base, efectivo: catalogoEfectivo(base, recetas) };
