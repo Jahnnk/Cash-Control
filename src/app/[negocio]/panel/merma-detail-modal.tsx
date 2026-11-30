@@ -32,7 +32,7 @@ type Row = {
   costoUnit: string;
   motivo: string;
   accion: string;
-  /** Ítem de la lista de costos del Excel de pricing; null = escrito a mano. */
+  /** Ítem de la lista de costos del sistema (insumos + recetas); null = escrito a mano. */
   item: CostoPreparacion | null;
 };
 
@@ -183,8 +183,9 @@ export function MermaDetailModal({
               {catalogo.length > 0 ? (
                 <p className="text-xs text-gray-500">
                   Escribe el producto, la preparación o el insumo y <strong>elígelo de la lista</strong>: el costo en
-                  insumos sale solo del Excel de pricing (ej. 70 Cookie XL, 500 g de Frosting de Chocolate). Si no
-                  está en la lista, escríbelo con su costo a mano. Al guardar, las mermas del día se actualizan con la suma.
+                  insumos sale solo de Insumos y Recetas del sistema, con los precios de hoy (ej. 70 Cookie XL, 0.8 kg de
+                  Relleno de Empanada de Lomito). Si se perdió solo una parte (la masa, el relleno), elige esa sub-receta.
+                  Si no está en la lista, escríbelo con su costo a mano. Al guardar, las mermas del día se actualizan con la suma.
                 </p>
               ) : productos.length > 0 ? (
                 <p className="text-xs text-gray-500">
@@ -253,7 +254,7 @@ export function MermaDetailModal({
                         </td>
                         <td className="px-1 py-1">
                           {r.item ? (
-                            <div className="flex items-center justify-end gap-1 px-2 py-1 text-gray-700 tabular-nums" title="Costo en insumos del Excel de pricing">
+                            <div className="flex items-center justify-end gap-1 px-2 py-1 text-gray-700 tabular-nums" title="Costo en insumos, de las recetas del sistema">
                               <Lock className="w-3 h-3 text-gray-400" />
                               {costoDeFila(r) !== null ? soles4(costoDeFila(r)!) : "—"}
                             </div>
