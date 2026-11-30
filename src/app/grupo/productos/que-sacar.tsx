@@ -7,10 +7,10 @@
  */
 
 import { useEffect, useState } from "react";
-import { ChevronDown, Loader2 } from "lucide-react";
-import { getCandidatosReemplazo, getAtelierQueSacar, type CandidatosReemplazo } from "@/app/actions/productos-panorama";
+import { Archive, ChevronDown, Loader2, RotateCcw } from "lucide-react";
+import { archivarProductos, getCandidatosReemplazo, getAtelierQueSacar, restaurarProducto, type CandidatosReemplazo } from "@/app/actions/productos-panorama";
 import { efectoEnAtelier, type ItemAtelier, type ResultadoAtelier } from "@/lib/productos/atelier-sacar";
-import type { Candidato, Lectura, ReventaQueSeMantiene } from "@/lib/productos/candidatos";
+import type { Archivado, Candidato, Lectura, ReventaQueSeMantiene } from "@/lib/productos/candidatos";
 import { Pastilla } from "@/components/productos/ui";
 import { GraficoDemanda, type SerieDemanda } from "@/components/productos/grafico-demanda";
 import { evidenciaDe } from "@/lib/productos/tendencia";
@@ -30,7 +30,7 @@ const ORIGEN: Record<NonNullable<Candidato["origen"]>, { texto: string; tono: "a
 
 const soles = (n: number) => `S/ ${n.toLocaleString("es-PE", { maximumFractionDigits: 0 })}`;
 
-export function QueSacar({ candidatos, reventa = [], atelier = [] }: { candidatos: Candidato[]; reventa?: ReventaQueSeMantiene[]; atelier?: ItemAtelier[] }) {
+export function QueSacar({ candidatos, reventa = [], atelier = [], archivados = [], onCambio }: { candidatos: Candidato[]; reventa?: ReventaQueSeMantiene[]; atelier?: ItemAtelier[]; archivados?: (Archivado & { volvio: boolean })[]; onCambio?: () => void }) {
   const lista = candidatos.filter((c) => c.lectura && c.veredicto !== "observar");
   const sinOrigen = lista.filter((c) => c.origen === null || c.origen === "por-definir").length;
   return (
@@ -48,7 +48,7 @@ export function QueSacar({ candidatos, reventa = [], atelier = [] }: { candidato
             : `${sinOrigen} producto${sinOrigen === 1 ? "" : "s"} sin origen en la carta: ${sinOrigen === 1 ? "queda" : "quedan"} en «Revisar».`}
         </p>
       )}
-      <ColumnaSacar items={lista.filter((c) => c.lectura!.tipo === "sacar")} atelier={atelier} />
+      <ColumnaSacar items={lista.filter((c) => c.lectura!.tipo === "sacar")} atelier={atelier} onCambio={onCambio} />
       <div className="grid gap-3 lg:grid-cols-2">
         {COLUMNAS.filter((col) => col.tipo !== "sacar").map((col) => {
           const items = lista.filter((c) => c.lectura!.tipo === col.tipo);
@@ -63,19 +63,84 @@ export function QueSacar({ candidatos, reventa = [], atelier = [] }: { candidato
               <p className="text-[11px] text-gray-500 mt-0.5 mb-2">{col.ayuda}</p>
               <ul className="space-y-2">
                 {total === 0 && <li className="text-xs text-gray-400 py-3 text-center">Ninguno</li>}
-                {items.map((c) => <Ficha key={c.clave} c={c} atelier={atelier} />)}
+                {items.map((c) => <Ficha key={c.clave} c={c} atelier={atelier} onCambio={onCambio} />)}
                 {col.tipo === "mantener" && reventa.map((r) => <FichaReventa key={r.nombre} r={r} />)}
               </ul>
             </div>
           );
         })}
       </div>
+      {onCambio && <YaNoLoHacemos lista={archivados.filter((a) => !a.volvio)} onCambio={onCambio} />}
+    </div>
+  );
+}
+
+/**
+ * «Ya no lo hacemos» (pedido de Jahnn, 30-nov-2026): lo que ya no se produce ni se vende deja de salir como
+ * sugerido. Usa productos_archivados, la misma lista de «Candidatos a reemplazo». Si vuelve a venderse en un mes
+ * posterior, reaparece solo, marcado.
+ */
+function BotonYaNo({ nombre, atelier = false, ventaDia = null, onCambio }: { nombre: string; atelier?: boolean; ventaDia?: number | null; onCambio?: () => void }) {
+  const [guardando, setGuardando] = useState(false);
+  if (!onCambio) return null;
+  async function archivar() {
+    if (!window.confirm(`¿«${nombre}» ya no se hace? Deja de salir como sugerido${atelier ? " en Atelier" : ""}. Si vuelve a venderse, reaparece solo.`)) return;
+    setGuardando(true);
+    const r = await archivarProductos([{ nombre, motivo: "ya-no-se-vende", ventaDia, atelier }]);
+    setGuardando(false);
+    if (!r.ok) { window.alert(r.error); return; }
+    onCambio!();
+  }
+  return (
+    <button type="button" disabled={guardando} onClick={() => void archivar()}
+      className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-gray-600 border border-gray-200 bg-white hover:bg-gray-50 rounded-md px-2 py-1 disabled:opacity-50">
+      {guardando ? <Loader2 className="w-3 h-3 animate-spin" /> : <Archive className="w-3 h-3" />} Ya no lo hacemos
+    </button>
+  );
+}
+
+/** La lista plegada de lo marcado «Ya no lo hacemos», con «Devolver» por si fue un error. */
+function YaNoLoHacemos({ lista, onCambio }: { lista: { clave: string; nombre: string; archivadoEl: string }[]; onCambio: () => void }) {
+  const [abierta, setAbierta] = useState(false);
+  const [devolviendo, setDevolviendo] = useState<string | null>(null);
+  if (lista.length === 0) return null;
+  async function devolver(clave: string) {
+    setDevolviendo(clave);
+    const r = await restaurarProducto(clave);
+    setDevolviendo(null);
+    if (!r.ok) { window.alert(r.error); return; }
+    onCambio();
+  }
+  return (
+    <div className="rounded-xl border border-dashed border-gray-300">
+      <button type="button" onClick={() => setAbierta(!abierta)} aria-expanded={abierta}
+        className="w-full flex items-center justify-between gap-3 px-3 py-2.5 text-left hover:bg-gray-50 rounded-xl">
+        <span className="text-sm font-medium text-gray-700">Ya no lo hacemos <span className="text-xs font-normal text-gray-400">· {lista.length}</span></span>
+        <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${abierta ? "rotate-180" : ""}`} />
+      </button>
+      {abierta && (
+        <>
+          <p className="px-3 text-[11px] text-gray-500">No salen como sugeridos. Si alguno vuelve a venderse, reaparece solo arriba.</p>
+          <ul className="divide-y divide-gray-100 mt-1">
+            {lista.map((a) => (
+              <li key={a.clave} className="flex items-center gap-3 px-3 py-2">
+                <span className="flex-1 min-w-0 text-sm text-gray-800">{a.nombre}</span>
+                <span className="text-[11px] text-gray-400 whitespace-nowrap">desde {a.archivadoEl.split("-").reverse().join("/")}</span>
+                <button type="button" disabled={devolviendo === a.clave} onClick={() => void devolver(a.clave)}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:bg-primary-50 rounded-md px-2 py-1 disabled:opacity-50">
+                  {devolviendo === a.clave ? <Loader2 className="w-3 h-3 animate-spin" /> : <RotateCcw className="w-3 h-3" />} Devolver
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </div>
   );
 }
 
 /** El top 5 para sacar (ya viene ordenado: primero lo que más cuesta mantener) y el resto en un desplegable. */
-function ColumnaSacar({ items, atelier }: { items: Candidato[]; atelier: ItemAtelier[] }) {
+function ColumnaSacar({ items, atelier, onCambio }: { items: Candidato[]; atelier: ItemAtelier[]; onCambio?: () => void }) {
   const [verResto, setVerResto] = useState(false);
   const col = COLUMNAS[0];
   const top = items.slice(0, 5), resto = items.slice(5);
@@ -91,7 +156,7 @@ function ColumnaSacar({ items, atelier }: { items: Candidato[]; atelier: ItemAte
         <p className="text-xs text-gray-400 py-3 text-center">Ninguno</p>
       ) : (
         <ol className="grid gap-2 xl:grid-cols-2">
-          {top.map((c, i) => <Ficha key={c.clave} c={c} puesto={i + 1} atelier={atelier} />)}
+          {top.map((c, i) => <Ficha key={c.clave} c={c} puesto={i + 1} atelier={atelier} onCambio={onCambio} />)}
         </ol>
       )}
       {resto.length > 0 && (
@@ -101,7 +166,7 @@ function ColumnaSacar({ items, atelier }: { items: Candidato[]; atelier: ItemAte
             <ChevronDown className={`w-3.5 h-3.5 transition-transform ${verResto ? "rotate-180" : ""}`} />
             {verResto ? "Ocultar el resto" : `Ver los ${resto.length} restantes`}
           </button>
-          {verResto && <ol className="grid gap-2 xl:grid-cols-2 mt-3">{resto.map((c, i) => <Ficha key={c.clave} c={c} puesto={i + 6} atelier={atelier} />)}</ol>}
+          {verResto && <ol className="grid gap-2 xl:grid-cols-2 mt-3">{resto.map((c, i) => <Ficha key={c.clave} c={c} puesto={i + 6} atelier={atelier} onCambio={onCambio} />)}</ol>}
         </div>
       )}
     </div>
@@ -130,7 +195,7 @@ function Evolucion({ sedes, evidencia }: { sedes: SerieSede[]; evidencia?: { tit
   );
 }
 
-function Ficha({ c, puesto, atelier = [] }: { c: Candidato; puesto?: number; atelier?: ItemAtelier[] }) {
+function Ficha({ c, puesto, atelier = [], onCambio }: { c: Candidato; puesto?: number; atelier?: ItemAtelier[]; onCambio?: () => void }) {
   const [abierta, setAbierta] = useState(false);
   const o = c.origen ? ORIGEN[c.origen] : null;
   const porSemana = Math.round(c.sedes.reduce((s, x) => s + x.unidadesSemana, 0) * 10) / 10;
@@ -141,6 +206,7 @@ function Ficha({ c, puesto, atelier = [] }: { c: Candidato; puesto?: number; ate
         <span className="text-sm font-medium text-gray-900 leading-snug">{puesto !== undefined && <span className="text-gray-400 tabular-nums mr-1.5">{puesto}.</span>}{c.nombre}</span>
         {o && <Pastilla tono={o.tono}>{o.texto}</Pastilla>}
       </div>
+      {c.volvioAVenderse && <p className="mt-1"><Pastilla tono="ambar">Lo habías archivado y volvió a venderse</Pastilla></p>}
       {(c.seccion || c.enCarta === false) && (
         <p className="text-[11px] text-gray-400 mt-0.5">{c.enCarta === false ? (c.origen === "reventa" ? "Solo exhibidor · no está en la carta" : "Fuera de la carta digital") : `En la carta · ${c.seccion}`}</p>
       )}
@@ -176,6 +242,7 @@ function Ficha({ c, puesto, atelier = [] }: { c: Candidato; puesto?: number; ate
           <Evolucion sedes={c.sedes} evidencia={evidenciaDe(c.sedes.map((x) => ({ sede: x.sede, tendencia: x.tendencia })))} />
         </>
       )}
+      <div><BotonYaNo nombre={c.nombre} ventaDia={c.sedes.reduce((t, x) => t + x.ventaDia, 0)} onCambio={onCambio} /></div>
     </li>
   );
 }
@@ -187,6 +254,8 @@ export function QueSacarPestana({ month }: { month: string }) {
   const [atelier, setAtelier] = useState<ResultadoAtelier | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errorAtelier, setErrorAtelier] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
+  const recargar = () => setVersion((v) => v + 1);
   useEffect(() => {
     let vivo = true;
     void getCandidatosReemplazo(month).then((r) => {
@@ -198,7 +267,7 @@ export function QueSacarPestana({ month }: { month: string }) {
       if (r.ok) { setAtelier(r.data); setErrorAtelier(null); } else setErrorAtelier(r.error);
     });
     return () => { vivo = false; };
-  }, [month]);
+  }, [month, version]);
   const boton = (v: "cafeterias" | "atelier", texto: string, sub: string) => (
     <button type="button" onClick={() => setVista(v)} aria-pressed={vista === v}
       className={`flex-1 text-left rounded-xl border px-3 py-2 ${vista === v ? "border-primary bg-primary/5" : "border-gray-200 bg-white hover:bg-gray-50"}`}>
@@ -215,10 +284,10 @@ export function QueSacarPestana({ month }: { month: string }) {
       {vista === "cafeterias" ? (
         error ? <p className="text-sm text-gray-500">{error}</p>
         : !data ? <div className="flex justify-center py-10 text-gray-400"><Loader2 className="w-5 h-5 animate-spin" /></div>
-        : <QueSacar candidatos={data.candidatos} reventa={data.reventaQueSeMantiene} atelier={atelier?.items ?? []} />
+        : <QueSacar candidatos={data.candidatos} reventa={data.reventaQueSeMantiene} atelier={atelier?.items ?? []} archivados={data.archivados} onCambio={recargar} />
       ) : errorAtelier ? <p className="text-sm text-gray-500">{errorAtelier}</p>
         : !atelier ? <div className="flex justify-center py-10 text-gray-400"><Loader2 className="w-5 h-5 animate-spin" /></div>
-        : <QueSacarAtelier r={atelier} />}
+        : <QueSacarAtelier r={atelier} onCambio={recargar} />}
     </section>
   );
 }
@@ -226,7 +295,7 @@ export function QueSacarPestana({ month }: { month: string }) {
 const ESTILO_VEREDICTO = { sacar: "bg-red-50 border-red-200", revisar: "bg-amber-50 border-amber-200" };
 
 /** Atelier: top 5 para dejar de producir + desplegable + los que hay que revisar. */
-function QueSacarAtelier({ r }: { r: ResultadoAtelier }) {
+function QueSacarAtelier({ r, onCambio }: { r: ResultadoAtelier; onCambio: () => void }) {
   const [verResto, setVerResto] = useState(false);
   const sacar = r.items.filter((i) => i.veredicto === "sacar");
   const revisar = r.items.filter((i) => i.veredicto === "revisar");
@@ -250,7 +319,7 @@ function QueSacarAtelier({ r }: { r: ResultadoAtelier }) {
         </div>
         <p className="text-[11px] text-gray-500 mt-0.5 mb-3">Venden poco, dejan poco o van cayendo. Los primeros son los que más cuesta producir.</p>
         {sacar.length === 0 ? <p className="text-xs text-gray-400 py-3 text-center">Ninguno</p>
-          : <ol className="grid gap-2 xl:grid-cols-2">{top.map((i, n) => <FichaAtelier key={i.clave} i={i} puesto={n + 1} />)}</ol>}
+          : <ol className="grid gap-2 xl:grid-cols-2">{top.map((i, n) => <FichaAtelier key={i.clave} i={i} puesto={n + 1} onCambio={onCambio} />)}</ol>}
         {resto.length > 0 && (
           <div className="mt-3">
             <button type="button" onClick={() => setVerResto(!verResto)} aria-expanded={verResto}
@@ -258,7 +327,7 @@ function QueSacarAtelier({ r }: { r: ResultadoAtelier }) {
               <ChevronDown className={`w-3.5 h-3.5 transition-transform ${verResto ? "rotate-180" : ""}`} />
               {verResto ? "Ocultar el resto" : `Ver los ${resto.length} restantes`}
             </button>
-            {verResto && <ol className="grid gap-2 xl:grid-cols-2 mt-3">{resto.map((i, n) => <FichaAtelier key={i.clave} i={i} puesto={n + 6} />)}</ol>}
+            {verResto && <ol className="grid gap-2 xl:grid-cols-2 mt-3">{resto.map((i, n) => <FichaAtelier key={i.clave} i={i} puesto={n + 6} onCambio={onCambio} />)}</ol>}
           </div>
         )}
       </div>
@@ -271,14 +340,15 @@ function QueSacarAtelier({ r }: { r: ResultadoAtelier }) {
         <p className="text-[11px] text-gray-500 mt-0.5 mb-2">Dan señales mixtas: míralos antes de decidir.</p>
         <ul className="space-y-2">
           {revisar.length === 0 && <li className="text-xs text-gray-400 py-3 text-center">Ninguno</li>}
-          {revisar.map((i) => <FichaAtelier key={i.clave} i={i} />)}
+          {revisar.map((i) => <FichaAtelier key={i.clave} i={i} onCambio={onCambio} />)}
         </ul>
       </div>
+      <YaNoLoHacemos lista={r.archivados ?? []} onCambio={onCambio} />
     </div>
   );
 }
 
-function FichaAtelier({ i, puesto }: { i: ItemAtelier; puesto?: number }) {
+function FichaAtelier({ i, puesto, onCambio }: { i: ItemAtelier; puesto?: number; onCambio?: () => void }) {
   const [abierta, setAbierta] = useState(false);
   const sedes: SerieSede[] = [
     { sede: "Cafeterías (Y-)", businessId: 2, porMes: i.porMes.map((m) => ({ month: m.month, completo: m.completo, unidadesDia: m.cafeterias / 7 })) },
@@ -290,6 +360,7 @@ function FichaAtelier({ i, puesto }: { i: ItemAtelier; puesto?: number }) {
         <span className="text-sm font-medium text-gray-900 leading-snug">{puesto !== undefined && <span className="text-gray-400 tabular-nums mr-1.5">{puesto}.</span>}{i.nombre}</span>
         {i.pctCafeterias !== null && <Pastilla tono={i.pctCafeterias >= 70 ? "marca" : i.pctCafeterias <= 30 ? "azul" : "gris"}>{i.pctCafeterias >= 70 ? "Casi todo cafeterías" : i.pctCafeterias <= 30 ? "Casi todo B2B" : "Mixto"}</Pastilla>}
       </div>
+      {i.volvio && <p className="mt-1"><Pastilla tono="ambar">Lo habías archivado y volvió a venderse</Pastilla></p>}
       <p className="text-xs text-gray-600 mt-1 leading-relaxed">{i.porQue}</p>
       <p className="text-[11px] text-gray-500 mt-1">
         Cafeterías <b className="tabular-nums text-gray-700">{i.semana.cafeterias}</b> + B2B <b className="tabular-nums text-gray-700">{i.semana.b2b}</b> por semana
@@ -312,6 +383,7 @@ function FichaAtelier({ i, puesto }: { i: ItemAtelier; puesto?: number }) {
         <ChevronDown className={`w-3 h-3 transition-transform ${abierta ? "rotate-180" : ""}`} /> Ver evolución
       </button>
       {abierta && <Evolucion sedes={sedes} />}
+      <div><BotonYaNo nombre={i.nombre} atelier onCambio={onCambio} /></div>
     </li>
   );
 }
