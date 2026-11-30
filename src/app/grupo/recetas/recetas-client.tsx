@@ -133,7 +133,7 @@ export function RecetasClient() {
           <div className="text-sm tabular-nums text-gray-900 whitespace-nowrap">{soles4(i.costo)} <span className="text-gray-400 text-xs">/ {i.unidad}</span></div>
           {i.detalle && i.detalle.ingredientes.length > 0 && (
             <button type="button" title="Crear una receta nueva a partir de esta" aria-label={`Duplicar ${i.nombre}`}
-              onClick={() => setCopia({ de: i.nombre, clase: i.tipo === "producto" ? "atelier" : "sub", detalle: i.detalle! })}
+              onClick={() => setCopia({ de: i.nombre, clase: i.tipo === "producto" ? "atelier" : "sub", detalle: i.detalle!, categoria: i.categoria })}
               className="inline-flex items-center gap-1 text-xs font-medium text-gray-600 hover:text-primary hover:bg-primary-50 rounded-lg px-2 py-1.5 whitespace-nowrap">
               <Copy className="w-3.5 h-3.5" /> Duplicar
             </button>

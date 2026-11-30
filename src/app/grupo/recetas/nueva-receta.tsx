@@ -20,6 +20,7 @@ import { RutaPreciosAtelier, RutaPreciosCafeteria } from "@/components/productos
 import { comprasPara, precioPorBase, type PrecioCompra } from "@/lib/precio-compra";
 import { crearInsumoNuevo, crearRecetaAtelier, getOpcionesNuevaReceta, type OpcionesNuevaReceta } from "@/app/actions/nueva-receta";
 import { guardarProductoNuevo } from "@/app/actions/carta";
+import { CATEGORIAS_ATELIER, etiquetaCategoria } from "./lista-categorias";
 import { costoDeReceta, costoIngrediente } from "@/lib/recetas";
 import { METAS, foodCost, margen, sugeridoCafeteria, sugeridosAtelier } from "@/lib/precios-sugeridos";
 import type { CostoPreparacion, DetalleReceta } from "@/lib/costos-preparaciones";
@@ -56,7 +57,7 @@ export function NuevaReceta() {
 }
 
 /** Receta de partida al duplicar (25-nov-2026: la empanada de pollo sale de la de lomito). */
-export type RecetaDePartida = { de: string; clase: Clase; detalle: DetalleReceta };
+export type RecetaDePartida = { de: string; clase: Clase; detalle: DetalleReceta; categoria?: string | null };
 
 export function AsistenteReceta({ onCerrar, inicial }: { onCerrar: () => void; inicial?: RecetaDePartida }) {
   const [opciones, setOpciones] = useState<OpcionesNuevaReceta | null>(null);
@@ -65,6 +66,8 @@ export function AsistenteReceta({ onCerrar, inicial }: { onCerrar: () => void; i
   const [paso, setPaso] = useState<1 | 2 | 3>(inicial ? 2 : 1);
   const [clase, setClase] = useState<Clase>(inicial?.clase ?? "atelier");
   const [nombre, setNombre] = useState(inicial ? `${inicial.de} (copia)` : "");
+  // Al duplicar, la copia va a la misma categoría que la original (30-nov-2026).
+  const [categoria, setCategoria] = useState(inicial?.categoria ?? "");
   const [filas, setFilas] = useState<Fila[]>([filaVacia()]);
   const [rendimiento, setRendimiento] = useState(inicial?.detalle.rendimiento ? String(inicial.detalle.rendimiento) : "");
   const [merma, setMerma] = useState(inicial?.detalle.merma ? String(Math.round(inicial.detalle.merma * 1000) / 10) : "");
@@ -158,6 +161,7 @@ export function AsistenteReceta({ onCerrar, inicial }: { onCerrar: () => void; i
     if (inicial && (/\(copia\)\s*$/i.test(nombre) || nombre.trim().toLowerCase() === inicial.de.trim().toLowerCase())) {
       return "Cámbiale el nombre: es una receta nueva (ej. Empanada de pollo).";
     }
+    if (clase === "atelier" && !categoria.trim()) return "Elige la categoría.";
     if (detalle.ingredientes.length === 0) return "Agrega al menos un ingrediente.";
     const sinElegir = detalle.ingredientes.find((g) => !g.ref);
     if (sinElegir) return `«${sinElegir.nombre}»: elígelo de la lista o créalo con «Insumo nuevo».`;
@@ -203,7 +207,7 @@ export function AsistenteReceta({ onCerrar, inicial }: { onCerrar: () => void; i
       return;
     }
     const r = await crearRecetaAtelier({
-      nombre: nombre.trim(), tipo, detalle,
+      nombre: nombre.trim(), tipo, detalle, categoria: clase === "atelier" ? categoria : null,
       b2b: clase === "atelier" && num(b2b) > 0 ? num(b2b) : null,
       carta: clase === "atelier" && vaCarta ? { interno: num(interno), precio: num(carta), seccion: seccion.trim() || null } : null,
     });
@@ -270,7 +274,7 @@ export function AsistenteReceta({ onCerrar, inicial }: { onCerrar: () => void; i
             </div>
           ) : paso === 2 ? (
             <PasoIngredientes
-              clase={clase} nombre={nombre} setNombre={setNombre} filas={filasVigentes} setFila={setFila} setFilas={setFilas}
+              clase={clase} nombre={nombre} setNombre={setNombre} categoria={categoria} setCategoria={setCategoria} filas={filasVigentes} setFila={setFila} setFilas={setFilas}
               rendimiento={rendimiento} setRendimiento={setRendimiento} merma={merma} setMerma={setMerma}
               lista={busqueda} porRef={porRef} calc={calc} costo={costo} onPrecioCambiado={recargar}
               onInsumoNuevo={(item, fila) => {
@@ -327,7 +331,7 @@ export function AsistenteReceta({ onCerrar, inicial }: { onCerrar: () => void; i
 }
 
 function PasoIngredientes(p: {
-  clase: Clase; nombre: string; setNombre: (s: string) => void;
+  clase: Clase; nombre: string; setNombre: (s: string) => void; categoria: string; setCategoria: (s: string) => void;
   filas: Fila[]; setFila: (i: number, f: Partial<Fila>) => void; setFilas: (f: (prev: Fila[]) => Fila[]) => void;
   rendimiento: string; setRendimiento: (s: string) => void; merma: string; setMerma: (s: string) => void;
   lista: CostoPreparacion[]; porRef: Map<string, CostoPreparacion>; calc: ReturnType<typeof costoDeReceta>; costo: number | null;
@@ -364,6 +368,17 @@ function PasoIngredientes(p: {
           <input value={p.nombre} onChange={(e) => p.setNombre(e.target.value)} autoFocus
             placeholder={p.clase === "sub" ? "ej. Glaseado real" : p.clase === "atelier" ? "ej. Casita de jengibre" : "ej. Sánguche de pavo"} className={campo} />
         </label>
+        {p.clase === "atelier" && (
+          <label className="block">
+            <span className={etiqueta}>Categoría</span>
+            <select value={p.categoria} onChange={(e) => p.setCategoria(e.target.value)} className={`${campo} bg-white`}>
+              <option value="">Elige…</option>
+              {[...new Set([...CATEGORIAS_ATELIER.filter((c) => c !== "Sub-recetas"), ...(p.categoria ? [p.categoria] : [])])].map((c) => (
+                <option key={c} value={c}>{etiquetaCategoria(c)}</option>
+              ))}
+            </select>
+          </label>
+        )}
         {p.clase !== "sub" && (
           <label className="block">
             <span className={etiqueta}>{p.clase === "cafeteria" ? "Porciones que salen" : "Unidades que rinde"}</span>

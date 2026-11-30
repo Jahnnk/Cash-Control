@@ -113,6 +113,8 @@ export async function crearRecetaAtelier(input: {
   nombre: string;
   tipo: RecetaSistema["tipo"];
   detalle: DetalleReceta;
+  /** Categoría en «Recetas de Atelier» (30-nov-2026: antes quedaba vacía y salía en «Sin categoría»). */
+  categoria?: string | null;
   b2b: number | null;
   carta: { interno: number; precio: number; seccion: string | null } | null;
 }): Promise<{ ok: true; ref: string; avisos: string[] } | { ok: false; error: string }> {
@@ -123,7 +125,7 @@ export async function crearRecetaAtelier(input: {
   if (esProducto && input.carta && (!precioOk(input.carta.interno) || !precioOk(input.carta.precio))) {
     return { ok: false, error: "Escribe el precio interno y el precio de carta." };
   }
-  const r = await guardarReceta({ id: null, nombre: input.nombre, tipo: input.tipo, categoria: null, detalle: input.detalle, reemplaza: null });
+  const r = await guardarReceta({ id: null, nombre: input.nombre, tipo: input.tipo, categoria: input.categoria?.trim() || (esProducto ? null : "Sub-recetas"), detalle: input.detalle, reemplaza: null });
   if (!r.ok) return r;
   if (!esProducto) return { ok: true, ref: r.ref, avisos: [] };
 

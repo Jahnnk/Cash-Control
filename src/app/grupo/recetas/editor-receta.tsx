@@ -22,6 +22,7 @@ import { METAS, sugeridoCafeteria, sugeridosAtelier } from "@/lib/precios-sugeri
 import type { PreciosVenta } from "@/app/actions/recetas";
 import { crearProductoCartaCafeteria, guardarAlcanceVenta, guardarPrecioVenta, quitarProductoNuevo } from "@/app/actions/carta";
 import { comprasPara, precioPorBase, type PrecioCompra } from "@/lib/precio-compra";
+import { CATEGORIAS_ATELIER, CATEGORIAS_CAFETERIA, etiquetaCategoria } from "./lista-categorias";
 import { aplicarPanadero, enMasa, harinaBase, produccion, sumaPct } from "@/lib/recetas-panadero";
 
 /** Lo que abre el editor. */
@@ -74,8 +75,6 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
   // Panes y focaccias en % panadero (26-nov-2026): peso de masa por bandeja + % de cada insumo.
   const [pan, setPan] = useState(!!borrador.detalle.panadero);
   const [llevar, setLlevar] = useState(!!borrador.detalle.paraLlevar);
-  // Receta nueva de cafetería (28-nov-2026, un solo botón «Nueva receta»): su categoría y, si va a la carta, sección y precio.
-  const esNuevaCafeteria = sede === "cafeterias" && borrador.id === null && !borrador.reemplaza;
   // Receta de cafetería sin producto en la carta (nueva o ya guardada): se puede poner en la carta (29-nov-2026).
   const sinCarta = sede === "cafeterias" && !borrador.reemplaza;
   const [categoriaNueva, setCategoriaNueva] = useState(borrador.categoria ?? "");
@@ -229,7 +228,7 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
       reemplaza = p.ref;
     }
     const r = await guardarReceta({
-      id: borrador.id, nombre, tipo, categoria: esNuevaCafeteria ? (categoriaNueva.trim() || null) : borrador.categoria, detalle, reemplaza, sede,
+      id: borrador.id, nombre, tipo, categoria: categoriaNueva.trim() || null, detalle, reemplaza, sede,
     });
     setBusy(null);
     if (!r.ok) {
@@ -335,16 +334,20 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
           </div>
           )}
 
-          {sinCarta && (esNuevaCafeteria || tipo === "producto") && (
+          {/* Categoría en la lista de recetas: se puede elegir o cambiar en toda receta (30-nov-2026). */}
+          <label className="block max-w-xs">
+            <span className="text-[11px] uppercase tracking-wide text-gray-500">Categoría de la receta</span>
+            <select value={categoriaNueva} onChange={(e) => setCategoriaNueva(e.target.value)}
+              className="mt-1 w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white">
+              <option value="">Elige…</option>
+              {[...new Set([...(sede === "cafeterias" ? CATEGORIAS_CAFETERIA : CATEGORIAS_ATELIER), ...(categoriaNueva ? [categoriaNueva] : [])])].map((c) => (
+                <option key={c} value={c}>{etiquetaCategoria(c)}</option>
+              ))}
+            </select>
+          </label>
+
+          {sinCarta && tipo === "producto" && (
             <div className="rounded-xl border border-gray-200 px-4 py-3 space-y-3">
-              {esNuevaCafeteria && <label className="block max-w-xs">
-                <span className="text-[11px] uppercase tracking-wide text-gray-500">Categoría de la receta</span>
-                <select value={categoriaNueva} onChange={(e) => setCategoriaNueva(e.target.value)}
-                  className="mt-1 w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white">
-                  <option value="">Elige…</option>
-                  {["Sánguches", "Bebidas", "Desayunos", "Postres", "Adicionales", "Sub-recetas"].map((c) => <option key={c}>{c}</option>)}
-                </select>
-              </label>}
               {tipo === "producto" && (
                 <>
                   <label className="flex items-start gap-2 text-sm text-gray-800 cursor-pointer">
