@@ -44,7 +44,7 @@ import { armarHistorial, type FilaRotacion, type HistorialProductos, type MesSed
 import { ATELIER, VISTAS_ATELIER, esCanalAtelier, filtrarPorCanal, repartoPorCanal, sedeReal, type RepartoCanal } from "@/lib/productos/canal-atelier";
 import type { VentasDelMes } from "@/lib/productos/estado-reportes";
 import { semanasDeCortes, type Corte } from "@/lib/productos/semanas";
-import { armarAtelier, type ResultadoAtelier } from "@/lib/productos/atelier-sacar";
+import { armarAtelier, aplicarArchivoAtelier, CLAVE_ATELIER, type ResultadoAtelier } from "@/lib/productos/atelier-sacar";
 import { cruzar, type Cruce, type LineaMerma, type LineaVenta } from "@/lib/productos/cruce-atelier";
 import { semanaPorFamilias, type SemanaFamilias } from "@/lib/productos/comparativo";
 
@@ -615,13 +615,13 @@ async function calcularCandidatos(hastaMes: string): Promise<{ r: ResultadoCandi
       SELECT clave, nombre, motivo, archivado_por AS "archivadoPor",
              to_char(archivado_el AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS "archivadoEl",
              reemplazo, venta_dia_al_archivar::float AS "ventaDiaAlArchivar"
-      FROM productos_archivados
+      FROM productos_archivados WHERE clave NOT LIKE 'atelier:%'
     ` as unknown as Promise<Archivado[]>).catch(() =>
       // Antes de la migración de decisiones: sin las columnas nuevas.
       (sql`
         SELECT clave, nombre, motivo, archivado_por AS "archivadoPor",
                to_char(archivado_el AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS "archivadoEl"
-        FROM productos_archivados
+        FROM productos_archivados WHERE clave NOT LIKE 'atelier:%'
       ` as unknown as Promise<Archivado[]>).catch(() => [] as Archivado[])),
     (sql`
       SELECT clave, nombre, tipo, motivo, fecha_salida::text AS "fechaSalida", reemplazo, hasta::text AS hasta,
@@ -755,10 +755,14 @@ export async function getAtelierQueSacar(hastaMes: string): Promise<Res<{ data: 
   try {
     const [yh, mh] = hastaMes.split("-").map(Number), [y0, m0] = PRIMER_MES_PRODUCTOS.split("-").map(Number);
     const lista = mesesAntes(hastaMes, Math.min(12, Math.max(6, (yh - y0) * 12 + (mh - m0) + 1)));
-    const [costos, vinculos, catalogoAtelier] = await Promise.all([
+    const [costos, vinculos, catalogoAtelier, archivos] = await Promise.all([
       leerCarta(sql),
       (sql`SELECT clave, ref FROM carta_vinculos` as unknown as Promise<{ clave: string; ref: string }[]>).catch(() => []),
       leerCatalogo(sql, 1).then((c) => c.efectivo).catch(() => []),
+      (sql`
+        SELECT clave, nombre, archivado_por AS "archivadoPor", to_char(archivado_el AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS "archivadoEl"
+        FROM productos_archivados WHERE clave LIKE ${CLAVE_ATELIER + "%"}
+      ` as unknown as Promise<{ clave: string; nombre: string; archivadoPor: string | null; archivadoEl: string }[]>).catch(() => []),
     ]);
     // Lo que cuesta producir en insumos (no el precio interno al que Atelier se lo vende a la cafetería).
     const insumosAtelier = new Map(catalogoAtelier.map((i) => [i.reemplaza ?? i.ref, i.costo]));
@@ -774,7 +778,8 @@ export async function getAtelierQueSacar(hastaMes: string): Promise<Res<{ data: 
       sospechoso: trim.meses[i]?.sospechoso ?? false,
       filas: d.filas,
     }));
-    return { ok: true, data: armarAtelier(meses, costos, new Map(vinculos.map((v) => [v.clave, v.ref]))) };
+    const r = armarAtelier(meses, costos, new Map(vinculos.map((v) => [v.clave, v.ref])));
+    return { ok: true, data: aplicarArchivoAtelier(r, archivos) };
   } catch (e) {
     console.error("[getAtelierQueSacar] failed:", e);
     return { ok: false, error: "No se pudo armar el análisis de Atelier." };
@@ -961,13 +966,15 @@ export async function archivarProductos(items: {
   reemplazo?: string | null;
   /** Lo que vendía por día entre las sedes, para comparar después con el reemplazo. */
   ventaDia?: number | null;
+  /** De «Qué sacar → Atelier»: se guarda aparte, para no esconderlo en las cafeterías. */
+  atelier?: boolean;
 }[]): Promise<Res<{ archivados: number }>> {
   const role = await getSessionRole();
   if (role?.kind !== "full") return { ok: false, error: "Solo dirección." };
   const validos = (Array.isArray(items) ? items : [])
     .filter((i) => i?.nombre?.trim() && (i.motivo === "ya-no-se-vende" || i.motivo === "sacado-de-carta"))
     .map((i) => ({
-      clave: claveByte(i.nombre), nombre: i.nombre.trim(), motivo: i.motivo,
+      clave: claveByte(i.nombre) ? (i.atelier === true ? CLAVE_ATELIER : "") + claveByte(i.nombre) : "", nombre: i.nombre.trim(), motivo: i.motivo,
       reemplazo: typeof i.reemplazo === "string" && i.reemplazo.trim() ? i.reemplazo.trim().slice(0, 120) : null,
       ventaDia: typeof i.ventaDia === "number" && Number.isFinite(i.ventaDia) ? i.ventaDia : null,
     }))

@@ -47,10 +47,16 @@ export type ItemAtelier = {
   compras: { insumo: string; otros: string[] }[];
   esfuerzo: number;
   porQue: string;
+  /** Lo habías archivado («Ya no lo hacemos») y volvió a venderse en un mes posterior. */
+  volvio?: boolean;
 };
+
+export type ArchivadoAtelier = { clave: string; nombre: string; archivadoEl: string; archivadoPor: string | null };
 
 export type ResultadoAtelier = {
   items: ItemAtelier[];
+  /** Lo que marcaste «Ya no lo hacemos» en la vista Atelier (no reapareció). */
+  archivados?: ArchivadoAtelier[];
   meses: string[];
   /** Productos con costo conocido / total de unidades (para decir cuánto se sabe de rentabilidad). */
   coberturaCosto: number;
@@ -198,4 +204,31 @@ export function efectoEnAtelier(nombreCafeteria: string, items: ItemAtelier[]): 
     if (p >= 0.8 && (!mejor || p > mejor.p)) mejor = { it, p };
   }
   return mejor ? { nombre: mejor.it.nombre, cafeterias: mejor.it.semana.cafeterias, b2b: mejor.it.semana.b2b } : null;
+}
+
+/**
+ * Los archivados de «Qué sacar → Atelier» se guardan en productos_archivados con este prefijo, para que archivar
+ * en Atelier no esconda el producto en las cafeterías (y al revés).
+ */
+export const CLAVE_ATELIER = "atelier:";
+
+/**
+ * Quita de la lista lo que marcaste «Ya no lo hacemos» (pedido de Jahnn, 30-nov-2026: «todos los meses hay
+ * productos que ya no vendemos y siguen apareciendo»). Si vuelve a venderse en un mes POSTERIOR al del archivo,
+ * reaparece marcado: así no se esconde un error.
+ */
+export function aplicarArchivoAtelier(r: ResultadoAtelier, archivos: ArchivadoAtelier[]): ResultadoAtelier {
+  const porClave = new Map(archivos.map((a) => [a.clave.slice(CLAVE_ATELIER.length), a]));
+  const volvio = (i: ItemAtelier, a: ArchivadoAtelier) => i.porMes.some((m) => m.month > a.archivadoEl.slice(0, 7) && m.cafeterias + m.b2b > 0);
+  const items: ItemAtelier[] = [];
+  for (const i of r.items) {
+    const a = porClave.get(i.clave);
+    if (!a) items.push(i);
+    else if (volvio(i, a)) items.push({ ...i, volvio: true });
+  }
+  const reaparecidos = new Set(items.filter((i) => i.volvio).map((i) => i.clave));
+  return {
+    ...r, items,
+    archivados: archivos.filter((a) => !reaparecidos.has(a.clave.slice(CLAVE_ATELIER.length))).sort((a, b) => b.archivadoEl.localeCompare(a.archivadoEl) || a.nombre.localeCompare(b.nombre)),
+  };
 }
