@@ -22,7 +22,7 @@ import { revalidatePath } from "next/cache";
 import { activeBusinessId } from "@/lib/active-business";
 import { getSessionRole } from "@/lib/session-access";
 import { costoPorUnidadRegistrada, type UnidadBase } from "@/lib/costos-preparaciones";
-import { leerCatalogo } from "@/lib/catalogo-costos-sql";
+import { catalogoParaMermas } from "@/lib/mermas-catalogo-sql";
 import { listaParaMermas } from "@/lib/productos/lista-mermas";
 
 const sql = neon(process.env.DATABASE_URL!);
@@ -42,7 +42,7 @@ export type MermaItem = {
   motivo: string | null;      // Merma de calidad, Vencimiento, …
   accion: string | null;      // Descarte, Reproceso, …
   /**
-   * Ítem de la lista de costos del Excel de pricing (ver
+   * Ítem de la lista de costos del sistema (ver
    * actions/costos-preparaciones.ts). Si viene, el costo lo pone el
    * servidor desde la lista — la administradora no lo puede cambiar.
    */
@@ -91,12 +91,12 @@ export async function saveMermaDetail(input: {
     if (!Number.isFinite(it.cantidad) || it.cantidad <= 0) return { ok: false, error: `Cantidad inválida en "${it.producto}".` };
     if (!Number.isFinite(it.costoUnit) || it.costoUnit < 0) return { ok: false, error: `Costo inválido en "${it.producto}".` };
   }
-  // El costo de lo que viene de la lista del Excel lo pone el servidor.
+  // El costo de lo que viene de la lista lo pone el servidor.
   const refs = [...new Set(input.items.map((it) => it.costoRef).filter((r): r is string => !!r))];
   const lista = new Map<string, { unidad: UnidadBase; costo: number }>();
   if (refs.length > 0) {
-    // La misma lista que vio la administradora: Excel + recetas del sistema.
-    for (const i of (await leerCatalogo(sql, bId)).efectivo) if (refs.includes(i.ref)) lista.set(i.ref, i);
+    // La misma lista que vio el administrador (insumos + recetas del sistema, de Atelier o de cafeterías).
+    for (const i of await catalogoParaMermas(sql, bId)) if (refs.includes(i.ref)) lista.set(i.ref, i);
   }
   const clean = [];
   for (const it of input.items) {

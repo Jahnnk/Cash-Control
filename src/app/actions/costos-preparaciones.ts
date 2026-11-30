@@ -20,6 +20,7 @@ import type { CostoPreparacion, TipoCosto } from "@/lib/costos-preparaciones";
 import type { CostoCarta } from "@/lib/productos/costos-carta";
 import type { PrecioInsumo } from "@/lib/productos/insumos-precios";
 import { leerCatalogo } from "@/lib/catalogo-costos-sql";
+import { catalogoParaMermas } from "@/lib/mermas-catalogo-sql";
 
 const sql = neon(process.env.DATABASE_URL!);
 
@@ -274,7 +275,8 @@ export async function getCatalogoCostos(): Promise<CostoPreparacion[]> {
   const bId = await activeBusinessId();
   const role = await getSessionRole();
   if (!(role?.kind === "full" || (role?.kind === "admin" && role.sede === bId))) return [];
-  const { efectivo } = await leerCatalogo(sql, bId);
+  // La misma lista de Insumos y packaging + Recetas y costos (Atelier o cafeterías), con lo de hoy.
+  const efectivo = await catalogoParaMermas(sql, bId);
   return efectivo
     .map((i) => ({ ...i, detalle: undefined }))
     .sort((a, b) => ORDEN[a.tipo] - ORDEN[b.tipo] || a.nombre.localeCompare(b.nombre));
