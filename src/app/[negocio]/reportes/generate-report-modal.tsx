@@ -27,11 +27,11 @@ const SCOPES: { key: ScopeChoice; label: string; unitId?: number }[] = [
   { key: "grupo", label: "Grupo Yayi's" },
 ];
 
-/** Últimos 6 meses cerrados (el mes en curso no se reporta: está incompleto). */
+/** Últimos 12 meses cerrados (el mes en curso no se reporta: está incompleto). Del más nuevo al más antiguo. */
 function closedMonths(): { value: string; label: string }[] {
   const out: { value: string; label: string }[] = [];
   const now = new Date();
-  for (let i = 1; i <= 6; i++) {
+  for (let i = 1; i <= 12; i++) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
     const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
     const label = d.toLocaleDateString("es-PE", { month: "long", year: "numeric" });
@@ -57,7 +57,13 @@ export function GenerateReportModal({
   const [scope, setScope] = useState<ScopeChoice>(
     initialScope ?? (isAtelier ? "atelier" : activeUnitId === 2 ? "fonavi" : "centro"),
   );
+  // Periodo (1-dic-2026): desde un mes hasta otro. Si son el mismo, el reporte es de ese mes, como antes.
   const [month, setMonth] = useState(months[0].value);
+  const [monthTo, setMonthTo] = useState(months[0].value);
+  const nMeses = (() => {
+    const [a, b] = [month, monthTo].map((m) => { const [y, mm] = m.split("-").map(Number); return y * 12 + mm; });
+    return b - a + 1;
+  })();
   const [format, setFormat] = useState<FormatChoice>("pdf");
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -82,6 +88,7 @@ export function GenerateReportModal({
         scope: scope === "grupo" ? "group" : "unit",
         unitId: chosen.unitId,
         month,
+        monthTo,
       });
       // 2) Renderers tontos en el cliente (imports dinámicos: las librerías
       //    pesadas solo se cargan si se usan).
@@ -125,7 +132,7 @@ export function GenerateReportModal({
 
         <div className="p-6 space-y-4">
           <p className="text-xs text-gray-500">
-            Análisis del mes escrito por el motor de inteligencia: qué ocurrió, por qué,
+            Análisis del periodo escrito por el motor de inteligencia: qué ocurrió, por qué,
             riesgos, oportunidades y el plan de acción. Cada cifra es rastreable a tus registros.
           </p>
 
@@ -149,18 +156,40 @@ export function GenerateReportModal({
             </div>
           </div>
 
-          {/* Mes (solo cerrados) */}
+          {/* Periodo: desde un mes hasta otro (solo meses cerrados) */}
           <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1.5">Mes (cerrado)</label>
-            <select
-              value={month}
-              onChange={(e) => setMonth(e.target.value)}
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white"
-            >
-              {months.map((m) => (
-                <option key={m.value} value={m.value}>{m.label}</option>
-              ))}
-            </select>
+            <label className="block text-xs font-medium text-gray-700 mb-1.5">Periodo (meses cerrados)</label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block">
+                <span className="block text-[11px] text-gray-500 mb-1">Desde</span>
+                <select
+                  value={month}
+                  onChange={(e) => { setMonth(e.target.value); if (e.target.value > monthTo) setMonthTo(e.target.value); }}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white"
+                >
+                  {months.map((m) => (
+                    <option key={m.value} value={m.value}>{m.label}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="block text-[11px] text-gray-500 mb-1">Hasta</span>
+                <select
+                  value={monthTo}
+                  onChange={(e) => { setMonthTo(e.target.value); if (e.target.value < month) setMonth(e.target.value); }}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white"
+                >
+                  {months.map((m) => (
+                    <option key={m.value} value={m.value}>{m.label}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <p className="text-[11px] text-gray-500 mt-1">
+              {nMeses === 1
+                ? "Un mes: se compara con el mes anterior y con su promedio de 3 meses."
+                : `${nMeses} meses juntos: se comparan con los ${nMeses} meses anteriores (el periodo anterior del mismo largo).`}
+            </p>
           </div>
 
           {/* Formatos del paquete */}

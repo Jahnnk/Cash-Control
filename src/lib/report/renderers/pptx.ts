@@ -10,7 +10,7 @@
 
 import PptxGenJS from "pptxgenjs";
 import type { ReportStory, UnitIntelligence } from "../types";
-import { BRAND, fmtSoles } from "./design-system";
+import { BRAND, fmtSoles, per } from "./design-system";
 import { lineChart, barChart } from "./charts";
 
 const INK = BRAND.ink.replace("#", "");
@@ -48,7 +48,7 @@ export async function renderPptx(story: ReportStory): Promise<{ blob: Blob; file
   cover.addText("CONFIDENCIAL", { x: 0.5, y: 5.0, w: 9, h: 0.4, fontSize: 10, color: "FFFFFF", align: "center" });
 
   // ── 2 · ¿Cómo terminó el mes? ──
-  const s2 = baseSlide(pptx, story, "¿Cómo terminó el mes?");
+  const s2 = baseSlide(pptx, story, per(story, "¿Cómo terminó el mes?"));
   const core = ["ingresos", "ebitda", "margen", "liquidez"]
     .map((id) => intel.kpis.find((k) => k.id === id))
     .filter((k): k is NonNullable<typeof k> => Boolean(k));
@@ -80,7 +80,7 @@ export async function renderPptx(story: ReportStory): Promise<{ blob: Blob; file
   // ── 4 · ¿Qué nos preocupa? ──
   const s4 = baseSlide(pptx, story, "¿Qué nos preocupa?");
   if (intel.risks.length === 0) {
-    s4.addText("Sin riesgos relevantes este mes.", { x: 0.4, y: 2, w: 9.2, h: 0.6, fontSize: 16, color: c(BRAND.traffic.verde), bold: true });
+    s4.addText(per(story, "Sin riesgos relevantes este mes."), { x: 0.4, y: 2, w: 9.2, h: 0.6, fontSize: 16, color: c(BRAND.traffic.verde), bold: true });
   } else {
     intel.risks.slice(0, 3).forEach((r, i) => {
       const y = 1.5 + i * 1.25;
@@ -93,7 +93,7 @@ export async function renderPptx(story: ReportStory): Promise<{ blob: Blob; file
   // ── 5 · ¿Qué oportunidades hay? ──
   const s5 = baseSlide(pptx, story, "¿Qué oportunidades hay?");
   if (intel.opportunities.length === 0) {
-    s5.addText("Sin oportunidades detectadas con los datos del mes.", { x: 0.4, y: 2, w: 9.2, h: 0.6, fontSize: 14, color: GRAY });
+    s5.addText(per(story, "Sin oportunidades detectadas con los datos del mes."), { x: 0.4, y: 2, w: 9.2, h: 0.6, fontSize: 14, color: GRAY });
   } else {
     const rows: PptxGenJS.TableRow[] = [
       [
@@ -119,7 +119,7 @@ export async function renderPptx(story: ReportStory): Promise<{ blob: Blob; file
   });
 
   // ── 7 · ¿Qué esperamos? ──
-  const s7 = baseSlide(pptx, story, "¿Qué esperamos del próximo mes?");
+  const s7 = baseSlide(pptx, story, per(story, "¿Qué esperamos del próximo mes?"));
   const proj = barChart(intel.projections.scenarios.map((sc) => ({
     label: sc.scenario, value: sc.liquidityEndNextMonth,
     color: sc.scenario === "esperado" ? BRAND.primaryLight : sc.scenario === "conservador" ? BRAND.traffic.ambar : BRAND.gray,

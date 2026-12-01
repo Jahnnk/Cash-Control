@@ -240,3 +240,40 @@ function etiquetaMes(month: string): string {
   const l = new Date(y, m - 1, 1).toLocaleDateString("es-PE", { month: "long", year: "numeric" });
   return l.charAt(0).toUpperCase() + l.slice(1);
 }
+
+/**
+ * Reporte de varios meses (1-dic-2026): la cobertura de cada mes se mide con su propia regla y se junta.
+ * Por sede se suman los días; el estado es el peor; el periodo es confiable solo si todos sus meses lo son.
+ * Lo que falta se dice con el mes delante («octubre 2026: faltan 2 días de venta: …»).
+ */
+export function combinarCobertura(meses: CoberturaMes[], etiqueta: string): CoberturaMes {
+  const primero = meses[0];
+  const sedes: CoberturaSede[] = primero.sedes.map((s0) => {
+    const deLaSede = meses.map((m) => ({ mes: m.month, s: m.sedes.find((x) => x.unitId === s0.unitId)! })).filter((x) => x.s);
+    const diasConVenta = deLaSede.reduce((t, x) => t + x.s.diasConVenta, 0);
+    const diasEsperados = deLaSede.reduce((t, x) => t + x.s.diasEsperados, 0);
+    const ultimo = deLaSede.at(-1)!.s;
+    const estado = deLaSede.reduce<EstadoCobertura>((peor, x) => (PEOR[x.s.estado] < PEOR[peor] ? x.s.estado : peor), "completo");
+    const faltas = deLaSede.filter((x) => x.s.faltante).map((x) => `${etiquetaMes(x.mes).toLowerCase()}: ${x.s.faltante}`);
+    return {
+      unitId: s0.unitId, unitName: s0.unitName,
+      diasConVenta, diasEsperados,
+      pctVentas: diasEsperados > 0 ? Math.min(100, Math.round((diasConVenta / diasEsperados) * 1000) / 10) : 0,
+      ultimoGasto: ultimo.ultimoGasto, diasSinGasto: ultimo.diasSinGasto,
+      diasFaltantes: deLaSede.flatMap((x) => x.s.diasFaltantes),
+      estado,
+      faltante: faltas.length > 0 ? faltas.join("; ") : null,
+    };
+  });
+  const estado = meses.reduce<EstadoCobertura>((peor, m) => (PEOR[m.estado] < PEOR[peor] ? m.estado : peor), "completo");
+  const confiable = meses.every((m) => m.confiable);
+  const conProblema = meses.filter((m) => !m.confiable);
+  const titular = confiable
+    ? `Datos completos de ${etiqueta}: las ${sedes.length} sedes tienen los ${meses.length} meses enteros cargados. Las cifras de este reporte son definitivas.`
+    : conProblema.map((m) => m.titular).join(" ");
+  return {
+    month: `${primero.month}_${meses.at(-1)!.month}`,
+    cerrado: meses.every((m) => m.cerrado),
+    sedes, estado, confiable, titular,
+  };
+}

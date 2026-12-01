@@ -13,7 +13,7 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import type { ReportStory, Paragraph, UnitIntelligence, ResumenSimple } from "../types";
-import { BRAND, PDF, fmtSoles, pageHeader, pageFooter, sectionTitle, trafficLabel } from "./design-system";
+import { BRAND, PDF, fmtSoles, pageHeader, per, pageFooter, sectionTitle, trafficLabel } from "./design-system";
 import { lineChart, barChart } from "./charts";
 
 type Doc = jsPDF;
@@ -106,7 +106,7 @@ function ceoDashboardPage(doc: Doc, story: ReportStory, intel: UnitIntelligence)
   const n = story.narrative;
   const w = doc.internal.pageSize.getWidth();
   doc.addPage();
-  let y = pageHeader(doc, story, "El mes en una página");
+  let y = pageHeader(doc, story, per(story, "El mes en una página"));
   y = sectionTitle(doc, y, "CEO Dashboard");
 
   // Score + estado (izquierda) — grande, legible en 2 segundos
@@ -185,7 +185,7 @@ function ceoDashboardPage(doc: Doc, story: ReportStory, intel: UnitIntelligence)
 
   // Las 3 decisiones (compactas)
   doc.setFont("helvetica", "bold").setFontSize(PDF.body).setTextColor(BRAND.primary);
-  doc.text("LAS 3 DECISIONES DEL PRÓXIMO MES", PDF.margin, y);
+  doc.text(per(story, "LAS 3 DECISIONES DEL PRÓXIMO MES"), PDF.margin, y);
   y += 5.5;
   doc.setFont("helvetica", "normal").setTextColor(BRAND.ink);
   intel.decisions.slice(0, 3).forEach((d, i) => {
@@ -230,7 +230,7 @@ function labeledBlock(doc: Doc, story: ReportStory, section: string, y: number, 
 function paginaDelMes(doc: Doc, story: ReportStory, rs: ResumenSimple): void {
   const w = doc.internal.pageSize.getWidth();
   doc.addPage();
-  let y = pageHeader(doc, story, "El mes");
+  let y = pageHeader(doc, story, per(story, "El mes"));
 
   // ── LO PRIMERO: ¿están completos los datos? ──
   // Va antes que cualquier cifra, que es literalmente lo que Jahnn pidió.
@@ -252,8 +252,8 @@ function paginaDelMes(doc: Doc, story: ReportStory, rs: ResumenSimple): void {
   const cajaW = (w - PDF.margin * 2 - 8) / 3;
   const cifras: { rotulo: string; valor: string; abajo: string; color: string }[] = [
     {
-      rotulo: "VENTAS DEL MES", valor: fmtSoles(rs.total.ventas),
-      abajo: rs.total.ventas3m !== null ? `prom. 3 meses ${fmtSoles(rs.total.ventas3m)}` : "",
+      rotulo: per(story, "VENTAS DEL MES"), valor: fmtSoles(rs.total.ventas),
+      abajo: rs.total.ventas3m !== null ? per(story, `prom. 3 meses ${fmtSoles(rs.total.ventas3m)}`) : "",
       color: BRAND.ink,
     },
     {
@@ -262,9 +262,9 @@ function paginaDelMes(doc: Doc, story: ReportStory, rs: ResumenSimple): void {
       color: BRAND.ink,
     },
     {
-      rotulo: "RESULTADO DEL MES", valor: fmtSoles(rs.total.resultado),
+      rotulo: per(story, "RESULTADO DEL MES"), valor: fmtSoles(rs.total.resultado),
       abajo: rs.total.resultado3m !== null
-        ? `prom. 3 meses ${fmtSoles(rs.total.resultado3m)} (${rs.total.margen3mPct?.toFixed(1)}%)`
+        ? per(story, `prom. 3 meses ${fmtSoles(rs.total.resultado3m)} (${rs.total.margen3mPct?.toFixed(1)}%)`)
         : "",
       color: rs.total.resultado >= 0 ? BRAND.traffic.verde : BRAND.traffic.rojo,
     },
@@ -293,7 +293,7 @@ function paginaDelMes(doc: Doc, story: ReportStory, rs: ResumenSimple): void {
   y += 3;
   autoTable(doc, {
     startY: y,
-    head: [["Sede", "Días", "Ventas", "Gasto", "Resultado", "Margen", "Prom. 3m"]],
+    head: [["Sede", "Días", "Ventas", "Gasto", "Resultado", "Margen", per(story, "Prom. 3m")]],
     body: rs.sedes.map((s) => [
       s.unitName,
       s.cobertura ?? "—",
@@ -318,9 +318,9 @@ function paginaDelMes(doc: Doc, story: ReportStory, rs: ResumenSimple): void {
   doc.setFont("helvetica", "italic").setFontSize(7).setTextColor(BRAND.gray);
   doc.text(
     doc.splitTextToSize(
-      "El promedio de 3 meses está porque el Excel registra la compra el día que se paga, no cuando se consume: " +
-      "un mes que se abasteció fuerte parece malo y el siguiente parece bueno sin que el negocio haya cambiado. " +
-      "El mes es el dato; el promedio es la tendencia.",
+      per(story, "El promedio de 3 meses está porque el Excel registra la compra el día que se paga, no cuando se consume: ") +
+      per(story, "un mes que se abasteció fuerte parece malo y el siguiente parece bueno sin que el negocio haya cambiado. ") +
+      per(story, "El mes es el dato; el promedio es la tendencia."),
       w - PDF.margin * 2,
     ) as string[],
     PDF.margin, yFin,
@@ -356,7 +356,7 @@ function paginaDeAcciones(doc: Doc, story: ReportStory, rs: ResumenSimple, intel
 
   // ── Las decisiones. Máximo 3, cada una con dueño y plazo. ──
   doc.setFont("helvetica", "bold").setFontSize(PDF.body).setTextColor(BRAND.primary);
-  doc.text("LAS 3 DECISIONES DEL PRÓXIMO MES", PDF.margin, y);
+  doc.text(per(story, "LAS 3 DECISIONES DEL PRÓXIMO MES"), PDF.margin, y);
   y += 3;
   const decisiones = intel.decisions.slice(0, 3);
   if (decisiones.length > 0) {
@@ -375,7 +375,7 @@ function paginaDeAcciones(doc: Doc, story: ReportStory, rs: ResumenSimple, intel
     y = lastY(doc) + 8;
   } else {
     doc.setFont("helvetica", "normal").setFontSize(8).setTextColor(BRAND.gray);
-    doc.text("Sin decisiones pendientes que el sistema pueda sustentar con cifras del mes.", PDF.margin, y + 5);
+    doc.text(per(story, "Sin decisiones pendientes que el sistema pueda sustentar con cifras del mes."), PDF.margin, y + 5);
     y += 12;
   }
 
@@ -399,7 +399,7 @@ function paginaDeAcciones(doc: Doc, story: ReportStory, rs: ResumenSimple, intel
   const h = doc.internal.pageSize.getHeight();
   doc.setFont("helvetica", "italic").setFontSize(7).setTextColor(BRAND.gray);
   doc.text(
-    "El detalle por categoría, los movimientos del mes y la conciliación están en el Excel del mismo reporte.",
+    per(story, "El detalle por categoría, los movimientos del mes y la conciliación están en el Excel del mismo reporte."),
     PDF.margin, h - PDF.footerH - 6,
   );
 }
@@ -437,7 +437,7 @@ export function renderPdf(story: ReportStory): { blob: Blob; filename: string } 
   y = labeledBlock(doc, story, "Executive Summary", y, "Principal oportunidad", n.executiveSummary.opportunity);
   if (n.executiveSummary.keyDecisions.length > 0) {
     doc.setFont("helvetica", "bold").setFontSize(PDF.body).setTextColor(BRAND.primary);
-    doc.text("LAS DECISIONES DEL PRÓXIMO MES", PDF.margin, y);
+    doc.text(per(story, "LAS DECISIONES DEL PRÓXIMO MES"), PDF.margin, y);
     y += 5;
     y = writeParagraphs(doc, story, "Executive Summary", y, n.executiveSummary.keyDecisions, " ");
   }
@@ -479,7 +479,7 @@ export function renderPdf(story: ReportStory): { blob: Blob; filename: string } 
   //      para no repetir una página entera de fortalezas ──
   doc.addPage();
   y = pageHeader(doc, story, "2 · ¿Por qué pasó?");
-  y = sectionTitle(doc, y, "Análisis del Mes");
+  y = sectionTitle(doc, y, per(story, "Análisis del Mes"));
   y = writeParagraphs(doc, story, "2 · ¿Por qué pasó?", y, n.sections["month-analysis"]);
   if (n.sections.strengths.length > 0) {
     y += 3;
@@ -494,7 +494,7 @@ export function renderPdf(story: ReportStory): { blob: Blob; filename: string } 
   y = pageHeader(doc, story, "3 · ¿Qué significa?");
   y = sectionTitle(doc, y, "Riesgos (ordenados por gravedad e impacto)");
   if (intel.risks.length === 0) {
-    y = writeParagraphs(doc, story, "Riesgos", y, [{ text: "Sin riesgos relevantes detectados este mes.", tone: "positivo", derivedFrom: [] }]);
+    y = writeParagraphs(doc, story, "Riesgos", y, [{ text: per(story, "Sin riesgos relevantes detectados este mes."), tone: "positivo", derivedFrom: [] }]);
   } else {
     intel.risks.forEach((r, i) => {
       const p = n.sections.risks[i];
@@ -521,7 +521,7 @@ export function renderPdf(story: ReportStory): { blob: Blob; filename: string } 
   y = writeParagraphs(doc, story, "Rentabilidad", y, n.sections.profitability);
   autoTable(doc, {
     startY: y + 2,
-    head: [["Mes", "Ventas", "Gastos operativos", "EBITDA", "Margen"]],
+    head: [[per(story, "Mes"), "Ventas", "Gastos operativos", "EBITDA", "Margen"]],
     body: intel.series.months.map((m, i) => [
       m,
       fmtSoles(intel.series.sales[i]),
@@ -561,7 +561,7 @@ export function renderPdf(story: ReportStory): { blob: Blob; filename: string } 
   y = pageHeader(doc, story, "4 · ¿Qué haremos?");
   y = sectionTitle(doc, y, "Top Oportunidades");
   if (intel.opportunities.length === 0) {
-    y = writeParagraphs(doc, story, "Oportunidades", y, [{ text: "Sin oportunidades detectadas con los datos del mes.", tone: "neutro", derivedFrom: [] }]);
+    y = writeParagraphs(doc, story, "Oportunidades", y, [{ text: per(story, "Sin oportunidades detectadas con los datos del mes."), tone: "neutro", derivedFrom: [] }]);
   } else {
     autoTable(doc, {
       startY: y,
@@ -578,7 +578,7 @@ export function renderPdf(story: ReportStory): { blob: Blob; filename: string } 
   // ── 9 · Proyecciones ──
   doc.addPage();
   y = pageHeader(doc, story, "5 · ¿Qué esperamos?");
-  y = sectionTitle(doc, y, "Proyecciones del Próximo Mes");
+  y = sectionTitle(doc, y, per(story, "Proyecciones del Próximo Mes"));
   const projImg = barChart(
     intel.projections.scenarios.map((s) => ({
       label: s.scenario,
@@ -633,7 +633,7 @@ export function renderPdf(story: ReportStory): { blob: Blob; filename: string } 
   y += 5.5;
   y = n.boardClose.questions.length > 0
     ? writeParagraphs(doc, story, "Cierre · Para decisión", y, n.boardClose.questions, " ")
-    : writeParagraphs(doc, story, "Cierre · Para decisión", y, [{ text: "Sin preguntas abiertas que requieran acuerdo de socios este mes.", tone: "positivo", derivedFrom: [] }], " ");
+    : writeParagraphs(doc, story, "Cierre · Para decisión", y, [{ text: per(story, "Sin preguntas abiertas que requieran acuerdo de socios este mes."), tone: "positivo", derivedFrom: [] }], " ");
   y += 3;
   doc.setFont("helvetica", "bold").setFontSize(PDF.body).setTextColor(BRAND.primary);
   doc.text("QUÉ ESPERAMOS SI ACTUAMOS", PDF.margin, y);
@@ -647,7 +647,7 @@ export function renderPdf(story: ReportStory): { blob: Blob; filename: string } 
     y = sectionTitle(doc, y, `Anexo — ${u.unit.name}`);
     doc.setFont("helvetica", "normal").setFontSize(PDF.small).setTextColor(BRAND.gray);
     doc.text(
-      `Movimientos del mes: ${u.annex.movementCounts.incomes} ingresos · ${u.annex.movementCounts.expenses} egresos. Todo dato de este reporte es rastreable a estos registros.`,
+      per(story, `Movimientos del mes: ${u.annex.movementCounts.incomes} ingresos · ${u.annex.movementCounts.expenses} egresos. Todo dato de este reporte es rastreable a estos registros.`),
       PDF.margin, y,
     );
     y += 6;
@@ -661,7 +661,7 @@ export function renderPdf(story: ReportStory): { blob: Blob; filename: string } 
     });
     autoTable(doc, {
       startY: lastY(doc) + 6,
-      head: [["Top 20 gastos del mes", "Categoría", "Fecha", "Monto"]],
+      head: [[per(story, "Top 20 gastos del mes"), "Categoría", "Fecha", "Monto"]],
       body: u.annex.topExpenses.map((t) => [t.concept, t.category, t.date, fmtSoles(t.amount)]),
       margin: { left: PDF.margin, right: PDF.margin },
       headStyles: { fillColor: BRAND.primary },
