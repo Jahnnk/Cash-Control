@@ -13,7 +13,9 @@ import type { ReportStory } from "@/lib/report/types";
 export async function getReportStory(input: {
   scope: "unit" | "group";
   unitId?: number;
-  month: string; // YYYY-MM
+  month: string; // YYYY-MM (primer mes)
+  /** Último mes del periodo (YYYY-MM). Igual a `month` o sin dar = reporte de un mes. */
+  monthTo?: string;
 }): Promise<ReportStory> {
   const facts = await getReportFacts(input);
   return compileStory(facts);

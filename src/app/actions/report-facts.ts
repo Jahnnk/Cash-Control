@@ -24,6 +24,9 @@ import { requireFullSession } from "@/lib/session-access";
 import { salesInRange, opExpensesInRange } from "./command-center";
 import { evaluarCobertura } from "@/lib/report/cobertura";
 import { categoriasPresupuestadas, colorDe, NOMBRE_SEDE, presupuestoDeSede } from "@/lib/presupuesto-datos";
+import { TOLERANCIA_PCT } from "@/lib/presupuesto";
+import { etiquetaPeriodo, mesesDelRango, rotuloCorto, sumarMeses, MAX_MESES_PERIODO, type Periodo } from "@/lib/report/periodo";
+import { combinarCobertura } from "@/lib/report/cobertura";
 import type {
   ReportFacts,
   ReportScope,
@@ -45,12 +48,6 @@ function monthBounds(month: string) {
   const [y, m] = month.split("-").map(Number);
   const daysInMonth = new Date(y, m, 0).getDate();
   return { start: `${month}-01`, end: `${month}-${String(daysInMonth).padStart(2, "0")}`, daysInMonth };
-}
-
-function prevMonth(month: string): string {
-  const [y, m] = month.split("-").map(Number);
-  const d = new Date(y, m - 2, 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
 function monthLabelOf(month: string): string {
@@ -92,8 +89,18 @@ async function grossExpensesInRange(bId: number, start: string, end: string): Pr
   return r2(Number(r.t) - totalRecuperos((await recup).recuperos));
 }
 
-async function monthlyBasics(bId: number, month: string): Promise<MonthlyBasics> {
-  const { start, end } = monthBounds(month);
+/** Rango de fechas de un periodo de meses enteros (desde el 1 del primero al último día del último). */
+function periodBounds(desde: string, hasta: string) {
+  const start = monthBounds(desde).start;
+  const end = monthBounds(hasta).end;
+  const days = mesesDelRango(desde, hasta).reduce((s, m) => s + monthBounds(m).daysInMonth, 0);
+  return { start, end, days };
+}
+
+/** Cifras base de un periodo (un mes o varios). `month` es su rótulo: «2026-09» o «jun–ago 26». */
+async function monthlyBasics(bId: number, desde: string, hasta: string = desde): Promise<MonthlyBasics> {
+  const { start, end } = periodBounds(desde, hasta);
+  const month = rotuloCorto(desde, hasta);
   const [sales, opExpenses, grossExpenses, liq] = await Promise.all([
     salesInRange(bId, start, end),
     opExpensesInRange(bId, start, end),
@@ -172,20 +179,23 @@ async function coberturaDeUnidad(unit: BusinessUnitRef, month: string): Promise<
 }
 
 /** Exportada también para el smoke-test de datos reales (scripts/). */
-export async function collectUnitFacts(unit: BusinessUnitRef, month: string): Promise<UnitFacts> {
+export async function collectUnitFacts(unit: BusinessUnitRef, month: string, hasta: string = month): Promise<UnitFacts> {
   const bId = unit.id;
-  const { start, end, daysInMonth } = monthBounds(month);
-  const m1 = prevMonth(month);
-  const m2 = prevMonth(m1);
-  const m3 = prevMonth(m2);
-  const window3 = monthBounds(m3).start; // inicio de la ventana de 3 meses previos
-  const window3End = monthBounds(m1).end;
+  // Periodo del reporte: un mes (como siempre) o varios meses enteros. La historia son los 3 periodos
+  // anteriores del MISMO largo (sep–nov se compara con jun–ago, mar–may y dic–feb).
+  const n = mesesDelRango(month, hasta).length;
+  const { start, end, days: daysInMonth } = periodBounds(month, hasta);
+  const p1 = { desde: sumarMeses(month, -n), hasta: sumarMeses(month, -1) };
+  const p2 = { desde: sumarMeses(month, -2 * n), hasta: sumarMeses(month, -n - 1) };
+  const p3 = { desde: sumarMeses(month, -3 * n), hasta: sumarMeses(month, -2 * n - 1) };
+  const window3 = monthBounds(p3.desde).start; // inicio de la ventana de 3 periodos previos
+  const window3End = monthBounds(p1.hasta).end;
 
   const [current, h3, h2, h1] = await Promise.all([
-    monthlyBasics(bId, month),
-    monthlyBasics(bId, m3),
-    monthlyBasics(bId, m2),
-    monthlyBasics(bId, m1),
+    monthlyBasics(bId, month, hasta),
+    monthlyBasics(bId, p3.desde, p3.hasta),
+    monthlyBasics(bId, p2.desde, p2.hasta),
+    monthlyBasics(bId, p1.desde, p1.hasta),
   ]);
 
   // ── Categorías: mes + promedio de 3 meses previos + cost_group + top movs ──
@@ -235,20 +245,45 @@ export async function collectUnitFacts(unit: BusinessUnitRef, month: string): Pr
     if (!topByCat.has(mv.category)) topByCat.set(mv.category, []);
     topByCat.get(mv.category)!.push({ concept: mv.concept, amount: r2(Number(mv.amount)), date: mv.date });
   }
+  // Varios meses: el promedio es de los periodos previos CON datos. Un periodo de 3 meses mira 9 meses atrás y
+  // puede caer antes de que la sede tuviera datos; ese cero no es un gasto bajo, es que no había registros.
+  const periodosConDatos = n === 1 ? 3 : Math.max(1, [h1, h2, h3].filter((h) => h.sales > 0 || h.grossExpenses > 0).length);
   const allCats = new Set([...catMonth.map((c) => c.category), ...windowMap.keys()]);
   const categories: CategoryMonth[] = [...allCats].map((cat) => ({
     category: cat,
     amount: r2(Number(catMonth.find((c) => c.category === cat)?.t ?? 0)),
-    avg3m: r2((windowMap.get(cat) ?? 0) / 3),
+    avg3m: r2((windowMap.get(cat) ?? 0) / periodosConDatos),
     costGroup: groupMap.get(cat) ?? null,
     topMovements: topByCat.get(cat) ?? [],
   }));
 
   // ── Presupuesto del mes (el rediseñado, 6-oct-2026): plan de la unidad contra lo real ──
-  const plan = await presupuestoDeSede(bId, NOMBRE_SEDE[bId] ?? unit.name, month);
-  const budget: BudgetFact[] = plan ? categoriasPresupuestadas(plan)
-    .filter((c) => (c.presupuestado ?? 0) > 0)
-    .map((c) => ({ category: c.categoria, budgetSoles: c.presupuestado!, spent: c.real, color: colorDe(c.semaforo) })) : [];
+  let budget: BudgetFact[];
+  if (n === 1) {
+    const plan = await presupuestoDeSede(bId, NOMBRE_SEDE[bId] ?? unit.name, month);
+    budget = plan ? categoriasPresupuestadas(plan)
+      .filter((c) => (c.presupuestado ?? 0) > 0)
+      .map((c) => ({ category: c.categoria, budgetSoles: c.presupuestado!, spent: c.real, color: colorDe(c.semaforo) })) : [];
+  } else {
+    // Varios meses: se suma el presupuesto y lo gastado de cada mes con plan (meses enteros, sin repartir días).
+    // El semáforo es el del presupuesto: más de 100% + tolerancia = rojo, más de 100% = ámbar.
+    const planes = await Promise.all(mesesDelRango(month, hasta).map((m) => presupuestoDeSede(bId, NOMBRE_SEDE[bId] ?? unit.name, m)));
+    const suma = new Map<string, { budgetSoles: number; spent: number }>();
+    for (const plan of planes) {
+      if (!plan) continue;
+      for (const c of categoriasPresupuestadas(plan)) {
+        if (!((c.presupuestado ?? 0) > 0)) continue;
+        const acc = suma.get(c.categoria) ?? { budgetSoles: 0, spent: 0 };
+        acc.budgetSoles += c.presupuestado!;
+        acc.spent += c.real;
+        suma.set(c.categoria, acc);
+      }
+    }
+    budget = [...suma.entries()].map(([category, v]) => {
+      const ejec = (v.spent / v.budgetSoles) * 100;
+      return { category, budgetSoles: r2(v.budgetSoles), spent: r2(v.spent), color: ejec > 100 + TOLERANCIA_PCT ? "red" as const : ejec > 100 ? "yellow" as const : "green" as const };
+    });
+  }
 
   // ── CxC (solo la unidad propietaria del modelo actual) ──
   let receivables: UnitFacts["receivables"] = null;
@@ -318,7 +353,7 @@ export async function collectUnitFacts(unit: BusinessUnitRef, month: string): Pr
   `)).rows[0] as { incomes: number; expenses: number };
 
   const liqEnd = await liquidityAt(bId, end);
-  const liqPrevEnd = await liquidityAt(bId, monthBounds(m1).end);
+  const liqPrevEnd = await liquidityAt(bId, monthBounds(sumarMeses(month, -1)).end);
 
   return {
     unit,
@@ -329,6 +364,8 @@ export async function collectUnitFacts(unit: BusinessUnitRef, month: string): Pr
       byteSales: byteDaily.n > 0,
     },
     month,
+    ...(n > 1 ? { monthTo: hasta, months: n } : {}),
+    periodEnd: end,
     daysInMonth,
     current,
     history: [h3, h2, h1],
@@ -361,11 +398,18 @@ export async function collectUnitFacts(unit: BusinessUnitRef, month: string): Pr
 export async function getReportFacts(input: {
   scope: "unit" | "group";
   unitId?: number;
-  month: string; // YYYY-MM
+  month: string; // YYYY-MM (primer mes del periodo)
+  /** Último mes del periodo (YYYY-MM). Sin él, o igual a `month`, el reporte es de un solo mes. */
+  monthTo?: string;
 }): Promise<ReportFacts> {
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(input.month)) {
+  const esMes = (m: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
+  if (!esMes(input.month)) {
     throw new Error("Mes inválido (formato YYYY-MM)");
   }
+  const hasta = input.monthTo ?? input.month;
+  if (!esMes(hasta) || hasta < input.month) throw new Error("El mes «Hasta» debe ser igual o posterior al mes «Desde».");
+  const meses = mesesDelRango(input.month, hasta);
+  if (meses.length > MAX_MESES_PERIODO) throw new Error(`El periodo puede tener hasta ${MAX_MESES_PERIODO} meses.`);
   // Permiso por SESIÓN, no por dónde estás parado. La regla vieja
   // ("grupo solo desde Atelier") era un proxy del rol del dueño de
   // cuando no existía el panel de Grupo; desde /grupo la cookie de
@@ -399,22 +443,27 @@ export async function getReportFacts(input: {
     unitRefs = [unit];
   }
 
-  const units = await Promise.all(unitRefs.map((u) => collectUnitFacts(u, input.month)));
+  const units = await Promise.all(unitRefs.map((u) => collectUnitFacts(u, input.month, hasta)));
 
   // La cobertura va ANTES que cualquier conclusión: mide si el mes está
   // cargado entero. Un mes con ventas a medias y gastos completos
   // muestra una pérdida que no existe, y ese fue exactamente el reporte
   // de agosto que hizo dudar a Kelly de todo el sistema.
-  const cobertura = evaluarCobertura({
-    month: input.month,
-    todayISO: new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" }),
-    sedes: await Promise.all(unitRefs.map((u) => coberturaDeUnidad(u, input.month))),
-  });
+  // Varios meses: la cobertura se mide mes por mes (cada uno con su regla) y se junta.
+  const todayISO = new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
+  const porMes = await Promise.all(meses.map(async (m) => evaluarCobertura({
+    month: m,
+    todayISO,
+    sedes: await Promise.all(unitRefs.map((u) => coberturaDeUnidad(u, m))),
+  })));
+  const periodo: Periodo | undefined = meses.length > 1 ? { desde: input.month, hasta, meses: meses.length } : undefined;
+  const cobertura = periodo ? combinarCobertura(porMes, etiquetaPeriodo(input.month, hasta)) : porMes[0];
 
   return {
     scope,
-    month: input.month,
-    monthLabel: monthLabelOf(input.month),
+    month: periodo ? `${input.month}_${hasta}` : input.month,
+    monthLabel: periodo ? etiquetaPeriodo(input.month, hasta) : monthLabelOf(input.month),
+    ...(periodo ? { periodo } : {}),
     generatedAt: new Date().toISOString(),
     units,
     cobertura,

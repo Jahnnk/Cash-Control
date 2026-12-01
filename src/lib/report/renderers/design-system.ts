@@ -5,6 +5,7 @@
 
 import type { jsPDF } from "jspdf";
 import type { ReportStory, Traffic } from "../types";
+import { aPeriodo } from "../periodo";
 
 export const BRAND = {
   primary: "#004C40",
@@ -85,4 +86,9 @@ export function trafficLabel(t: Traffic): string {
   // WinAnsiEncoding y no tiene glifo para el círculo grande — se dibuja
   // como texto garabateado (mismo tipo de bug que el signo menos de fmtSoles).
   return t === "verde" ? "• Verde" : t === "ambar" ? "• Ámbar" : "• Rojo";
+}
+
+/** Texto fijo de un renderer: en un reporte de varios meses dice «periodo» donde dice «mes» (1-dic-2026). */
+export function per(story: ReportStory, texto: string): string {
+  return story.meta.periodo ? aPeriodo(texto) : texto;
 }

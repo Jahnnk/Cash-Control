@@ -9,7 +9,7 @@
 
 import ExcelJS from "exceljs";
 import type { ReportStory, Traffic } from "../types";
-import { BRAND } from "./design-system";
+import { BRAND, per } from "./design-system";
 
 const HEADER_FILL: ExcelJS.Fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF" + BRAND.primary.slice(1) } };
 const TRAFFIC_FILL: Record<Traffic, string> = { verde: "FFD1FAE5", ambar: "FFFEF3C7", rojo: "FFFEE2E2" };
@@ -52,7 +52,7 @@ export async function renderXlsx(story: ReportStory): Promise<{ blob: Blob; file
   };
   put("Reporte", `${story.meta.title} · ${story.meta.monthLabel} · CONFIDENCIAL`);
   put("Estado", n.cover.statusLine);
-  put("Cierre del mes", n.executiveSummary.closing.text);
+  put(per(story, "Cierre del mes"), n.executiveSummary.closing.text);
   if (n.executiveSummary.achievement) put("Mayor logro", n.executiveSummary.achievement.text);
   if (n.executiveSummary.problem) put("Mayor problema", n.executiveSummary.problem.text);
   if (n.executiveSummary.risk) put("Principal riesgo", n.executiveSummary.risk.text);
@@ -64,7 +64,7 @@ export async function renderXlsx(story: ReportStory): Promise<{ blob: Blob; file
   const sc = addSheet(wb, "Scorecard", [
     { header: "KPI", key: "k", width: 24 },
     { header: "Valor", key: "v", width: 16 },
-    { header: "Mes previo", key: "p", width: 16 },
+    { header: per(story, "Mes previo"), key: "p", width: 16 },
     { header: "Variación", key: "d", width: 12 },
     { header: "Estado", key: "t", width: 10 },
     { header: "Lectura", key: "c", width: 60 },
@@ -86,7 +86,7 @@ export async function renderXlsx(story: ReportStory): Promise<{ blob: Blob; file
 
   // ── Rentabilidad (serie 4 meses) ──
   const rent = addSheet(wb, "Rentabilidad", [
-    { header: "Mes", key: "m", width: 12 },
+    { header: per(story, "Mes"), key: "m", width: 12 },
     { header: "Ventas", key: "s", width: 16 },
     { header: "Gastos operativos", key: "g", width: 18 },
     { header: "EBITDA", key: "e", width: 16 },
@@ -110,8 +110,8 @@ export async function renderXlsx(story: ReportStory): Promise<{ blob: Blob; file
   const cat = addSheet(wb, "Categorías", [
     { header: "Unidad", key: "u", width: 16 },
     { header: "Categoría", key: "c", width: 26 },
-    { header: "Mes", key: "m", width: 16 },
-    { header: "Promedio 3m", key: "a", width: 16 },
+    { header: per(story, "Mes"), key: "m", width: 16 },
+    { header: per(story, "Promedio 3m"), key: "a", width: 16 },
     { header: "Desviación", key: "d", width: 16 },
     { header: "Grupo de costo", key: "g", width: 14 },
   ]);

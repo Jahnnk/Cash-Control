@@ -17,6 +17,7 @@
  * detectadas por datos (una unidad "tiene CxC" si existen; no "si es Atelier").
  */
 
+import type { Periodo } from "./periodo";
 import type { CoberturaMes } from "./cobertura";
 import type { ResumenSimple } from "./resumen-simple";
 
@@ -76,7 +77,12 @@ export type UnitFacts = {
   unit: BusinessUnitRef;
   capabilities: UnitCapabilities;
   month: string;
-  daysInMonth: number;
+  /** Reporte de varios meses (1-dic-2026): último mes y cuántos son. Sin esto, el reporte es de un mes. */
+  monthTo?: string;
+  months?: number;
+  /** Último día del periodo (YYYY-MM-DD). */
+  periodEnd?: string;
+  daysInMonth: number;                 // días del periodo (del mes, si es de un mes)
   current: MonthlyBasics;              // el mes del reporte
   history: MonthlyBasics[];            // 3 meses previos (más antiguo primero)
   categories: CategoryMonth[];         // gasto operativo por categoría
@@ -110,6 +116,8 @@ export type ReportFacts = {
   scope: ReportScope;
   month: string;
   monthLabel: string;
+  /** Reporte de un rango de meses (1-dic-2026). Sin esto, es de un solo mes. */
+  periodo?: Periodo;
   generatedAt: string;
   units: UnitFacts[];   // 1 para unidad; N para grupo
   /**
@@ -298,6 +306,8 @@ export type ReportStory = {
     title: string;              // "Yayi's Atelier" | "Grupo Yayi's"
     month: string;
     monthLabel: string;
+    /** Reporte de varios meses: los textos fijos del PDF/PPT/Excel dicen «periodo» en vez de «mes». */
+    periodo?: Periodo;
     generatedAt: string;
     confidential: true;
   };

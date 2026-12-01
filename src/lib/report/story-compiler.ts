@@ -36,6 +36,7 @@ import { buildDecisions } from "./intelligence/decisions";
 import { buildBoardQuestions } from "./intelligence/board-questions";
 import { buildNarrative } from "./narrative";
 import { construirResumenSimple } from "./resumen-simple";
+import { textosAPeriodo } from "./periodo";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -44,8 +45,8 @@ function toHealthFacts(f: UnitFacts): BusinessFacts {
   const prev = f.history.at(-1) ?? null;
   return {
     businessName: f.unit.name,
-    today: `${f.month}-${String(f.daysInMonth).padStart(2, "0")}`,
-    daysElapsed: f.daysInMonth, // mes cerrado: corte = mes completo
+    today: f.periodEnd ?? `${f.month}-${String(f.daysInMonth).padStart(2, "0")}`,
+    daysElapsed: f.daysInMonth, // mes cerrado: corte = mes (o periodo) completo
     daysInMonth: f.daysInMonth,
     bank: {
       balance: f.liquidity.bankEnd,
@@ -71,7 +72,7 @@ function toHealthFacts(f: UnitFacts): BusinessFacts {
       category: c.category,
       monthToDate: c.amount,
       expectedToDate: c.avg3m,
-      dailyAvg8w: r2(c.avg3m / 30),
+      dailyAvg8w: r2(c.avg3m / (30 * (f.months ?? 1))),
       topMovements: c.topMovements,
     })),
   };
@@ -83,7 +84,7 @@ export function compileUnitIntelligence(f: UnitFacts): UnitIntelligence {
   const opportunities = detectOpportunities(f);
   const projections = buildProjections(f);
 
-  const months = [...f.history.map((h) => h.month), f.month];
+  const months = [...f.history.map((h) => h.month), f.current.month];
   const basics = [...f.history, f.current];
 
   // Presupuesto: exceso puntual (pico del mes) vs estructural (gasto ≈ su
@@ -203,8 +204,10 @@ export function consolidateFacts(units: UnitFacts[], groupName: string): UnitFac
       byteSales: units.some((u) => u.capabilities.byteSales),
     },
     month: first.month,
+    ...(first.months ? { monthTo: first.monthTo, months: first.months } : {}),
+    periodEnd: first.periodEnd,
     daysInMonth: first.daysInMonth,
-    current: mk(first.month, "current"),
+    current: mk(first.current.month, "current"),
     history: months.map((m, i) => mk(m, i)),
     categories: [...catMap.entries()].map(([category, v]) => ({ category, ...v })),
     budget: [],
@@ -269,24 +272,31 @@ export function compileStory(facts: ReportFacts): ReportStory {
 
   // PRINCIPIO: la narrativa recibe SOLO inteligencia (nunca los hechos).
   const narrative = buildNarrative(primary, { monthLabel: facts.monthLabel, title });
+  const resumen = construirResumenSimple({
+    month: facts.month,
+    monthLabel: facts.monthLabel,
+    units: facts.units,
+    cobertura: facts.cobertura,
+  });
+  const intelligence: ReportIntelligence = { units: unitsIntel, consolidated, groupComparison };
 
+  // Varios meses (1-dic-2026): los textos dicen «periodo» donde decían «mes». El titular de la cobertura
+  // se respeta tal cual: nombra meses de verdad («octubre 2026: faltan 2 días…»).
+  const p = facts.periodo;
+  const saltar = new Set<unknown>([facts.cobertura.titular]);
   return {
     meta: {
       scopeKind: facts.scope.kind,
       title,
       month: facts.month,
       monthLabel: facts.monthLabel,
+      ...(p ? { periodo: p } : {}),
       generatedAt: facts.generatedAt,
       confidential: true,
     },
     facts,
-    intelligence: { units: unitsIntel, consolidated, groupComparison },
-    narrative,
-    resumen: construirResumenSimple({
-      month: facts.month,
-      monthLabel: facts.monthLabel,
-      units: facts.units,
-      cobertura: facts.cobertura,
-    }),
+    intelligence: p ? textosAPeriodo(intelligence, saltar) : intelligence,
+    narrative: p ? textosAPeriodo(narrative, saltar) : narrative,
+    resumen: p ? { ...textosAPeriodo(resumen, saltar), month: resumen.month, cobertura: resumen.cobertura } : resumen,
   };
 }

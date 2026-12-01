@@ -18,7 +18,7 @@ export function buildProjections(f: UnitFacts): ProjectionSet {
   for (const h of f.history) {
     if (h.liquidityEnd !== null) closes.push({ month: h.month, value: h.liquidityEnd });
   }
-  closes.push({ month: f.month, value: liquidEnd });
+  closes.push({ month: f.current.month, value: liquidEnd });
 
   const flows: { month: string; value: number }[] = [];
   for (let i = 1; i < closes.length; i++) {
