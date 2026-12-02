@@ -117,6 +117,18 @@ export function limpiarApoyos(apoyos: readonly string[] | undefined, responsable
 export const MAX_APOYOS = 6;
 
 /**
+ * La misma tarea para varias personas (2-dic-2026, pedido de Jahnn: «Sol y Chari tienen la misma tarea y hoy la
+ * escribo dos veces»). No es un apoyo: se crea UNA COPIA POR PERSONA y cada una marca la suya, así se ve quién
+ * cumplió. Devuelve el responsable principal primero y luego los demás, sin repetir ni claves desconocidas.
+ */
+export function responsablesDeCopias(principal: string, otros: readonly string[] | undefined, claves: ReadonlySet<string>): string[] {
+  const out = [principal];
+  for (const c of otros ?? []) if (claves.has(c) && !out.includes(c)) out.push(c);
+  return out.slice(0, MAX_RESPONSABLES);
+}
+export const MAX_RESPONSABLES = 10;
+
+/**
  * Subtareas (23-nov-2026): un solo nivel, la madre sigue abierta y la subtarea no vence después que la madre.
  * null = se puede crear.
  */
