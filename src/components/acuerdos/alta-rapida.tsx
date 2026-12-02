@@ -9,7 +9,7 @@
 import { useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { crearAcuerdo } from "@/app/actions/acuerdos";
-import { AREA_LABEL, AREAS, MAX_APOYOS, PRIORIDAD_LABEL, PRIORIDADES, type Area, type Persona, type Prioridad } from "@/lib/acuerdos";
+import { AREA_LABEL, AREAS, MAX_APOYOS, MAX_RESPONSABLES, PRIORIDAD_LABEL, PRIORIDADES, type Area, type Persona, type Prioridad } from "@/lib/acuerdos";
 import { useToast } from "@/components/toast-provider";
 
 const SEL = "border border-gray-200 rounded-lg px-2 py-2 text-sm bg-white";
@@ -49,6 +49,35 @@ export function SelectorPersona({ personas, valor, onChange, className = SEL }: 
         <optgroup key={t} label={t}>{l.map((p) => <option key={p.clave} value={p.clave}>{p.nombre}{p.tipo === "admin" ? ` · ${p.detalle.replace("Administración · ", "")}` : ""}</option>)}</optgroup>
       ))}
     </select>
+  );
+}
+
+/**
+ * La misma tarea para otras personas (2-dic-2026): chips verdes y un desplegable «+ Otra persona».
+ * Cada persona recibe su propia copia y la marca Hecho por separado (no es un apoyo).
+ */
+export function SelectorOtrosResponsables({ personas, responsable, valor, onChange }: {
+  personas: Persona[]; responsable: string; valor: string[]; onChange: (v: string[]) => void;
+}) {
+  const nombre = (c: string) => personas.find((p) => p.clave === c)?.nombre ?? "?";
+  const libres = personas.filter((p) => p.clave !== responsable && !valor.includes(p.clave));
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      {valor.map((c) => (
+        <span key={c} className="inline-flex items-center gap-1 rounded-full bg-emerald-50 text-emerald-800 pl-2 pr-1 py-1 text-xs">
+          {nombre(c)}
+          <button type="button" onClick={() => onChange(valor.filter((x) => x !== c))} aria-label={`Quitar a ${nombre(c)}`}
+            className="rounded-full p-0.5 hover:bg-emerald-100"><X className="w-3 h-3" /></button>
+        </span>
+      ))}
+      {valor.length < MAX_RESPONSABLES - 1 && libres.length > 0 && (
+        <select value="" onChange={(e) => { if (e.target.value) onChange([...valor, e.target.value]); }} className={SEL}
+          aria-label="La misma tarea para otra persona" title="Cada persona recibe su propia tarea y la marca por separado">
+          <option value="">+ Otra persona</option>
+          {libres.map((p) => <option key={p.clave} value={p.clave}>{p.nombre}{p.tipo === "admin" ? ` · ${p.detalle.replace("Administración · ", "")}` : ""}</option>)}
+        </select>
+      )}
+    </span>
   );
 }
 
@@ -97,6 +126,7 @@ export function AltaRapida({ personas, hoy, reunion, onCreado }: {
   const [fecha, setFecha] = useState("");
   const [prioridad, setPrioridad] = useState<Prioridad>("media");
   const [apoyos, setApoyos] = useState<string[]>([]);
+  const [otros, setOtros] = useState<string[]>([]);
   const [ocupado, setOcupado] = useState(false);
   const opciones = atajos(hoy);
   const fechaLimite = cuando === "otra" ? fecha : opciones.find((o) => o.k === cuando)?.fecha ?? "";
@@ -118,14 +148,15 @@ export function AltaRapida({ personas, hoy, reunion, onCreado }: {
   async function crear() {
     if (!que.trim()) return;
     setOcupado(true);
-    const r = await crearAcuerdo({ que, area, responsable, fechaLimite, prioridad, apoyos, reunionId: reunion?.id ?? null });
+    const r = await crearAcuerdo({ que, area, responsable, fechaLimite, prioridad, apoyos, otrosResponsables: otros, reunionId: reunion?.id ?? null });
     setOcupado(false);
     if (!r.ok) { showToast(r.error, "error"); return; }
     try { localStorage.setItem(GUARDA, JSON.stringify({ responsable, area: reunion ? leer().area : area })); } catch { /* solo comodidad */ }
     setQue("");
     setPrioridad("media");
     setApoyos([]);
-    showToast("Tarea creada", "success");
+    setOtros([]);
+    showToast(r.creadas > 1 ? `Tarea creada para ${r.creadas} personas` : "Tarea creada", "success");
     onCreado();
   }
 
@@ -135,8 +166,9 @@ export function AltaRapida({ personas, hoy, reunion, onCreado }: {
       <input value={que} onChange={(e) => setQue(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void crear(); }}
         placeholder={reunion ? "Agregar acuerdo de esta reunión y Enter" : "Escribe una tarea y presiona Enter"} aria-label="Qué se hará"
         className="flex-1 min-w-[200px] px-1 py-2 text-sm outline-none bg-transparent" />
-      <SelectorPersona personas={personas} valor={responsable} onChange={(c) => { setResponsable(c); setApoyos((v) => v.filter((x) => x !== c)); }} />
-      {responsable && <SelectorApoyos personas={personas} responsable={responsable} valor={apoyos} onChange={setApoyos} />}
+      <SelectorPersona personas={personas} valor={responsable} onChange={(c) => { setResponsable(c); setApoyos((v) => v.filter((x) => x !== c)); setOtros((v) => v.filter((x) => x !== c)); }} />
+      {responsable && <SelectorOtrosResponsables personas={personas} responsable={responsable} valor={otros} onChange={(v) => { setOtros(v); setApoyos((a) => a.filter((x) => !v.includes(x))); }} />}
+      {responsable && <SelectorApoyos personas={personas.filter((p) => !otros.includes(p.clave))} responsable={responsable} valor={apoyos} onChange={setApoyos} />}
       <select value={cuando} onChange={(e) => elegirCuando(e.target.value)} className={SEL} aria-label="Para cuándo">
         {opciones.map((o) => <option key={o.k} value={o.k}>{o.label}</option>)}
         <option value="otra">Otra fecha…</option>

@@ -18,6 +18,7 @@ import {
   esArea,
   esPrioridad,
   limpiarApoyos,
+  responsablesDeCopias,
   erroresSubtarea,
   mencionesEn,
   PRIORIDAD_LABEL,
@@ -308,9 +309,11 @@ async function evento(id: number, quien: string, tipo: string, detalle: string |
 export async function crearAcuerdo(input: {
   que: string; detalle?: string; area: string; responsable: string; fechaLimite: string; reunionId?: number | null; prioridad?: string;
   apoyos?: string[];
+  /** La misma tarea para otras personas: una copia por persona, cada una marca la suya. No aplica a subtareas. */
+  otrosResponsables?: string[];
   /** Subtarea de esta tarea (un solo nivel). Toma el área y la reunión de la madre. */
   padreId?: number | null;
-}): Promise<R<{ id: number }>> {
+}): Promise<R<{ id: number; creadas: number }>> {
   const s = await sesion();
   if (!s || !veTodo(s.yo)) return SIN_ACCESO;
   try {
@@ -327,18 +330,24 @@ export async function crearAcuerdo(input: {
     }
     const errores = erroresAcuerdo(input, hoy, new Set(gente.map((p) => p.clave)));
     if (errores.length) return { ok: false, error: errores.join(" ") };
-    const resp = gente.find((p) => p.clave === input.responsable)!;
-    const apoyos = limpiarApoyos(input.apoyos, resp.clave, new Set(gente.map((p) => p.clave)));
-    const apoyoNombres = apoyos.map((c) => gente.find((p) => p.clave === c)!.nombre);
-    if (padre) await evento(padre.id, s.yo.nombre, "subtarea", `${input.que.trim().slice(0, MAX_QUE)} · ${resp.nombre}`);
-    const rows = (await sql`
-      INSERT INTO acuerdos (padre_id, reunion_id, que, detalle, area, prioridad, responsable_clave, responsable_nombre, apoyo_claves, apoyo_nombres, fecha_limite, fecha_limite_original, creado_por, creado_por_clave)
-      VALUES (${padre?.id ?? null}, ${input.reunionId ?? null}, ${input.que.trim().slice(0, MAX_QUE)}, ${limpio(input.detalle, MAX_DETALLE)}, ${input.area},
-              ${esPrioridad(input.prioridad) ? input.prioridad : "media"},
-              ${resp.clave}, ${resp.nombre}, ${apoyos}::text[], ${apoyoNombres}::text[], ${input.fechaLimite}, ${input.fechaLimite}, ${s.yo.nombre}, ${s.yo.clave})
-      RETURNING id
-    `) as { id: number }[];
-    return { ok: true, id: rows[0].id };
+    const claves = new Set(gente.map((p) => p.clave));
+    const responsables = padre ? [input.responsable] : responsablesDeCopias(input.responsable, input.otrosResponsables, claves);
+    const ids: number[] = [];
+    for (const clave of responsables) {
+      const resp = gente.find((p) => p.clave === clave)!;
+      const apoyos = limpiarApoyos(input.apoyos?.filter((c) => !responsables.includes(c)), resp.clave, claves);
+      const apoyoNombres = apoyos.map((c) => gente.find((p) => p.clave === c)!.nombre);
+      if (padre) await evento(padre.id, s.yo.nombre, "subtarea", `${input.que.trim().slice(0, MAX_QUE)} · ${resp.nombre}`);
+      const rows = (await sql`
+        INSERT INTO acuerdos (padre_id, reunion_id, que, detalle, area, prioridad, responsable_clave, responsable_nombre, apoyo_claves, apoyo_nombres, fecha_limite, fecha_limite_original, creado_por, creado_por_clave)
+        VALUES (${padre?.id ?? null}, ${input.reunionId ?? null}, ${input.que.trim().slice(0, MAX_QUE)}, ${limpio(input.detalle, MAX_DETALLE)}, ${input.area},
+                ${esPrioridad(input.prioridad) ? input.prioridad : "media"},
+                ${resp.clave}, ${resp.nombre}, ${apoyos}::text[], ${apoyoNombres}::text[], ${input.fechaLimite}, ${input.fechaLimite}, ${s.yo.nombre}, ${s.yo.clave})
+        RETURNING id
+      `) as { id: number }[];
+      ids.push(rows[0].id);
+    }
+    return { ok: true, id: ids[0], creadas: ids.length };
   } catch (e) {
     return errorBD("crear", e);
   }
