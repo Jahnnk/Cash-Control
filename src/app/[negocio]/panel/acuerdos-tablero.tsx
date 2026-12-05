@@ -114,7 +114,7 @@ export function AcuerdosTablero({ datos, cargado, onCambio }: { datos: Datos | n
               : vista === "cronograma" ? "Cada barra va desde el inicio del plazo hasta la fecha límite. La línea marca hoy."
                 : "Cambia el estado con el botón de color: No iniciado, En progreso o Hecho. Toca la tarea para ver el detalle o comentar."}
           </p>
-          {vista === "mios" && <MisTareasPorUrgencia items={abiertas} yo={yo} hoy={hoy} comoResponsable onAbrir={setAbierto} onCambio={onCambio} />}
+          {vista === "mios" && <MisTareasPorUrgencia items={[...abiertas, ...acuerdos.filter((a) => a.estado === "por_confirmar")]} yo={yo} hoy={hoy} comoResponsable onAbrir={setAbierto} onCambio={onCambio} />}
           {vista === "tablero" && <Kanban acuerdos={acuerdos} yo={yo} hoy={hoy} comoResponsable onAbrir={setAbierto} onCambio={onCambio} />}
           {vista === "cronograma" && <Cronograma acuerdos={acuerdos} hoy={hoy} onAbrir={setAbierto} />}
           {vista === "lista" && <Agrupado items={ordenAcuerdos(acuerdos, hoy)} por="estado" hoy={hoy} yo={yo} comoResponsable onAbrir={setAbierto} onCambio={onCambio} />}
@@ -128,6 +128,7 @@ export function AcuerdosTablero({ datos, cargado, onCambio }: { datos: Datos | n
 
 const TRAMOS = [
   { k: "cumplido", label: "Hechas", color: "#098B5F" },
+  { k: "por_confirmar", label: "Por revisar", color: "#8B5CF6" },
   { k: "en_proceso", label: "En progreso", color: "#F5B638" },
   { k: "pendiente", label: "Sin iniciar", color: "#CBD5E1" },
   { k: "vencido", label: "Vencidas", color: "#E5484D" },

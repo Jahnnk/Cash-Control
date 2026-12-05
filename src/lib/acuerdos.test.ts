@@ -38,9 +38,9 @@ describe("validar un acuerdo nuevo", () => {
 
 describe("permisos", () => {
   const a = { responsableClave: "u:4", creadoPorClave: "jahnn", estado: "pendiente" as const };
-  it("el responsable cambia el estado de lo suyo, también para reabrir un Hecho", () => {
+  it("el responsable cambia el estado de lo suyo; lo ya aprobado solo lo reabre la dirección (5-dic-2026)", () => {
     expect(puede({ clave: "u:4", tipo: "admin" }, a, "avanzar")).toBe(true);
-    expect(puede({ clave: "u:4", tipo: "admin" }, { ...a, estado: "cumplido" }, "avanzar")).toBe(true);
+    expect(puede({ clave: "u:4", tipo: "admin" }, { ...a, estado: "cumplido" }, "avanzar")).toBe(false);
     expect(puede({ clave: "u:4", tipo: "admin" }, a, "editar")).toBe(false);
   });
   it("otro admin no toca lo ajeno", () => {
@@ -176,7 +176,7 @@ describe("carga del equipo y avance por estado", () => {
   });
   it("cuenta por estado y deja fuera lo cerrado viejo y lo anulado", () => {
     const r = avancePorEstado(l, HOY);
-    expect(r.conteo).toEqual({ cumplido: 2, en_proceso: 1, vencido: 1, pendiente: 1 });
+    expect(r.conteo).toEqual({ cumplido: 2, por_confirmar: 0, en_proceso: 1, vencido: 1, pendiente: 1 });
     expect(r.pctCumplido).toBe(40);
     expect(avancePorEstado([], HOY).pctCumplido).toBeNull();
   });

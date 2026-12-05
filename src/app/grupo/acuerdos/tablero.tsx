@@ -5,7 +5,8 @@
  *   · Asana: alta rápida en una línea, «Mis tareas» por urgencia y detalle lateral.
  *   · Trello: tablero de tres columnas que se arrastran.
  *   · Monday: la Lista (grupos de color, estado de un toque, plazo) y el panel ejecutivo.
- * Tres estados, sin paso de confirmar: No iniciado, En progreso, Hecho (Jahnn, 19-nov-2026).
+ * Estados: No iniciado, En progreso, Hecho (Jahnn, 19-nov-2026). Desde el 5-dic-2026 lo que entrega alguien
+ * que no es de la dirección queda «Por revisar» hasta que la dirección lo apruebe o lo devuelva.
  * Pestañas: Mis tareas · Tablero · Lista · Reuniones · Panel ejecutivo.
  */
 
@@ -20,6 +21,7 @@ import { FilaAcuerdo } from "@/components/acuerdos/fila-acuerdo";
 import { DetalleAcuerdo } from "@/components/acuerdos/detalle-acuerdo";
 import { AltaRapida } from "@/components/acuerdos/alta-rapida";
 import { MisTareasPorUrgencia } from "@/components/acuerdos/mis-tareas";
+import { PorRevisar } from "@/components/acuerdos/revisar";
 import { AreaTag, COLOR_ESTADO, colorPersona, diaCorto } from "@/components/acuerdos/ui";
 import { Kanban } from "./kanban";
 import { PanelEjecutivo } from "./panel-ejecutivo";
@@ -32,8 +34,9 @@ type Datos = { hoy: string; yo: YoSesion; personas: Persona[]; acuerdos: Acuerdo
 type FiltroEstado = "abiertos" | "vencido" | "cerrados" | "todos";
 
 /** Enlaces viejos y del Dashboard: ?vista=vencidos|todos|indicadores|resumen siguen funcionando. */
-function deUrl(): { vista: Vista; estado: FiltroEstado; panel: "semana" | "mes" } {
+function deUrl(): { vista: Vista; estado: FiltroEstado; panel: "semana" | "mes"; revisar?: boolean } {
   const v = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("vista");
+  if (v === "revisar") return { vista: "mios", estado: "abiertos", panel: "semana", revisar: true };
   if (v === "vencidos") return { vista: "lista", estado: "vencido", panel: "semana" };
   if (v === "todos" || v === "lista") return { vista: "lista", estado: "abiertos", panel: "semana" };
   if (v === "indicadores") return { vista: "panel", estado: "abiertos", panel: "mes" };
@@ -72,6 +75,7 @@ export function TableroAcuerdos() {
 
   const activos = useMemo(() => d?.acuerdos.filter((a) => a.estado !== "anulado") ?? [], [d]);
   const mios = useMemo(() => (d ? ordenAcuerdos(activos.filter((a) => (a.responsableClave === d.yo.clave || a.apoyoClaves.includes(d.yo.clave)) && a.estado !== "cumplido"), d.hoy) : []), [d, activos]);
+  const porRevisar = useMemo(() => (d && d.yo.tipo === "direccion" ? activos.filter((a) => a.estado === "por_confirmar") : []), [d, activos]);
   const asignadosPorMi = useMemo(() => (d ? ordenAcuerdos(activos.filter((a) => a.creadoPorClave === d.yo.clave && a.responsableClave !== d.yo.clave && a.estado !== "cumplido"), d.hoy) : []), [d, activos]);
 
   /** El tablero y la lista comparten los filtros de persona y área. */
@@ -86,7 +90,7 @@ export function TableroAcuerdos() {
     return ordenAcuerdos(filtrar(d.acuerdos).filter((a) => {
       const v: EstadoVisible = estadoVisible(a, d.hoy);
       return filtroEstado === "todos" ? true
-        : filtroEstado === "abiertos" ? v === "pendiente" || v === "en_proceso" || v === "vencido"
+        : filtroEstado === "abiertos" ? v === "pendiente" || v === "en_proceso" || v === "vencido" || v === "por_confirmar"
           : filtroEstado === "cerrados" ? v === "cumplido" || v === "anulado" : v === filtroEstado;
     }), d.hoy);
   }, [d, filtrar, filtroEstado]);
@@ -156,6 +160,8 @@ export function TableroAcuerdos() {
       <AltaRapida personas={d.personas} hoy={d.hoy} onCreado={recargar} />
 
       <AvisoMenciones personas={d.personas} onCambio={recargar} />
+
+      <PorRevisar items={porRevisar} abrir={!!inicio.revisar} onAbrir={setAbierto} onCambio={recargar} />
 
       <FranjaAlertas items={conAlerta(mios, d.hoy)} onVer={vista === "mios" ? undefined : () => setVista("mios")} />
 
@@ -259,9 +265,9 @@ export function TableroAcuerdos() {
   );
 }
 
-const ORDEN_ESTADO: EstadoVisible[] = ["vencido", "en_proceso", "pendiente", "cumplido", "anulado"];
+const ORDEN_ESTADO: EstadoVisible[] = ["vencido", "por_confirmar", "en_proceso", "pendiente", "cumplido", "anulado"];
 const ESTADO_TITULO: Record<EstadoVisible, string> = {
-  vencido: "Vencidas", en_proceso: "En progreso", pendiente: "No iniciadas", cumplido: "Hechas", anulado: "Anuladas",
+  vencido: "Vencidas", por_confirmar: "Por revisar", en_proceso: "En progreso", pendiente: "No iniciadas", cumplido: "Hechas", anulado: "Anuladas",
 };
 const COLOR_GRUPO_ESTADO: Record<EstadoVisible, string> = { ...COLOR_ESTADO, vencido: "#DC2626" };
 /** Color de cada área para el título y el borde del grupo (los mismos tonos de su etiqueta). */

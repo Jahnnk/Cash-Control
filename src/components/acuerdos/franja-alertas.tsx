@@ -12,7 +12,7 @@ import { ALERTA_LABEL, nombreConApoyos, type Alerta } from "@/lib/acuerdos";
 import { Pastilla } from "@/components/productos/ui";
 import { diaCorto } from "./ui";
 
-const TONO: Record<Alerta, "rojo" | "ambar" | "azul"> = { vencido: "rojo", hoy: "ambar", manana: "ambar", nuevo: "azul" };
+const TONO: Record<Alerta, "rojo" | "ambar" | "azul"> = { vencido: "rojo", devuelto: "rojo", hoy: "ambar", manana: "ambar", nuevo: "azul" };
 const MAX = 5;
 
 export function FranjaAlertas({ items, mostrarResponsable = false, onVer }: {

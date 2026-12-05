@@ -12,7 +12,7 @@ import { avancePorEstado, cargaEquipo, ESTADO_LABEL, ESTADOS_AVANCE } from "@/li
 import { Avatar, colorPersona } from "@/components/acuerdos/ui";
 
 const COLOR_ESTADO: Record<(typeof ESTADOS_AVANCE)[number], string> = {
-  cumplido: "#10B981", en_proceso: "#F59E0B", vencido: "#DC2626", pendiente: "#D1D5DB",
+  cumplido: "#10B981", por_confirmar: "#8B5CF6", en_proceso: "#F59E0B", vencido: "#DC2626", pendiente: "#D1D5DB",
 };
 const DIAS = 30;
 
