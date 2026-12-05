@@ -76,13 +76,15 @@ export function MisAcuerdosVista({ datos, onCambio }: { datos: Datos; onCambio: 
   const pronto = abiertas.filter((a) => dias(a) >= 0 && dias(a) <= 1).length;
   const semana = abiertas.filter((a) => dias(a) > 1 && dias(a) <= 7).length;
   const avance = avancePorEstado(acuerdos, hoy, 30);
+  const porRevisar = acuerdos.filter((a) => a.estado === "por_confirmar").length;
   const enDetalle = abierto !== null ? acuerdos.find((a) => a.id === abierto) ?? null : null;
 
   const titular = abiertas.length === 0
     ? acuerdos.length === 0 ? "Sin tareas asignadas" : "Todo al día"
     : `${abiertas.length} ${abiertas.length === 1 ? "tarea abierta" : "tareas abiertas"}`;
   const bajada = abiertas.length === 0
-    ? acuerdos.length === 0 ? "Cuando la dirección te asigne una tarea, aparecerá aquí." : "No tienes nada pendiente. Buen trabajo."
+    ? acuerdos.length === 0 ? "Cuando la dirección te asigne una tarea, aparecerá aquí."
+      : porRevisar > 0 ? `${porRevisar === 1 ? "Una espera" : `${porRevisar} esperan`} la revisión de la dirección.` : "No tienes nada pendiente. Buen trabajo."
     : vencidas > 0 ? `${vencidas === 1 ? "Una ya venció" : `${vencidas} ya vencieron`}: empieza por ${vencidas === 1 ? "esa" : "esas"}.`
       : pronto > 0 ? `${pronto === 1 ? "Una vence" : `${pronto} vencen`} hoy o mañana.`
         : "Vas a tiempo con todas.";
@@ -154,7 +156,7 @@ export function MisAcuerdosVista({ datos, onCambio }: { datos: Datos; onCambio: 
                     : vista === "cronograma" ? "Cada barra va desde el inicio del plazo hasta la fecha límite. La línea marca hoy."
                       : "Cambia el estado con el botón de color: No iniciado, En progreso o Hecho. Toca la tarea para ver el detalle o comentar."}
                 </p>
-                {vista === "mios" && <MisTareasPorUrgencia items={abiertas} yo={yo} hoy={hoy} comoResponsable onAbrir={setAbierto} onCambio={recargar} />}
+                {vista === "mios" && <MisTareasPorUrgencia items={[...abiertas, ...acuerdos.filter((a) => a.estado === "por_confirmar")]} yo={yo} hoy={hoy} comoResponsable onAbrir={setAbierto} onCambio={recargar} />}
                 {vista === "tablero" && <Kanban acuerdos={acuerdos} yo={yo} hoy={hoy} comoResponsable onAbrir={setAbierto} onCambio={recargar} />}
                 {vista === "cronograma" && <Cronograma acuerdos={acuerdos} hoy={hoy} onAbrir={setAbierto} />}
                 {vista === "lista" && (
@@ -205,9 +207,9 @@ function Cifra({ etiqueta, valor, tono }: { etiqueta: string; valor: number; ton
 }
 
 const BORDE_ALERTA: Record<Alerta | "normal", string> = {
-  vencido: "border-l-red-500", hoy: "border-l-amber-400", manana: "border-l-amber-400", nuevo: "border-l-sky-500", normal: "border-l-primary-light",
+  vencido: "border-l-red-500", devuelto: "border-l-violet-500", hoy: "border-l-amber-400", manana: "border-l-amber-400", nuevo: "border-l-sky-500", normal: "border-l-primary-light",
 };
-const PASTILLA_ALERTA = { nuevo: "bg-sky-50 text-sky-700" } as const;
+const PASTILLA_ALERTA = { nuevo: "bg-sky-50 text-sky-700", devuelto: "bg-violet-50 text-violet-700" } as const;
 
 /** Una tarea de «Lo próximo»: grande, con su aviso, el plazo en palabras y el estado a un toque. */
 export function TareaProxima({ a, yo, hoy, onAbrir, onCambio, compacta = false }: { a: Acuerdo; yo: YoSesion; hoy: string; onAbrir: () => void; onCambio: () => void; compacta?: boolean }) {
@@ -227,7 +229,7 @@ export function TareaProxima({ a, yo, hoy, onAbrir, onCambio, compacta = false }
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
             {/* Vencida, hoy y mañana ya los dice el plazo en palabras; la pastilla solo marca lo nuevo. */}
-            {alerta === "nuevo" && <span className={`inline-flex rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${PASTILLA_ALERTA.nuevo}`}>{ALERTA_LABEL.nuevo}</span>}
+            {(alerta === "nuevo" || alerta === "devuelto") && <span className={`inline-flex rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${PASTILLA_ALERTA[alerta]}`}>{ALERTA_LABEL[alerta]}</span>}
             <span className={`inline-flex items-center gap-1 ${colorPlazo}`}><CalendarClock className="w-3.5 h-3.5" aria-hidden />{plazo.replace(/^./, (c) => c.toUpperCase())}</span>
             <AreaTag area={a.area} />
             {a.comentarios > 0 && <span className="inline-flex items-center gap-0.5 text-gray-400"><MessageSquare className="w-3 h-3" aria-hidden />{a.comentarios}</span>}

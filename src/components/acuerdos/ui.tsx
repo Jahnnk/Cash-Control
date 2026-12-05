@@ -113,8 +113,8 @@ export function Circulo({ estado, puede, onClick, ocupado }: { estado: EstadoGua
 }
 
 /** Colores de estado al estilo Monday: gris sin empezar, naranja en progreso, verde hecho. */
-export const COLOR_ESTADO: Record<"pendiente" | "en_proceso" | "cumplido" | "anulado", string> = {
-  pendiente: "#9CA3AF", en_proceso: "#F59E0B", cumplido: "#10B981", anulado: "#D1D5DB",
+export const COLOR_ESTADO: Record<EstadoGuardado, string> = {
+  pendiente: "#9CA3AF", en_proceso: "#F59E0B", por_confirmar: "#8B5CF6", cumplido: "#10B981", anulado: "#D1D5DB",
 };
 const CAMBIABLES = ["pendiente", "en_proceso", "cumplido"] as const;
 export type EstadoCambiable = (typeof CAMBIABLES)[number];
@@ -136,6 +136,8 @@ export function EstadoCelda({ estado, puede, ocupado, onCambiar, className = "" 
       onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
       onChange={(e) => onCambiar(e.target.value as EstadoCambiable)}
       className={`${base} cursor-pointer appearance-none outline-none hover:brightness-95 focus-visible:ring-2 focus-visible:ring-primary/50`}>
+      {/* Por revisar no se elige: llega solo al marcar Hecho. Se muestra para que la celda diga dónde está. */}
+      {estado === "por_confirmar" && <option value="por_confirmar" disabled className="bg-white text-gray-900">{ESTADO_LABEL.por_confirmar}</option>}
       {CAMBIABLES.map((x) => <option key={x} value={x} className="bg-white text-gray-900">{ESTADO_LABEL[x]}</option>)}
     </select>
   );

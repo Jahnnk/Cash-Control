@@ -18,9 +18,10 @@ import { Avatar, EstadoCelda, FechaChip, PrioridadIcono, Responsables, diaCorto 
 import { useCambiarEstado, yoPara } from "./fila-acuerdo";
 import { SelectorApoyos, SelectorPersona } from "./alta-rapida";
 import { CajaComentario, TextoComentario } from "./caja-comentario";
+import { EstadoRevision } from "./revisar";
 
 const TONO: Record<EstadoVisible, "gris" | "azul" | "ambar" | "verde" | "rojo"> = {
-  pendiente: "gris", en_proceso: "ambar", cumplido: "verde", vencido: "rojo", anulado: "gris",
+  pendiente: "gris", en_proceso: "ambar", por_confirmar: "azul", cumplido: "verde", vencido: "rojo", anulado: "gris",
 };
 const cuando = (ts: string) => new Date(ts).toLocaleString("es-PE", { timeZone: "America/Lima", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const VERBO: Record<string, string> = {
@@ -132,6 +133,7 @@ export function DetalleAcuerdo({ a, yo, hoy, personas, comoResponsable = false, 
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+          <EstadoRevision a={a} puedeRevisar={puede(y, a, "revisar")} onCambio={onCambio} />
           {pide && (
             <div className="flex gap-2">
               <input autoFocus value={texto} onChange={(e) => setTexto(e.target.value)} className="flex-1 border border-gray-200 rounded-lg px-2.5 py-1.5 text-sm"

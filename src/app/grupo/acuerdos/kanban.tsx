@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Acuerdos y tareas → Tablero (estilo Trello, 19-nov-2026). Tres columnas por estado (No iniciado, En progreso,
- * Hecho); las tarjetas se
+ * Acuerdos y tareas → Tablero (estilo Trello, 19-nov-2026). Cuatro columnas por estado (No iniciado, En progreso,
+ * Por revisar desde el 5-dic-2026, Hecho); las tarjetas se
  * arrastran de una a otra (en computadora). En el celular, un toque abre el detalle con los mismos botones.
  * Los vencidos se quedan en su columna con la fecha en rojo: «vencido» no es un lugar, es una fecha pasada.
  * Mover respeta las reglas de siempre (lib/acuerdos.ts → puede); el servidor las vuelve a revisar.
@@ -16,8 +16,8 @@ import { ESTADO_LABEL, estadoVisible, puede, type EstadoGuardado } from "@/lib/a
 import { useToast } from "@/components/toast-provider";
 import { AvanceSubtareas, ParteDe, AreaTag, COLOR_ESTADO, FechaChip, PrioridadIcono, Responsables } from "@/components/acuerdos/ui";
 
-const COLUMNAS: { estado: "pendiente" | "en_proceso" | "cumplido" }[] = [
-  { estado: "pendiente" }, { estado: "en_proceso" }, { estado: "cumplido" },
+const COLUMNAS: { estado: "pendiente" | "en_proceso" | "por_confirmar" | "cumplido" }[] = [
+  { estado: "pendiente" }, { estado: "en_proceso" }, { estado: "por_confirmar" }, { estado: "cumplido" },
 ];
 /** Cumplidos que se ven en el tablero: los de las últimas dos semanas (lo demás está en Lista). */
 const DIAS_CUMPLIDOS = 14;
@@ -38,14 +38,20 @@ export function Kanban({ acuerdos, yo, hoy, comoResponsable = false, onAbrir, on
   const limite = new Date(Date.parse(`${hoy}T12:00:00Z`) - DIAS_CUMPLIDOS * 86_400_000).toISOString().slice(0, 10);
   const visibles = acuerdos.filter((a) => a.estado !== "anulado" && (a.estado !== "cumplido" || (a.confirmadoEl ?? a.creadoEl).slice(0, 10) >= limite));
 
-  async function mover(a: Acuerdo, destino: "pendiente" | "en_proceso" | "cumplido") {
+  async function mover(a: Acuerdo, destino: (typeof COLUMNAS)[number]["estado"]) {
     if (a.estado === destino) return;
+    // Soltar en «Por revisar» = entregarla. La dirección no entrega a revisión: aprueba soltando en Hecho.
+    if (destino === "por_confirmar") {
+      if (yo.tipo === "direccion" && !comoResponsable) { showToast("Para aprobarla, suéltala en Hecho.", "error"); return; }
+      destino = "cumplido";
+      if (a.estado === "por_confirmar") return;
+    }
     if (!puede(yoPara(yo, a, comoResponsable), a, "avanzar")) { showToast("Solo el responsable o la dirección pueden moverlo.", "error"); return; }
     await cambiar(a, destino);
   }
 
   return (
-    <div className="flex gap-3 overflow-x-auto pb-2 snap-x lg:grid lg:grid-cols-3 lg:overflow-visible">
+    <div className="flex gap-3 overflow-x-auto pb-2 snap-x lg:grid lg:grid-cols-4 lg:overflow-visible">
       {COLUMNAS.map((col) => {
         const items = visibles.filter((a) => a.estado === col.estado)
           .sort((a, b) => (col.estado === "cumplido" ? b.fechaLimite.localeCompare(a.fechaLimite) : a.fechaLimite.localeCompare(b.fechaLimite)) || a.id - b.id);

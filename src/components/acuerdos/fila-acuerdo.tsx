@@ -28,8 +28,11 @@ export function useCambiarEstado(onCambio: () => void) {
     setOcupado(null);
     if (!r.ok) { showToast(r.error, "error"); return false; }
     const volver = antes === "pendiente" || antes === "en_proceso" || antes === "cumplido" ? antes : null;
-    showToast(deshaciendo ? `Listo: volvió a ${ESTADO_LABEL[nuevo]}` : `Estado: ${ESTADO_LABEL[nuevo]}`, "success",
-      !deshaciendo && volver ? { label: "Deshacer", onClick: () => void cambiar({ id: a.id, estado: nuevo }, volver, true) } : undefined);
+    // Revisión (5-dic-2026): si quien la marca no es de la dirección, queda Por revisar.
+    const quedo = r.estado;
+    showToast(deshaciendo ? `Listo: volvió a ${ESTADO_LABEL[quedo]}`
+      : quedo === "por_confirmar" ? "Entregada: la dirección la revisará" : `Estado: ${ESTADO_LABEL[quedo]}`, "success",
+      !deshaciendo && volver ? { label: "Deshacer", onClick: () => void cambiar({ id: a.id, estado: quedo }, volver, true) } : undefined);
     onCambio();
     return true;
   }

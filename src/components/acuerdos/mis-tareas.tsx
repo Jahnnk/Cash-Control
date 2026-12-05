@@ -19,11 +19,14 @@ export function MisTareasPorUrgencia({ items, yo, hoy, comoResponsable = false, 
   onCambio: () => void;
 }) {
   const dias = (a: Acuerdo) => diasRestantes(a.fechaLimite, hoy);
+  // Lo entregado que espera la revisión de la dirección (5-dic-2026) no vence: va en su propio grupo, al final.
+  const porFecha = items.filter((a) => a.estado !== "por_confirmar");
   const grupos: { titulo: string; items: Acuerdo[]; tono?: string }[] = [
-    { titulo: "Vencidas", items: items.filter((a) => dias(a) < 0), tono: "text-red-700" },
-    { titulo: "Hoy y mañana", items: items.filter((a) => dias(a) >= 0 && dias(a) <= 1), tono: "text-amber-700" },
-    { titulo: "Próximos 7 días", items: items.filter((a) => dias(a) > 1 && dias(a) <= 7) },
-    { titulo: "Más adelante", items: items.filter((a) => dias(a) > 7) },
+    { titulo: "Vencidas", items: porFecha.filter((a) => dias(a) < 0), tono: "text-red-700" },
+    { titulo: "Hoy y mañana", items: porFecha.filter((a) => dias(a) >= 0 && dias(a) <= 1), tono: "text-amber-700" },
+    { titulo: "Próximos 7 días", items: porFecha.filter((a) => dias(a) > 1 && dias(a) <= 7) },
+    { titulo: "Más adelante", items: porFecha.filter((a) => dias(a) > 7) },
+    { titulo: "Entregadas · esperan la revisión", items: items.filter((a) => a.estado === "por_confirmar"), tono: "text-violet-700" },
   ];
   return (
     <section className="bg-white rounded-2xl border border-gray-200/80 px-4 py-3 sm:px-5">

@@ -79,6 +79,9 @@ export type Acuerdo = {
   padreQue: string | null;
   subTotal: number;
   subHechas: number;
+  /** La dirección la revisó y la devolvió (5-dic-2026): se ve «Devuelta» con su motivo hasta que la muevan. */
+  devuelto: boolean;
+  motivoDevuelto: string | null;
   /** Solo en «mis tareas»: la tarea me llega como apoyo, no como responsable. */
   soyApoyo?: boolean;
 };
@@ -170,14 +173,18 @@ const COLUMNAS = sql`
   a.responsable_clave AS "responsableClave", a.responsable_nombre AS "responsableNombre",
   a.apoyo_claves AS "apoyoClaves", a.apoyo_nombres AS "apoyoNombres",
   a.fecha_limite::text AS "fechaLimite", a.fecha_limite_original::text AS "fechaLimiteOriginal", a.fecha_inicio::text AS "fechaInicio",
-  -- «Por confirmar» ya no existe (19-nov-2026): lo que quedó guardado así se lee como Hecho.
-  CASE WHEN a.estado = 'por_confirmar' THEN 'cumplido' ELSE a.estado END AS estado, a.tarde, a.marcado_cumplido_el::text AS "marcadoCumplidoEl", a.confirmado_el::text AS "confirmadoEl",
+  -- «por_confirmar» = Por revisar (5-dic-2026): el responsable la entregó y la dirección aún no la aprueba.
+  a.estado, a.tarde, a.marcado_cumplido_el::text AS "marcadoCumplidoEl", a.confirmado_el::text AS "confirmadoEl",
   a.confirmado_por AS "confirmadoPor", a.creado_por AS "creadoPor", a.creado_por_clave AS "creadoPorClave",
   a.creado_el::text AS "creadoEl", (a.creado_el AT TIME ZONE 'America/Lima')::date::text AS "creadoDia",
   (SELECT count(*)::int FROM acuerdo_eventos e WHERE e.acuerdo_id = a.id AND e.tipo = 'comentario') AS comentarios,
   a.padre_id AS "padreId", (SELECT x.que FROM acuerdos x WHERE x.id = a.padre_id) AS "padreQue",
   (SELECT count(*)::int FROM acuerdos s WHERE s.padre_id = a.id AND s.estado <> 'anulado') AS "subTotal",
-  (SELECT count(*)::int FROM acuerdos s WHERE s.padre_id = a.id AND s.estado IN ('cumplido','por_confirmar')) AS "subHechas"
+  (SELECT count(*)::int FROM acuerdos s WHERE s.padre_id = a.id AND s.estado = 'cumplido') AS "subHechas",
+  -- Devuelta: lo último que le pasó al estado fue una devolución de la dirección (con su motivo).
+  (SELECT e.tipo = 'devuelto' FROM acuerdo_eventos e WHERE e.acuerdo_id = a.id AND e.tipo IN ('estado','devuelto','confirmado')
+     ORDER BY e.id DESC LIMIT 1) IS TRUE AS devuelto,
+  (SELECT e.detalle FROM acuerdo_eventos e WHERE e.acuerdo_id = a.id AND e.tipo = 'devuelto' ORDER BY e.id DESC LIMIT 1) AS "motivoDevuelto"
 `;
 
 // ─────────────────────────────────────────────────────────────────
@@ -191,7 +198,7 @@ export async function getTableroAcuerdos(): Promise<R<{ hoy: string; yo: YoSesio
     // Todo lo abierto, y lo cerrado o anulado de los últimos 90 días.
     const acuerdos = (await sql`
       SELECT ${COLUMNAS} FROM acuerdos a LEFT JOIN reuniones r ON r.id = a.reunion_id
-      WHERE a.estado IN ('pendiente','en_proceso') OR a.actualizado_el > now() - interval '90 days'
+      WHERE a.estado IN ('pendiente','en_proceso','por_confirmar') OR a.actualizado_el > now() - interval '90 days'
       ORDER BY a.fecha_limite, a.id
     `) as Acuerdo[];
     const reuniones = (await sql`
@@ -228,8 +235,8 @@ export async function getMisAcuerdos(comoAdminDe?: string): Promise<R<{ hoy: str
       SELECT ${COLUMNAS}, NOT (a.responsable_clave = ANY(${mias})) AS "soyApoyo"
       FROM acuerdos a LEFT JOIN reuniones r ON r.id = a.reunion_id
       WHERE (a.responsable_clave = ANY(${mias}) OR a.apoyo_claves && ${mias}::text[])
-        AND (a.estado IN ('pendiente','en_proceso')
-             OR (a.estado IN ('cumplido','por_confirmar') AND a.actualizado_el > now() - interval '30 days'))
+        AND (a.estado IN ('pendiente','en_proceso','por_confirmar')
+             OR (a.estado = 'cumplido' AND a.actualizado_el > now() - interval '30 days'))
       ORDER BY a.fecha_limite, a.id
     `) as Acuerdo[]);
     return { ok: true, hoy: getToday(), yo: s.yo, acuerdos };
@@ -397,8 +404,10 @@ export async function crearReunion(input: {
 }
 
 /**
- * Cambia el estado: No iniciado, En progreso o Hecho (como Monday). Lo hace el responsable o la dirección, sin
- * paso de confirmar. Desde Hecho se puede volver atrás (reabrir); «tarde» se queda como estaba.
+ * Cambia el estado: No iniciado, En progreso o Hecho (como Monday). Lo hace el responsable o la dirección.
+ * Revisión (5-dic-2026): si el responsable no es de la dirección, «Hecho» la deja «Por revisar» hasta que la
+ * dirección la apruebe. Si la marca la dirección, queda Hecho directo (y si estaba Por revisar, es aprobarla).
+ * «tarde» se decide el día en que se entregó y se queda como estaba al reabrir.
  */
 export async function avanzarAcuerdo(id: number, a: "pendiente" | "en_proceso" | "cumplido", nota?: string): Promise<R<{ estado: EstadoGuardado }>> {
   try {
@@ -406,15 +415,21 @@ export async function avanzarAcuerdo(id: number, a: "pendiente" | "en_proceso" |
     if ("error" in p) return { ok: false, error: p.error };
     if (p.a.estado === a) return { ok: true, estado: a };
     const hoy = getToday();
+    if (a === "cumplido" && p.a.estado === "por_confirmar") {
+      if (p.s.yo.tipo !== "direccion") return { ok: true, estado: "por_confirmar" };
+      return aprobar(id, p.s.yo.nombre);
+    }
     if (a === "cumplido") {
       const tarde = quedaTarde(p.a.tarde, p.a.fechaLimite, hoy);
+      const directo = p.s.yo.tipo === "direccion";
+      const nuevo = directo ? "cumplido" : "por_confirmar";
       const rows = await sql`
-        UPDATE acuerdos SET estado = 'cumplido', tarde = ${tarde}, marcado_cumplido_el = now(),
-               confirmado_el = now(), confirmado_por = ${p.s.yo.nombre}, actualizado_el = now()
+        UPDATE acuerdos SET estado = ${nuevo}, tarde = ${tarde}, marcado_cumplido_el = now(),
+               confirmado_el = ${directo ? new Date().toISOString() : null}, confirmado_por = ${directo ? p.s.yo.nombre : null}, actualizado_el = now()
         WHERE id = ${id} AND estado IN ('pendiente','en_proceso') RETURNING id`;
       if (rows.length === 0) return { ok: false, error: "Alguien cambió este acuerdo. Recarga la página." };
-      await evento(id, p.s.yo.nombre, "estado", `Pasó a hecho${tarde ? " (tarde)" : ""}${limpio(nota, MAX_MOTIVO) ? `: ${limpio(nota, MAX_MOTIVO)}` : ""}`);
-      return { ok: true, estado: a };
+      await evento(id, p.s.yo.nombre, "estado", `${directo ? "Pasó a hecho" : "La entregó: pasó a por revisar"}${tarde ? " (tarde)" : ""}${limpio(nota, MAX_MOTIVO) ? `: ${limpio(nota, MAX_MOTIVO)}` : ""}`);
+      return { ok: true, estado: nuevo };
     }
     const rows = await sql`
       UPDATE acuerdos SET estado = ${a}, marcado_cumplido_el = NULL, confirmado_el = NULL, confirmado_por = NULL, actualizado_el = now()
@@ -424,6 +439,37 @@ export async function avanzarAcuerdo(id: number, a: "pendiente" | "en_proceso" |
     return { ok: true, estado: a };
   } catch (e) {
     return errorBD("avanzar", e);
+  }
+}
+
+async function aprobar(id: number, quien: string): Promise<R<{ estado: EstadoGuardado }>> {
+  const rows = await sql`
+    UPDATE acuerdos SET estado = 'cumplido', confirmado_el = now(), confirmado_por = ${quien}, actualizado_el = now()
+    WHERE id = ${id} AND estado = 'por_confirmar' RETURNING id`;
+  if (rows.length === 0) return { ok: false, error: "Alguien cambió esta tarea. Recarga la página." };
+  await evento(id, quien, "confirmado", "Aprobó: la tarea se cumplió");
+  return { ok: true, estado: "cumplido" };
+}
+
+/**
+ * Revisión de la dirección (5-dic-2026): aprobar deja la tarea Hecha; devolver la regresa a En progreso con un
+ * motivo, que el responsable ve en su panel («Devuelta»). Solo la dirección (Jahnn, Kelly, Juani).
+ */
+export async function revisarAcuerdo(id: number, decision: "aprobar" | "devolver", motivo?: string): Promise<R<{ estado: EstadoGuardado }>> {
+  try {
+    const p = await conPermiso(id, "revisar");
+    if ("error" in p) return { ok: false, error: p.error };
+    if (decision === "aprobar") return await aprobar(id, p.s.yo.nombre);
+    const m = limpio(motivo, MAX_MOTIVO);
+    if (!m || m.length < 3) return { ok: false, error: "Escribe qué falta para darla por cumplida." };
+    const rows = await sql`
+      UPDATE acuerdos SET estado = 'en_proceso', marcado_cumplido_el = NULL, confirmado_el = NULL, confirmado_por = NULL, actualizado_el = now()
+      WHERE id = ${id} AND estado = 'por_confirmar' RETURNING id`;
+    if (rows.length === 0) return { ok: false, error: "Alguien cambió esta tarea. Recarga la página." };
+    await evento(id, p.s.yo.nombre, "devuelto", m);
+    return { ok: true, estado: "en_proceso" };
+  } catch (e) {
+    return errorBD("revisar", e);
   }
 }
 
@@ -604,6 +650,8 @@ export async function getIndicadoresAcuerdos(): Promise<R<{ hoy: string; acuerdo
 
 export type AlertaAcuerdos = {
   vencidos: number;
+  /** Entregadas que esperan el visto bueno de la dirección (5-dic-2026). */
+  porRevisar: number;
   /** Quiénes tienen vencidos, el que más primero. */
   porPersona: { nombre: string; n: number }[];
 };
@@ -625,7 +673,8 @@ export async function getAlertaAcuerdos(): Promise<AlertaAcuerdos | null> {
     `) as { nombre: string; vencidos: number }[];
     const porPersona = rows.filter((r) => r.vencidos > 0).map((r) => ({ nombre: r.nombre, n: r.vencidos })).sort((a, b) => b.n - a.n);
     const vencidos = porPersona.reduce((t, r) => t + r.n, 0);
-    return vencidos ? { vencidos, porPersona } : null;
+    const [{ n: porRevisar }] = (await sql`SELECT count(*)::int AS n FROM acuerdos WHERE estado = 'por_confirmar'`) as { n: number }[];
+    return vencidos || porRevisar ? { vencidos, porRevisar, porPersona } : null;
   } catch (e) {
     console.error("[acuerdos:alerta]", e);
     return null;

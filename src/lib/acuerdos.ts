@@ -10,9 +10,12 @@
  *
  * Reglas (copiadas de lo que ya funciona en Highlight y Supervisiones):
  *   · «Vencido» lo pone el sistema: fecha límite pasada y el acuerdo sin cumplir. Nadie lo marca a mano.
- *   · Tres estados, como Monday (pedido de Jahnn, 19-nov-2026): No iniciado → En progreso → Hecho. El
- *     responsable lo cambia solo; no hay paso de «confirmar». Si algo no quedó bien, se vuelve a En progreso.
- *     (Los acuerdos viejos guardados como «por confirmar» se leen como Hecho: ver actions/acuerdos.ts.)
+ *   · Estados, como Monday (pedido de Jahnn, 19-nov-2026): No iniciado → En progreso → Hecho.
+ *   · Revisión (pedido de Jahnn, 5-dic-2026: «yo debería verificar que en realidad se cumplió»): cuando el
+ *     responsable marca Hecho, la tarea queda «Por revisar» (se guarda como `por_confirmar`). La dirección la
+ *     aprueba (pasa a Hecho) o la devuelve con motivo (vuelve a En progreso). Si quien la marca es de la
+ *     dirección, queda Hecho directo. «A tiempo» se juzga con el día en que el responsable la entregó, no con
+ *     el día en que se aprobó.
  *   · Lo tarde queda tarde (`tarde`): reabrir o mover la fecha no lava un atraso.
  *   · Cambiar la fecha límite pide motivo y guarda la fecha original.
  */
@@ -36,13 +39,14 @@ export const esPrioridad = (v: unknown): v is Prioridad => (PRIORIDADES as reado
 const rangoPrioridad = (p: unknown) => (p === "alta" ? 0 : p === "baja" ? 2 : 1);
 
 /** Lo que se guarda. «Vencido» no se guarda: se calcula con la fecha. */
-export const ESTADOS = ["pendiente", "en_proceso", "cumplido", "anulado"] as const;
+export const ESTADOS = ["pendiente", "en_proceso", "por_confirmar", "cumplido", "anulado"] as const;
 export type EstadoGuardado = (typeof ESTADOS)[number];
 export type EstadoVisible = EstadoGuardado | "vencido";
 
 export const ESTADO_LABEL: Record<EstadoVisible, string> = {
   pendiente: "No iniciado",
   en_proceso: "En progreso",
+  por_confirmar: "Por revisar",
   cumplido: "Hecho",
   vencido: "Vencido",
   anulado: "Anulado",
@@ -202,6 +206,7 @@ export function nombreConApoyos(a: { responsableNombre: string; apoyoNombres?: s
 export type Yo = { clave: string; tipo: TipoPersona };
 export type AccionAcuerdo =
   | "avanzar" // cambiar el estado: no iniciado, en progreso o hecho (también reabrir)
+  | "revisar" // aprobar o devolver lo que el responsable marcó como hecho (solo dirección)
   | "editar" // qué, área, responsable, fecha
   | "anular"
   | "comentar";
@@ -214,7 +219,10 @@ export function puede(yo: Yo, a: { responsableClave: string; creadoPorClave: str
   if (a.estado === "anulado") return false;
   switch (accion) {
     case "avanzar":
-      return esResp || dir;
+      // Lo ya aprobado solo lo reabre la dirección (la revisión no se salta).
+      return dir || (esResp && a.estado !== "cumplido");
+    case "revisar":
+      return dir && a.estado === "por_confirmar";
     case "editar":
     case "anular":
       return a.estado !== "cumplido" && (dir || esCreador);
@@ -227,7 +235,7 @@ export function puede(yo: Yo, a: { responsableClave: string; creadoPorClave: str
 export function ordenAcuerdos<T extends AcuerdoBase & { id: number; prioridad?: Prioridad }>(lista: T[], hoy: string): T[] {
   const peso = (a: T) => {
     const v = estadoVisible(a, hoy);
-    return v === "vencido" ? 0 : v === "en_proceso" || v === "pendiente" ? 2 : v === "cumplido" ? 3 : 4;
+    return v === "vencido" ? 0 : v === "por_confirmar" ? 1 : v === "en_proceso" || v === "pendiente" ? 2 : v === "cumplido" ? 3 : 4;
   };
   return [...lista].sort((a, b) => peso(a) - peso(b)
     || (peso(a) >= 3 ? b.fechaLimite.localeCompare(a.fechaLimite) : rangoPrioridad(a.prioridad) - rangoPrioridad(b.prioridad) || a.fechaLimite.localeCompare(b.fechaLimite))
@@ -266,6 +274,8 @@ export type Caja = "a_tiempo" | "tarde" | "vencido" | "en_plazo" | "fuera";
 export function cajaDe(a: AcuerdoIndicador, hoy: string): Caja {
   if (a.estado === "anulado") return "fuera";
   if (a.estado === "cumplido") return a.tarde ? "tarde" : "a_tiempo";
+  // Entregada y esperando la revisión: todavía no se juzga (ni se vence mientras espera).
+  if (a.estado === "por_confirmar") return "en_plazo";
   return a.fechaLimite < hoy ? "vencido" : "en_plazo";
 }
 
@@ -328,10 +338,11 @@ export function mesesHasta(mes: string, n: number): string[] {
 // Alertas en pantalla (19-nov-2026). Jahnn dejó los correos para después: los avisos se ven en el panel de
 // cada persona. Una alerta es algo que pide moverse YA; lo que tiene tiempo no grita.
 
-export type Alerta = "vencido" | "hoy" | "manana" | "nuevo";
+export type Alerta = "vencido" | "devuelto" | "hoy" | "manana" | "nuevo";
 
 export const ALERTA_LABEL: Record<Alerta, string> = {
   vencido: "Vencido",
+  devuelto: "Devuelta",
   hoy: "Vence hoy",
   manana: "Vence mañana",
   nuevo: "Nuevo",
@@ -341,20 +352,22 @@ export const ALERTA_LABEL: Record<Alerta, string> = {
 export const DIAS_NUEVO = 2;
 
 /** La alerta más urgente de un acuerdo abierto, o null. `creadoDia` es el día (YYYY-MM-DD, Lima) en que se creó. */
-export function alertaDe(a: AcuerdoBase & { creadoDia?: string }, hoy: string): Alerta | null {
+export function alertaDe(a: AcuerdoBase & { creadoDia?: string; devuelto?: boolean }, hoy: string): Alerta | null {
   if (!estaAbierto(a.estado)) return null;
   const d = diasRestantes(a.fechaLimite, hoy);
   if (d < 0) return "vencido";
+  // La dirección la revisó y no la dio por cumplida (5-dic-2026): hay que volver a trabajarla.
+  if (a.devuelto) return "devuelto";
   if (d === 0) return "hoy";
   if (d === 1) return "manana";
   if (a.estado === "pendiente" && a.creadoDia && diasRestantes(hoy, a.creadoDia) < DIAS_NUEVO) return "nuevo";
   return null;
 }
 
-const PESO_ALERTA: Record<Alerta, number> = { vencido: 0, hoy: 2, manana: 3, nuevo: 4 };
+const PESO_ALERTA: Record<Alerta, number> = { vencido: 0, devuelto: 1, hoy: 2, manana: 3, nuevo: 4 };
 
 /** Los acuerdos con alerta, el más urgente primero. */
-export function conAlerta<T extends AcuerdoBase & { creadoDia?: string }>(lista: T[], hoy: string): { a: T; alerta: Alerta }[] {
+export function conAlerta<T extends AcuerdoBase & { creadoDia?: string; devuelto?: boolean }>(lista: T[], hoy: string): { a: T; alerta: Alerta }[] {
   return lista
     .map((a) => ({ a, alerta: alertaDe(a, hoy) }))
     .filter((x): x is { a: T; alerta: Alerta } => x.alerta !== null)
@@ -463,7 +476,7 @@ export function cargaEquipo(lista: (AcuerdoBase & { responsableClave: string; re
     .sort((a, b) => b.abiertos - a.abiertos || b.vencidos - a.vencidos || a.nombre.localeCompare(b.nombre, "es"));
 }
 
-export const ESTADOS_AVANCE = ["cumplido", "en_proceso", "vencido", "pendiente"] as const;
+export const ESTADOS_AVANCE = ["cumplido", "por_confirmar", "en_proceso", "vencido", "pendiente"] as const;
 export type Avance = { conteo: Record<(typeof ESTADOS_AVANCE)[number], number>; total: number; pctCumplido: number | null };
 
 /**
@@ -472,7 +485,7 @@ export type Avance = { conteo: Record<(typeof ESTADOS_AVANCE)[number], number>; 
  */
 export function avancePorEstado(lista: AcuerdoBase[], hoy: string, dias = 30): Avance {
   const desde = new Date(Date.parse(`${hoy}T12:00:00Z`) - dias * 86_400_000).toISOString().slice(0, 10);
-  const conteo = { cumplido: 0, en_proceso: 0, vencido: 0, pendiente: 0 };
+  const conteo = { cumplido: 0, por_confirmar: 0, en_proceso: 0, vencido: 0, pendiente: 0 };
   for (const a of lista) {
     if (a.estado === "anulado") continue;
     if (!estaAbierto(a.estado) && a.fechaLimite < desde) continue;
