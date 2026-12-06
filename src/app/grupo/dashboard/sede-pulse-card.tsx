@@ -41,7 +41,7 @@ export type SedePulse = {
   equilibrioPct: number | null;
   serie: number[];
   hasta: string | null;
-  /** Meta de ventas del mes (venta esperada del presupuesto aprobado); null sin presupuesto. */
+  /** Meta de ventas del mes (la escrita por dirección; si no, la del presupuesto aprobado); null sin ninguna. */
   meta: number | null;
   /** Etiqueta destacada: la sede que más preocupa o la que va mejor. */
   flag: "atencion" | "mejor" | null;

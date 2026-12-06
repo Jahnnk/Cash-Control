@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { SeccionDesplegable } from "@/components/productos/ui";
 import { formatCurrency, monthLabel } from "@/lib/utils";
 import {
@@ -12,6 +13,8 @@ import {
  * ventas del bono de cada sede, mes a mes (hay meses altos y meses bajos).
  * Mes con meta escrita → manda esa. Mes vacío → la meta automática
  * (promedio de los 3 últimos meses cerrados).
+ * Desde el 6-dic-2026 es también la meta de empresa (incluye Atelier, sin bono). La única puerta para
+ * escribirla es Sistema de Dirección → Metas; en Bonos e Incentivos se ve con `soloLectura`.
  */
 
 function anioActual(): number {
@@ -28,7 +31,12 @@ function aNumero(texto: string): number | null | "error" {
   return Number.isFinite(n) && n > 0 ? n : "error";
 }
 
-export function MetasVentasPlan() {
+export function MetasVentasPlan({ soloLectura = false, onGuardado }: {
+  /** Solo mirar (Bonos e Incentivos): se escribe en Sistema de Dirección → Metas. */
+  soloLectura?: boolean;
+  /** Tras guardar, para que la pantalla que la contiene vuelva a leer el avance. */
+  onGuardado?: () => void;
+} = {}) {
   const [year, setYear] = useState(anioActual);
   const [data, setData] = useState<PlanMetasVentas | null>(null);
   const [cargando, setCargando] = useState(false);
@@ -76,8 +84,10 @@ export function MetasVentasPlan() {
     if (!r.ok) { setAviso(r.error); return; }
     setAviso(`Listo: ${r.guardadas} meta(s) guardada(s).`);
     await cargar(year);
+    onGuardado?.();
   }
 
+  const editable = !!data?.puedeEditar && !soloLectura;
   const planificadas = data
     ? data.meses.reduce((t, m) => t + data.sedes.filter((s) => m.celdas[s.businessId].plan !== null).length, 0)
     : null;
@@ -85,10 +95,12 @@ export function MetasVentasPlan() {
   return (
     <SeccionDesplegable
       titulo="🎯 Metas de ventas por mes"
-      subtitulo="Planifica la meta de ventas del bono de cada sede, mes a mes. Mes vacío = meta automática (promedio de los 3 últimos meses)."
+      subtitulo="La meta de ventas de cada sede, mes a mes. Manda en el bono, el Dashboard y Metas. En Fonavi y Centro, mes vacío = meta automática del bono (promedio de los 3 últimos meses)."
       resumen={
         <span className="text-xs text-gray-500">
-          {planificadas === null ? "Solo dirección escribe las metas." : `${year}: ${planificadas} meta(s) planificada(s).`}
+          {soloLectura
+            ? "Se escriben en Sistema de Dirección → Metas."
+            : planificadas === null ? "Solo dirección escribe las metas." : `${year}: ${planificadas} meta(s) planificada(s).`}
         </span>
       }
       onAbrir={() => { if (!data && !cargando) void cargar(year); }}
@@ -140,16 +152,18 @@ export function MetasVentasPlan() {
                               type="text"
                               inputMode="decimal"
                               value={valor}
-                              disabled={!data.puedeEditar || pasado}
-                              placeholder="Automática"
+                              disabled={!editable || pasado}
+                              placeholder={s.bono ? "Automática" : "Sin meta"}
                               onChange={(e) => setBorrador((b) => ({ ...b, [k]: e.target.value }))}
                               className={`w-full min-w-0 text-sm px-2 py-1 rounded-md border ${invalido ? "border-red-400" : "border-gray-300"} disabled:bg-gray-50 disabled:text-gray-500`}
                             />
                           </label>
                           <p className="text-[10px] text-gray-400 ml-16 mt-0.5">
                             {c.plan !== null
-                              ? "Planificada"
-                              : auto !== null
+                              ? s.bono ? "Planificada" : "Planificada · sin bono"
+                              : !s.bono
+                                ? "Sin bono: si no hay meta, usa el presupuesto aprobado"
+                                : auto !== null
                                 ? c.congelada !== null
                                   ? `Automática: ${formatCurrency(auto)} (congelada)`
                                   : `Automática hoy: ${formatCurrency(auto)} (se congela el primer lunes)`
@@ -171,7 +185,11 @@ export function MetasVentasPlan() {
             <p>Para volver a la meta automática, borra el monto y guarda.</p>
           </div>
 
-          {data.puedeEditar ? (
+          {soloLectura ? (
+            <p className="mt-3 text-xs text-gray-500">
+              Para cambiarlas, ve a <Link href="/grupo/direccion?vista=metas" className="text-primary underline">Sistema de Dirección → Metas</Link>.
+            </p>
+          ) : editable ? (
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <button
                 onClick={() => void guardar()}

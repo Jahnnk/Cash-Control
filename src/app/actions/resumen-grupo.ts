@@ -2,7 +2,8 @@
 
 /**
  * Lo que el Resumen de Grupo rediseñado (8-oct-2026) necesita y que no traía antes:
- *   · La meta de ventas del mes de cada sede: la venta esperada del presupuesto APROBADO.
+ *   · La meta de ventas del mes de cada sede: la que escribió dirección (la misma del bono) y, si no hay, la venta
+ *     esperada del presupuesto APROBADO (lib/metas-ventas-sql.ts, desde el 6-dic-2026).
  *   · Lo que el sistema comprueba solo: sedes sin Highlight esta semana y presupuesto sin aprobar
  *     (15-oct-2026: reemplazan a la revisión del lunes y al checklist, que uno mismo marcaba).
  *   · Lo que le deben a Atelier según Finanzas de Envíos (desde el 20-nov-2026; antes, el reporte de cobros de Byte).
@@ -12,7 +13,7 @@
 import { getCobranzaEnvios } from "./cobranza-envios";
 import { neon } from "@neondatabase/serverless";
 import { requireLectura } from "@/lib/session-access";
-import { planDe } from "@/lib/presupuesto-datos";
+import { metasDeVentas, claveMeta } from "@/lib/metas-ventas-sql";
 import { lunesDe, sumarDias } from "@/lib/highlight";
 import { utilidadPorSeparar } from "@/lib/regla-33";
 import { getSeisCifras } from "./seis-cifras";
@@ -29,7 +30,7 @@ const mesMas = (mes: string, n: number) => {
 };
 
 export type ResumenExtra = {
-  /** Meta de ventas por sede (businessId → S/); null si el mes no tiene presupuesto aprobado. */
+  /** Meta de ventas por sede (businessId → S/); null si el mes no tiene meta escrita ni presupuesto aprobado. */
   metas: Record<number, number | null>;
   /** Nombres de las sedes sin Highlight esta semana (solo en el mes en curso). */
   highlightsSinAsignar: string[] | null;
@@ -50,7 +51,7 @@ export async function getResumenExtra(mes: string): Promise<ResumenExtra> {
     // Profit First: del 1 al 7 del mes, cuánto toca separar de la venta del mes que cerró (solo lo que el sistema comprueba).
     const primeraSemana = enCurso && Number(hoy.slice(8, 10)) <= DIAS_PRIMERA_SEMANA;
     const [planes, hls, aprobados, cobros, utilidad, hlActivo] = await Promise.all([
-      Promise.all([1, 2, 3].map(async (id) => [id, await planDe(id, mes)] as const)),
+      metasDeVentas([1, 2, 3], [mes]),
       (enCurso ? sql`SELECT DISTINCT business_id FROM highlights WHERE fecha >= ${lunes} AND fecha <= ${sumarDias(lunes, 6)}` : Promise.resolve([])).catch(() => null) as Promise<{ business_id: number }[] | null>,
       (enCurso ? sql`SELECT mes, COUNT(*)::int AS n FROM presupuesto_mes WHERE mes IN (${mes}, ${siguiente}) AND aprobado_el IS NOT NULL GROUP BY mes` : Promise.resolve([])).catch(() => null) as Promise<{ mes: string; n: number }[] | null>,
       getCobranzaEnvios().catch(() => null),
@@ -62,7 +63,7 @@ export async function getResumenExtra(mes: string): Promise<ResumenExtra> {
     const cerrado = utilidad?.[0];
     const actual = utilidad?.[1];
     const porSeparar = cerrado?.ok && actual?.ok ? utilidadPorSeparar(cerrado.data, actual.data) : [];
-    const metas = Object.fromEntries(planes.map(([id, p]) => [id, p.cab?.aprobadoEl ? p.cab.ventaEsperada : null]));
+    const metas = Object.fromEntries([1, 2, 3].map((id) => [id, planes.get(claveMeta(id, mes))?.meta ?? null]));
     return {
       metas,
       // Highlight archivado (20-nov-2026): no se pide asignarlo.

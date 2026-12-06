@@ -1,25 +1,28 @@
 import Link from "next/link";
 import { MatrizDecisionClient } from "./matriz-decision-client";
 import { PreciosClient } from "./precios-client";
+import { MetasClient } from "./metas-client";
 
 export const dynamic = "force-dynamic";
 
 const PESTANAS = [
   { id: "matriz", nombre: "Matriz de decisión" },
   { id: "precios", nombre: "Precios" },
+  { id: "metas", nombre: "Metas" },
 ] as const;
 
 /**
- * Grupo → Sistema de Dirección: dos pestañas («Control mensual» se quitó el 18-nov-2026, pedido de Jahnn;
+ * Grupo → Sistema de Dirección: tres pestañas («Control mensual» se quitó el 18-nov-2026, pedido de Jahnn;
  * sus datos siguen en la base).
  *   · Matriz de decisión: número → interpretación → acción para las preguntas del dueño.
  *   · Precios: la subida de precios en tres pasos (¿ya toca?, qué subir, prueba en una sede).
+ *   · Metas (6-dic-2026): ventas contra la meta del trimestre y la utilidad neta de cada sede mes a mes.
  * Solo dirección: el middleware ya bloquea /grupo a las sesiones con alcance y cada
  * action re-verifica con requireFullSession.
  */
 export default async function DireccionPage({ searchParams }: { searchParams: Promise<{ vista?: string }> }) {
   const { vista } = await searchParams;
-  const activa = vista === "precios" ? "precios" : "matriz";
+  const activa = vista === "precios" || vista === "metas" ? vista : "matriz";
   return (
     <div className="space-y-5">
       <nav className="inline-flex rounded-xl bg-gray-100 p-1 gap-1" aria-label="Sistema de Dirección">
@@ -31,7 +34,7 @@ export default async function DireccionPage({ searchParams }: { searchParams: Pr
           </Link>
         ))}
       </nav>
-      {activa === "precios" ? <PreciosClient /> : <MatrizDecisionClient />}
+      {activa === "precios" ? <PreciosClient /> : activa === "metas" ? <MetasClient /> : <MatrizDecisionClient />}
     </div>
   );
 }
