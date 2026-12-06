@@ -107,3 +107,20 @@ describe("liquidez", () => {
     expect(mesesCerradosAntes("2030-02")).toEqual(["2029-11", "2029-12", "2030-01"]);
   });
 });
+
+describe("serie mes a mes", () => {
+  it("un punto lleva las cinco cifras", async () => {
+    const { puntoDeSerie } = await import("@/lib/tablero");
+    const p = puntoDeSerie("2030-05", cada("real", 1000, 400, 200), 150, 15, { operacion: { entro: 900, salio: 700 }, financiamiento: { entro: 0, salio: 0 }, ahorroInversion: { entro: 0, salio: 0 } });
+    expect(p).toMatchObject({ ventas: 1000, margenBruto: 600, margenPct: 60, ebitda: 200, utilidad: 150, utilidadPct: 15, flujo: 200 });
+  });
+  it("sin resultado no inventa la utilidad", async () => {
+    const { puntoDeSerie } = await import("@/lib/tablero");
+    expect(puntoDeSerie("2030-05", cada("sin-datos", null, 0, 0), 150, 15, null)).toMatchObject({ utilidad: null, flujo: null });
+  });
+  it("meses entre dos fechas, cruzando el año", async () => {
+    const { mesesEntre } = await import("@/lib/tablero");
+    expect(mesesEntre("2029-11", "2030-02")).toEqual(["2029-11", "2029-12", "2030-01", "2030-02"]);
+    expect(mesesEntre("2030-03", "2030-02")).toEqual([]);
+  });
+});
