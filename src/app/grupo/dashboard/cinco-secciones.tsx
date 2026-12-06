@@ -489,7 +489,7 @@ export function CincoSecciones(p: CincoProps) {
   const fichas: Ficha[] = [
     { n: 1, cifra: soles(p.ventas.ventas), tono: "text-gray-900", icono: <BarChart3 className="h-4 w-4" />,
       nota: p.ventas.meta ? `${Math.round((p.ventas.ventas / p.ventas.meta) * 100)}% de la meta` : p.sede === null ? "vendido · 3 sedes" : `vendido · ${nombre}` },
-    // Misma cifra que «Caja de la operación» del tablero de arriba: sin préstamos, ahorro, equipos ni utilidades (6-dic-2026).
+    // Misma cifra que «Flujo de caja» del tablero de arriba: sin préstamos, ahorro, equipos ni utilidades (6-dic-2026).
     { n: 2, cifra: sinExcel ? "—" : solesConSigno(operacion ?? a.caja.flujo), tono: sinExcel ? "text-gray-400" : (operacion ?? a.caja.flujo) < 0 ? "text-red-600" : "text-emerald-700", icono: <ArrowLeftRight className="h-4 w-4" />,
       nota: sinExcel ? "falta el Excel" : operacion !== null ? "dejó la operación" : "entró menos salió" },
     { n: 3, cifra: egresos === undefined ? "…" : ve && ve.total > 0 ? soles(ve.total) : "—", tono: ve && ve.total > 0 ? "text-gray-900" : "text-gray-400", icono: <Package className="h-4 w-4" />,

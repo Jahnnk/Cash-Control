@@ -24,10 +24,14 @@ const conSigno = (n: number) => `${n < 0 ? "−" : n > 0 ? "+" : ""}${soles(n)}`
 const pct = (n: number | null) => (n === null ? "—" : `${n < 0 ? "−" : ""}${Math.abs(n).toLocaleString("es-PE", { maximumFractionDigits: 1 })}%`);
 const TEXTO: Record<Tono, string> = { bien: "text-emerald-700", ojo: "text-amber-700", mal: "text-red-700", neutro: "text-gray-900" };
 const tonoCaja = (n: number | null): Tono => (n === null ? "neutro" : n < 0 ? "mal" : "bien");
+/** La utilidad no lleva semáforo propio (el del EBITDA ya juzga el mes): solo rojo si es pérdida. */
+const tonoUtilidad = (n: number | null): Tono => (n !== null && n < 0 ? "mal" : "neutro");
 
 const SEDES = [{ id: 2, nombre: "Fonavi" }, { id: 3, nombre: "Centro" }, { id: 1, nombre: "Atelier" }];
 
-type Fila = { id: number | null; nombre: string; r: ResultadoTablero; caja: CajaTablero | null; liq: LiquidezTablero };
+/** Utilidad neta = la «Ganancia real» de las seis cifras (ventas − costos − gastos − impuestos). En el mes abierto no se muestra. */
+type Utilidad = { monto: number | null; pct: number | null; porque: string | null };
+type Fila = { id: number | null; nombre: string; r: ResultadoTablero; u: Utilidad; caja: CajaTablero | null; liq: LiquidezTablero };
 
 type Props = {
   mesActual: string;
@@ -68,12 +72,16 @@ export function TableroPrincipal({ mesActual, mes, enCurso, cifras, cada, liquid
     const saldoDe = (id: number | null) => (liquidez ? (id === null ? liquidez.total : liquidez.sedes.find((s) => s.businessId === id)?.total ?? null) : null);
     const pagosDe = (id: number | null) => datos?.pagos[id ?? 0] ?? null;
     const fondosDe = (id: number | null) => datos?.fondos[id ?? 0] ?? 0;
+    // La utilidad se aparta y se juzga con el mes cerrado: a mitad de mes la planilla y el alquiler aún no se pagan.
+    const utilidad = (ganancia: number | null | undefined, pctG: number | null | undefined, porque: string | null): Utilidad => mostrarCurso
+      ? { monto: null, pct: null, porque: "se ve al cerrar el mes" }
+      : ganancia == null ? { monto: null, pct: null, porque: porque ?? "sin datos" } : { monto: ganancia, pct: pctG ?? null, porque: null };
     const deSede = SEDES.map(({ id, nombre }): Fila => {
       const c = base.cifras.sedes.find((s) => s.businessId === id);
-      return { id, nombre, r: resultadoDe(base.cada.sedes[id]), caja: cajaDe(c?.caja.partes), liq: liquidezDe(saldoDe(id), pagosDe(id), fondosDe(id)) };
+      return { id, nombre, r: resultadoDe(base.cada.sedes[id]), u: utilidad(c?.ganancia, c?.gananciaPct, c?.sinResultadoPorque ?? null), caja: cajaDe(c?.caja.partes), liq: liquidezDe(saldoDe(id), pagosDe(id), fondosDe(id)) };
     });
-    return [...deSede, { id: null, nombre: "Grupo", r: resultadoDe(base.cada.grupo), caja: cajaDe(base.cifras.grupo.caja.partes), liq: liquidezDe(saldoDe(null), pagosDe(null), fondosDe(null)) }];
-  }, [base, datos, liquidez]);
+    return [...deSede, { id: null, nombre: "Grupo", r: resultadoDe(base.cada.grupo), u: utilidad(base.cifras.grupo.ganancia, base.cifras.grupo.gananciaPct, base.cifras.grupo.sinResultado.length ? "falta alguna sede" : null), caja: cajaDe(base.cifras.grupo.caja.partes), liq: liquidezDe(saldoDe(null), pagosDe(null), fondosDe(null)) }];
+  }, [base, datos, liquidez, mostrarCurso]);
 
   const elegida = filas.find((f) => f.id === sede) ?? filas.find((f) => f.id === null);
   const cargando = datos === undefined && !mostrarCurso && enCurso;
@@ -123,7 +131,7 @@ function Ficha({ titulo, cifra, tono = "neutro", nota }: { titulo: string; cifra
     <div className="min-w-0 rounded-2xl bg-gray-50 p-3 sm:p-4">
       <div className="text-xs font-medium text-gray-500">{titulo}</div>
       <div className={`mt-1 truncate text-xl font-semibold tabular-nums tracking-tight sm:text-2xl ${TEXTO[tono]}`}>{cifra}</div>
-      <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-gray-500 lg:truncate">{nota}</div>
+      <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-gray-500">{nota}</div>
     </div>
   );
 }
@@ -132,14 +140,16 @@ function Fichas({ f, estimado }: { f: Fila; estimado: boolean }) {
   const { r, caja, liq } = f;
   const est = estimado ? " · estimado" : "";
   return (
-    <div className="mt-4 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+    <div className="mt-4 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-5">
       <Ficha titulo="1. Ventas" cifra={r.ventas !== null ? soles(r.ventas) : "—"}
         nota={f.id === null ? `3 sedes, sin ventas internas${estimado ? " · al ritmo actual" : ""}` : `vendido${estimado ? " · al ritmo actual" : ""}`} />
       <Ficha titulo="2. Margen bruto" cifra={pct(r.margenPct)} nota={r.margenBruto !== null ? `${soles(r.margenBruto)} · venta − costos variables${est}` : r.porque ?? "sin datos"} />
       <Ficha titulo="3. EBITDA" cifra={r.ebitda !== null ? `${r.ebitda < 0 ? "−" : ""}${soles(r.ebitda)}` : "—"} tono={r.ebitdaTono}
         nota={r.ebitdaPct !== null ? `${pct(r.ebitdaPct)} de la venta · meta ${pct(r.ebitdaMeta)}${est}` : r.porque ?? "sin datos"} />
-      <Ficha titulo="4. Caja de la operación" cifra={caja ? conSigno(caja.operacion) : "—"} tono={tonoCaja(caja?.operacion ?? null)}
-        nota={liq.semanas !== null ? `hoy cubre ${liq.semanas.toLocaleString("es-PE")} semanas de pagos` : caja ? "cobros − pagos del negocio" : "falta el Excel"} />
+      <Ficha titulo="4. Utilidad neta" cifra={f.u.monto !== null ? `${f.u.monto < 0 ? "−" : ""}${soles(f.u.monto)}` : "—"} tono={tonoUtilidad(f.u.monto)}
+        nota={f.u.monto !== null ? `${pct(f.u.pct)} de la venta · después de impuestos` : f.u.porque ?? "sin datos"} />
+      <Ficha titulo="5. Flujo de caja" cifra={caja ? conSigno(caja.operacion) : "—"} tono={tonoCaja(caja?.operacion ?? null)}
+        nota={caja ? `de la operación${liq.semanas !== null ? ` · hoy cubre ${liq.semanas.toLocaleString("es-PE")} sem. de pagos` : ""}` : "falta el Excel"} />
     </div>
   );
 }
@@ -149,12 +159,12 @@ function TablaSedes({ filas, sede, onSede }: { filas: Fila[]; sede: number | nul
   const td = "px-3 py-2.5 text-right tabular-nums";
   return (
     <div className="mt-4 overflow-x-auto rounded-2xl border border-gray-200">
-      <table className="w-full min-w-[640px] text-sm">
+      <table className="w-full min-w-[820px] text-sm">
         <thead className="bg-gray-50 text-xs text-gray-500">
           <tr>
             <th className="px-3 py-2 text-left font-medium">Sede</th>
             <th className={th}>Ventas</th><th className={th}>Margen bruto</th><th className={th}>EBITDA</th><th className={th}>EBITDA %</th>
-            <th className={th}>Caja operación</th><th className={th}>Liquidez</th>
+            <th className={th}>Utilidad neta</th><th className={th}>Utilidad %</th><th className={th}>Flujo de caja</th><th className={th}>Liquidez</th>
           </tr>
         </thead>
         <tbody>
@@ -171,6 +181,8 @@ function TablaSedes({ filas, sede, onSede }: { filas: Fila[]; sede: number | nul
                 <td className={td}>{pct(f.r.margenPct)}</td>
                 <td className={`${td} ${TEXTO[f.r.ebitdaTono]}`}>{f.r.ebitda !== null ? `${f.r.ebitda < 0 ? "−" : ""}${Math.round(Math.abs(f.r.ebitda)).toLocaleString("es-PE")}` : "—"}</td>
                 <td className={`${td} ${TEXTO[f.r.ebitdaTono]}`}>{pct(f.r.ebitdaPct)}</td>
+                <td className={`${td} ${TEXTO[tonoUtilidad(f.u.monto)]}`}>{f.u.monto !== null ? `${f.u.monto < 0 ? "−" : ""}${Math.round(Math.abs(f.u.monto)).toLocaleString("es-PE")}` : "—"}</td>
+                <td className={`${td} ${TEXTO[tonoUtilidad(f.u.monto)]}`}>{pct(f.u.pct)}</td>
                 <td className={`${td} ${TEXTO[tonoCaja(f.caja?.operacion ?? null)]}`}>{f.caja ? `${f.caja.operacion < 0 ? "−" : "+"}${Math.round(Math.abs(f.caja.operacion)).toLocaleString("es-PE")}` : "—"}</td>
                 <td className={`${td} ${TEXTO[f.liq.tono]}`}>{f.liq.semanas !== null ? `${f.liq.semanas.toLocaleString("es-PE")} sem.` : "—"}</td>
               </tr>
@@ -179,7 +191,7 @@ function TablaSedes({ filas, sede, onSede }: { filas: Fila[]; sede: number | nul
         </tbody>
       </table>
       <p className="border-t border-gray-100 px-3 py-2 text-[11px] text-gray-500">
-        Toca una sede para ver solo esa. Grupo: lo que Atelier le vende a las cafeterías se cuenta una sola vez. EBITDA: verde desde {EBITDA_EFICIENTE_PCT}%, ámbar desde {EBITDA_FRAGIL_PCT}%, rojo debajo.
+        Toca una sede para ver solo esa. Utilidad neta = ventas − costos − gastos − impuestos. Flujo de caja = lo que dejó la operación (cobros − pagos), sin préstamos, ahorro ni equipos. Grupo: lo que Atelier le vende a las cafeterías se cuenta una sola vez. EBITDA: verde desde {EBITDA_EFICIENTE_PCT}%, ámbar desde {EBITDA_FRAGIL_PCT}%, rojo debajo.
       </p>
     </div>
   );
