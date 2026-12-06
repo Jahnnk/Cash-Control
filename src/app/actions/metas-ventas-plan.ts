@@ -12,6 +12,9 @@
  *   · mes sin meta planificada → el promedio automático de siempre
  *     (3 meses cerrados, congelado el primer lunes).
  *
+ * Desde el 6-dic-2026 también es la meta de EMPRESA (Jahnn: «la misma»): incluye Atelier, que no
+ * tiene bono, y la leen el Dashboard y Sistema de Dirección → Metas (lib/metas-ventas-sql.ts).
+ *
  * Ver: dirección completa (incluye finanzas). Escribir: solo dirección total.
  * Los meses ya terminados no se editan (su bono ya se calculó con su meta).
  */
@@ -23,10 +26,11 @@ import { metaAutomaticaDeVentas } from "./breakeven";
 
 const sql = neon(process.env.DATABASE_URL!);
 
-/** Las sedes con bono de ventas. */
-const SEDES_BONO: { businessId: number; sede: string }[] = [
-  { businessId: 2, sede: "Fonavi" },
-  { businessId: 3, sede: "Centro" },
+/** Las sedes con meta de ventas. Atelier no tiene bono: su meta no tiene automática. */
+const SEDES_META: { businessId: number; sede: string; bono: boolean }[] = [
+  { businessId: 2, sede: "Fonavi", bono: true },
+  { businessId: 3, sede: "Centro", bono: true },
+  { businessId: 1, sede: "Atelier", bono: false },
 ];
 
 export type CeldaMetaPlan = {
@@ -42,7 +46,7 @@ export type PlanMetasVentas = {
   year: number;
   mesActual: string;
   puedeEditar: boolean;
-  sedes: { businessId: number; sede: string }[];
+  sedes: { businessId: number; sede: string; bono: boolean }[];
   /** month (YYYY-MM) → businessId → celda */
   meses: { month: string; celdas: Record<number, CeldaMetaPlan> }[];
 };
@@ -60,7 +64,8 @@ export async function getPlanMetasVentas(
   try {
     const mesActual = todayLima().slice(0, 7);
     const meses = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
-    const ids = SEDES_BONO.map((s) => s.businessId);
+    const ids = SEDES_META.map((s) => s.businessId);
+    const idsBono = SEDES_META.filter((s) => s.bono).map((s) => s.businessId);
     const desde = meses[0];
     const hasta = meses[11];
 
@@ -83,7 +88,7 @@ export async function getPlanMetasVentas(
     const automaticas = new Map<string, number | null>();
     await Promise.all(
       [...conAutomatica].flatMap((m) =>
-        ids.map(async (id) => automaticas.set(`${id}|${m}`, await metaAutomaticaDeVentas(id, m))),
+        idsBono.map(async (id) => automaticas.set(`${id}|${m}`, await metaAutomaticaDeVentas(id, m))),
       ),
     );
 
@@ -91,7 +96,7 @@ export async function getPlanMetasVentas(
       year,
       mesActual,
       puedeEditar: await requireDireccionTotal(),
-      sedes: SEDES_BONO,
+      sedes: SEDES_META,
       meses: meses.map((month) => ({
         month,
         celdas: Object.fromEntries(
@@ -127,7 +132,7 @@ export async function guardarMetasVentasPlan(
   if (cambios.length > 48) return { ok: false, error: "Demasiados cambios a la vez." };
 
   const mesActual = todayLima().slice(0, 7);
-  const ids = new Set(SEDES_BONO.map((s) => s.businessId));
+  const ids = new Set(SEDES_META.map((s) => s.businessId));
   for (const c of cambios) {
     if (!ids.has(c.businessId)) return { ok: false, error: "Sede inválida." };
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(c.month)) return { ok: false, error: "Mes inválido." };

@@ -191,7 +191,7 @@ function SeccionVentas({ v, tarjetas, sede, onSede, enCurso, nombre, mes }: { v:
             </div>
           </div>
         )}
-        {v.meta === null && enCurso && v.proyeccion !== null && <p className="mt-3 text-xs text-gray-500">Al ritmo actual cierra en {soles(v.proyeccion)}. Sin presupuesto aprobado no hay meta contra la cual medirlo.</p>}
+        {v.meta === null && enCurso && v.proyeccion !== null && <p className="mt-3 text-xs text-gray-500">Al ritmo actual cierra en {soles(v.proyeccion)}. Sin meta escrita (Sistema de Dirección → Metas) ni presupuesto aprobado, no hay contra qué medirlo.</p>}
         <p className="mt-3 border-t border-gray-200 pt-2.5 text-xs text-gray-500">
           Mínimo del día: <b className={TEXTO[v.equilibrio.tono]}>{v.equilibrio.texto}</b> · {v.equilibrio.detalle.charAt(0).toLowerCase()}{v.equilibrio.detalle.slice(1)}
         </p>

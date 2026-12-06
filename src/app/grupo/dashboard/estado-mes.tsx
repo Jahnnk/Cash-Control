@@ -101,7 +101,7 @@ export function EstadoMes(p: EstadoMesProps) {
         </div>
       )}
       {p.meta === null && p.enCurso && p.proyeccion !== null && (
-        <p className="mt-4 text-xs text-gray-500">Al ritmo actual cierra en {soles(p.proyeccion)}. Sin presupuesto aprobado no hay meta contra la cual medirlo.</p>
+        <p className="mt-4 text-xs text-gray-500">Al ritmo actual cierra en {soles(p.proyeccion)}. Sin meta escrita (Sistema de Dirección → Metas) ni presupuesto aprobado, no hay contra qué medirlo.</p>
       )}
 
       <div className="mt-6 pt-5 border-t border-gray-100 grid grid-cols-3 gap-3 sm:gap-5">

@@ -355,7 +355,7 @@ export function GroupIncentivesClient() {
       )}
 
       {/* Metas de ventas planificadas mes a mes (solo dirección escribe) — plegada */}
-      <MetasVentasPlan />
+      <MetasVentasPlan soloLectura />
     </div>
   );
 }

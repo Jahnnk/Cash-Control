@@ -1,0 +1,57 @@
+import { describe, expect, it } from "vitest";
+import { avanceMeta, mesesDelTrimestre, trimestreDe, trimestreMas } from "@/lib/metas-avance";
+
+describe("avanceMeta", () => {
+  it("mes en curso al ritmo: verde, falta y necesita por día", () => {
+    const a = avanceMeta({ meta: 3000, vendido: 1000, diasDelMes: 30, diaCorte: 10, estado: "en_curso" });
+    expect(a.esperadoHoy).toBe(1000);
+    expect(a.tono).toBe("bien");
+    expect(a.falta).toBe(2000);
+    expect(a.diasRestantes).toBe(20);
+    expect(a.necesitaPorDia).toBe(100);
+    expect(a.proyeccion).toBe(3000);
+  });
+
+  it("mes en curso un poco atrás: ámbar; muy atrás: rojo", () => {
+    expect(avanceMeta({ meta: 3000, vendido: 960, diasDelMes: 30, diaCorte: 10, estado: "en_curso" }).tono).toBe("ojo");
+    expect(avanceMeta({ meta: 3000, vendido: 900, diasDelMes: 30, diaCorte: 10, estado: "en_curso" }).tono).toBe("mal");
+  });
+
+  it("sin días cargados no juzga el ritmo", () => {
+    const a = avanceMeta({ meta: 3000, vendido: 0, diasDelMes: 31, diaCorte: 0, estado: "en_curso" });
+    expect(a.tono).toBe("neutro");
+    expect(a.proyeccion).toBeNull();
+    expect(a.necesitaPorDia).toBeCloseTo(96.77, 2);
+  });
+
+  it("mes terminado: compara con la meta entera, sin ritmo", () => {
+    const a = avanceMeta({ meta: 1000, vendido: 1050, diasDelMes: 31, diaCorte: 31, estado: "terminado" });
+    expect(a.tono).toBe("bien");
+    expect(a.falta).toBe(0);
+    expect(a.necesitaPorDia).toBeNull();
+    expect(avanceMeta({ meta: 1000, vendido: 900, diasDelMes: 31, diaCorte: 31, estado: "terminado" }).tono).toBe("mal");
+  });
+
+  it("sin meta: no hay semáforo, pero sí proyección", () => {
+    const a = avanceMeta({ meta: null, vendido: 500, diasDelMes: 30, diaCorte: 5, estado: "en_curso" });
+    expect(a.tono).toBe("neutro");
+    expect(a.pct).toBeNull();
+    expect(a.proyeccion).toBe(3000);
+  });
+
+  it("mes que no empieza: solo la meta", () => {
+    const a = avanceMeta({ meta: 1000, vendido: 999, diasDelMes: 31, diaCorte: 0, estado: "futuro" });
+    expect(a.vendido).toBe(0);
+    expect(a.tono).toBe("neutro");
+  });
+});
+
+describe("trimestres", () => {
+  it("meses, trimestre de un mes y vecinos", () => {
+    expect(mesesDelTrimestre("2027-1")).toEqual(["2027-01", "2027-02", "2027-03"]);
+    expect(mesesDelTrimestre("2027-5")).toBeNull();
+    expect(trimestreDe("2026-12")).toBe("2026-4");
+    expect(trimestreMas("2026-4", 1)).toBe("2027-1");
+    expect(trimestreMas("2027-1", -1)).toBe("2026-4");
+  });
+});
