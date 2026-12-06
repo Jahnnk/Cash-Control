@@ -45,8 +45,10 @@ export async function getTablero(mes: string): Promise<{ ok: true; data: DatosTa
     const porMes = new Map(pedidos.map((m, i) => [m, leidos[i].ok ? leidos[i].data : null]));
 
     // Cuotas de un mes: las fichas de Financiamientos con cuota conocida y, para Atelier, lo que devuelve a las otras sedes.
+    // Una ficha que todavía no empieza no cuenta (la congeladora pasa de Fonavi a Atelier en marzo 2027).
+    const vigente = (d: (typeof fin.deudas)[number]) => !d.saldado && (d.desde === null || d.desde.slice(0, 7) <= mesActual);
     const cuotas = (id: number) => {
-      const deudas = fin.deudas.filter((d) => d.businessId === id && !d.saldado).reduce((t, d) => t + (d.cuota ?? 0), 0);
+      const deudas = fin.deudas.filter((d) => d.businessId === id && vigente(d)).reduce((t, d) => t + (d.cuota ?? 0), 0);
       const aSedes = id === ATELIER ? entreSedes.filter((p) => !p.saldado).reduce((t, p) => t + Math.min(p.cuota ?? 0, p.pendiente), 0) : 0;
       return deudas + aSedes;
     };
@@ -55,7 +57,7 @@ export async function getTablero(mes: string): Promise<{ ok: true; data: DatosTa
       pagos[id] = promedioPagos(referencia.map((m) => ({ mes: m, partes: porMes.get(m)?.sedes.find((s) => s.businessId === id)?.caja.partes })), cuotas(id));
     }
     // El grupo: la suma de las sedes, con los préstamos entre sedes cancelados (lo que Atelier devuelve no sale del grupo).
-    const deudasGrupo = fin.deudas.filter((d) => !d.saldado).reduce((t, d) => t + (d.cuota ?? 0), 0);
+    const deudasGrupo = fin.deudas.filter(vigente).reduce((t, d) => t + (d.cuota ?? 0), 0);
     pagos[0] = promedioPagos(referencia.map((m) => ({ mes: m, partes: porMes.get(m)?.grupo.caja.partes })), deudasGrupo);
 
     const fondos: Record<number, number> = { 1: 0, 2: 0, 3: 0 };
