@@ -14,7 +14,8 @@ import { getSeisCifras, type SeisCifras } from "./seis-cifras";
 import { leerFinanciamientos } from "@/lib/financiamientos-sql";
 import { leerPrestamosEntreSedes } from "@/lib/prestamos-entre-sedes-sql";
 import { leerFondo } from "@/lib/fondos-mutuos-sql";
-import { mesesCerradosAntes, promedioPagos, type PagosMes } from "@/lib/tablero";
+import { MAX_MESES_SERIE, mesesCerradosAntes, mesesEntre, promedioPagos, puntoDeSerie, type PagosMes, type PuntoSerie } from "@/lib/tablero";
+import { cada100DelMes } from "@/lib/cada-100";
 
 const sql = neon(process.env.DATABASE_URL!);
 const IDS = [1, 2, 3];
@@ -67,5 +68,41 @@ export async function getTablero(mes: string): Promise<{ ok: true; data: DatosTa
   } catch (e) {
     console.error("[getTablero] failed:", e);
     return { ok: false, error: "No se pudo armar el tablero." };
+  }
+}
+
+/**
+ * La evolución mes a mes de las cinco cifras del tablero (ventas, margen bruto, EBITDA, utilidad neta y flujo de caja),
+ * por sede y para el grupo (clave 0). Solo meses cerrados: el mes en curso todavía no tiene cifras confiables.
+ */
+export async function getSerieTablero(desde: string, hasta: string): Promise<{ ok: true; meses: string[]; serie: Record<number, PuntoSerie[]> } | { ok: false; error: string }> {
+  if (!(await requireLectura())) return { ok: false, error: "Solo dirección." };
+  const valido = /^\d{4}-(0[1-9]|1[0-2])$/;
+  if (!valido.test(desde) || !valido.test(hasta)) return { ok: false, error: "Mes inválido." };
+  const mesActual = new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" }).slice(0, 7);
+  const meses = mesesEntre(desde, hasta).filter((m) => m < mesActual);
+  if (meses.length === 0) return { ok: false, error: "Elige meses ya cerrados." };
+  if (meses.length > MAX_MESES_SERIE) return { ok: false, error: `Elige hasta ${MAX_MESES_SERIE} meses.` };
+  try {
+    const leidos = await Promise.all(meses.map((m) => getSeisCifras(m)));
+    const serie: Record<number, PuntoSerie[]> = { 0: [], 1: [], 2: [], 3: [] };
+    meses.forEach((mes, i) => {
+      const r = leidos[i];
+      if (!r.ok) {
+        for (const k of [0, ...IDS]) serie[k].push(puntoDeSerie(mes, null, null, null, null));
+        return;
+      }
+      const c = r.data;
+      const cada = cada100DelMes(c);
+      for (const id of IDS) {
+        const s = c.sedes.find((x) => x.businessId === id);
+        serie[id].push(puntoDeSerie(mes, cada.sedes[id], s?.ganancia, s?.gananciaPct, s?.caja.partes));
+      }
+      serie[0].push(puntoDeSerie(mes, cada.grupo, c.grupo.ganancia, c.grupo.gananciaPct, c.grupo.caja.partes));
+    });
+    return { ok: true, meses, serie };
+  } catch (e) {
+    console.error("[getSerieTablero] failed:", e);
+    return { ok: false, error: "No se pudo leer la evolución." };
   }
 }

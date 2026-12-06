@@ -130,3 +130,52 @@ export function mesesCerradosAntes(mesActual: string, n = 3): string[] {
   const [y, m] = mesActual.split("-").map(Number);
   return Array.from({ length: n }, (_, i) => new Date(Date.UTC(y, m - 1 - (n - i), 1)).toISOString().slice(0, 7));
 }
+
+// ─────────────────────────── Evolución mes a mes (6-dic-2026) ───────────────────────────
+
+/** Un mes cerrado de una sede (o del grupo) en la serie: las mismas cinco cifras del tablero. */
+export type PuntoSerie = {
+  mes: string;
+  ventas: number | null;
+  margenBruto: number | null;
+  margenPct: number | null;
+  ebitda: number | null;
+  ebitdaPct: number | null;
+  utilidad: number | null;
+  utilidadPct: number | null;
+  /** Flujo de caja de la operación (parte A). */
+  flujo: number | null;
+  /** El Excel no llega a fin de mes: la cifra puede cambiar. */
+  provisional: boolean;
+};
+
+export function puntoDeSerie(mes: string, cada: Cada100 | null | undefined, ganancia: number | null | undefined, gananciaPct: number | null | undefined, partes: PartesCaja | null | undefined): PuntoSerie {
+  const r = resultadoDe(cada);
+  const tieneResultado = r.margenBruto !== null;
+  return {
+    mes,
+    ventas: r.ventas,
+    margenBruto: r.margenBruto, margenPct: r.margenPct,
+    ebitda: r.ebitda, ebitdaPct: r.ebitdaPct,
+    utilidad: tieneResultado ? ganancia ?? null : null, utilidadPct: tieneResultado ? gananciaPct ?? null : null,
+    flujo: cajaDe(partes)?.operacion ?? null,
+    provisional: r.provisional,
+  };
+}
+
+/** Los meses de `desde` a `hasta`, los dos incluidos (YYYY-MM). Vacío si están al revés. */
+export function mesesEntre(desde: string, hasta: string): string[] {
+  const out: string[] = [];
+  let [y, m] = desde.split("-").map(Number);
+  const [yh, mh] = hasta.split("-").map(Number);
+  while (y < yh || (y === yh && m <= mh)) {
+    out.push(`${y}-${String(m).padStart(2, "0")}`);
+    m++; if (m > 12) { m = 1; y++; }
+  }
+  return out;
+}
+
+/** El primer mes con datos de las tres sedes (Excel desde abril 2026). */
+export const PRIMER_MES_TABLERO = "2026-04";
+/** Tope de meses en el gráfico (cada mes se calcula entero). */
+export const MAX_MESES_SERIE = 12;

@@ -13,6 +13,8 @@ import type { SeisCifras } from "@/app/actions/seis-cifras";
 import { cada100DelMes, type Cada100Mes, type Tono } from "@/lib/cada-100";
 import { cajaDe, liquidezDe, resultadoDe, SEMANAS_BIEN, SEMANAS_OJO, type CajaTablero, type LiquidezTablero, type ResultadoTablero } from "@/lib/tablero";
 import type { LiquidezGrupo } from "@/lib/liquidez";
+import { mesesEntre, PRIMER_MES_TABLERO } from "@/lib/tablero";
+import { EvolucionTablero } from "./evolucion-tablero";
 import { EBITDA_EFICIENTE_PCT, EBITDA_FRAGIL_PCT } from "@/lib/regla-33";
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -49,23 +51,28 @@ type Props = {
 
 export function TableroPrincipal({ mesActual, mes, enCurso, cifras, cada, liquidez, sede, onSede }: Props) {
   // En el mes en curso, el tablero abre en el último mes cerrado: el Excel llega atrasado y a mitad de mes las cifras engañan.
-  const [verCurso, setVerCurso] = useState(false);
-  const mesCerrado = enCurso ? mesAnterior(mesActual) : mes;
-  const [datos, setDatos] = useState<DatosTablero | null | undefined>(undefined);
+  // Cualquier otro mes se elige en el mismo tablero (pedido de Jahnn, 6-dic-2026).
+  const ultimoCerrado = mesAnterior(mesActual);
+  const [mesVisto, setMesVisto] = useState(enCurso ? ultimoCerrado : mes);
+  const mostrarCurso = enCurso && mesVisto === mesActual;
+  // Las cifras de la página sirven si son del mes que se mira (el en curso, o el mes pasado elegido en el Dashboard).
+  const dePagina = mostrarCurso || (!enCurso && mesVisto === mes);
+  // Siempre se pide un mes cerrado: trae los pagos de 30 días (liquidez) y, si hace falta, sus cifras.
+  const mesPedido = mostrarCurso ? ultimoCerrado : mesVisto;
+  const [leido, setLeido] = useState<{ mes: string; datos: DatosTablero | null } | null>(null);
   useEffect(() => {
     let vivo = true;
-    getTablero(mesCerrado).then((r) => { if (vivo) setDatos(r.ok ? r.data : null); });
+    getTablero(mesPedido).then((r) => { if (vivo) setLeido({ mes: mesPedido, datos: r.ok ? r.data : null }); });
     return () => { vivo = false; };
-  }, [mesCerrado]);
+  }, [mesPedido]);
+  const datos: DatosTablero | null | undefined = leido === null ? undefined : leido.datos;
+  const alDia = leido?.mes === mesPedido;
 
-  const mostrarCurso = enCurso && verCurso;
-  const mesVisto = mostrarCurso ? mesActual : mesCerrado;
-  // Mes cerrado: sus propias cifras (real); en un mes pasado elegido en el Dashboard, las de la página ya son esas.
   const base = useMemo((): { cifras: SeisCifras; cada: Cada100Mes } | null => {
-    if (mostrarCurso || !enCurso) return cifras && cada ? { cifras, cada } : null;
-    const c = datos?.cifras;
+    if (dePagina) return cifras && cada ? { cifras, cada } : null;
+    const c = alDia ? datos?.cifras : null;
     return c ? { cifras: c, cada: cada100DelMes(c) } : null;
-  }, [mostrarCurso, enCurso, cifras, cada, datos]);
+  }, [dePagina, cifras, cada, datos, alDia]);
 
   const filas: Fila[] = useMemo(() => {
     if (!base) return [];
@@ -84,7 +91,8 @@ export function TableroPrincipal({ mesActual, mes, enCurso, cifras, cada, liquid
   }, [base, datos, liquidez, mostrarCurso]);
 
   const elegida = filas.find((f) => f.id === sede) ?? filas.find((f) => f.id === null);
-  const cargando = datos === undefined && !mostrarCurso && enCurso;
+  const cargando = !dePagina && !alDia;
+  const opciones = [...(enCurso ? [mesActual] : []), ...mesesEntre(PRIMER_MES_TABLERO, ultimoCerrado).reverse()];
   const provisional = filas.some((f) => f.r.provisional);
   const estimado = filas.some((f) => f.r.estimado);
 
@@ -93,24 +101,25 @@ export function TableroPrincipal({ mesActual, mes, enCurso, cifras, cada, liquid
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 id="tablero-titulo" className="text-lg font-semibold tracking-tight text-gray-900 sm:text-xl">
-            {mostrarCurso ? `Cómo va ${nombreMes(mesVisto)}` : `Cómo nos fue en ${nombreMes(mesVisto)}`}{elegida && elegida.id !== null ? ` · ${elegida.nombre}` : ""}
+            {mostrarCurso ? `Cómo va ${nombreMes(mesVisto)}` : `Cómo nos fue en ${nombreMes(mesVisto)} ${mesVisto.slice(0, 4)}`}{elegida && elegida.id !== null ? ` · ${elegida.nombre}` : ""}
           </h2>
           <p className="mt-0.5 text-sm text-gray-500">
             {mostrarCurso ? "Estimado al cierre: el Excel del mes todavía no está completo." : "Mes cerrado: ventas de Byte y gastos del Excel."}
             {provisional && !mostrarCurso ? " El Excel no llega a fin de mes: las cifras pueden cambiar." : ""}
           </p>
         </div>
-        {enCurso && (
-          <div className="inline-flex rounded-lg border border-gray-200 p-0.5 text-xs font-medium" role="group" aria-label="Qué mes mirar">
-            <button type="button" onClick={() => setVerCurso(false)} aria-pressed={!verCurso}
-              className={`rounded-md px-3 py-1.5 ${!verCurso ? "bg-primary text-white" : "text-gray-600 hover:text-gray-900"}`}>{nombreMes(mesCerrado)} · cerrado</button>
-            <button type="button" onClick={() => setVerCurso(true)} aria-pressed={verCurso}
-              className={`rounded-md px-3 py-1.5 ${verCurso ? "bg-primary text-white" : "text-gray-600 hover:text-gray-900"}`}>{nombreMes(mesActual)} · estimado</button>
-          </div>
-        )}
+        <label className="flex items-center gap-2 text-xs text-gray-500">
+          <span>Mes</span>
+          <select value={mesVisto} onChange={(e) => setMesVisto(e.target.value)} aria-label="Qué mes mirar"
+            className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-gray-900">
+            {opciones.map((m) => (
+              <option key={m} value={m}>{nombreMes(m)} {m.slice(0, 4)}{m === mesActual ? " · estimado" : m === ultimoCerrado ? " · último cerrado" : ""}</option>
+            ))}
+          </select>
+        </label>
       </header>
 
-      {cargando ? <p className="mt-4 text-sm text-gray-500">Cargando las cifras de {nombreMes(mesCerrado)}…</p>
+      {cargando ? <p className="mt-4 text-sm text-gray-500">Cargando las cifras de {nombreMes(mesVisto)}…</p>
         : !elegida ? <p className="mt-4 text-sm text-gray-500">No se pudieron calcular las cifras de {nombreMes(mesVisto)}.</p>
         : (
           <>
@@ -120,18 +129,22 @@ export function TableroPrincipal({ mesActual, mes, enCurso, cifras, cada, liquid
               <FlujoTresPartes f={elegida} mesNombre={nombreMes(mesVisto)} grupo={elegida.id === null} />
               <LiquidezHoy l={elegida.liq} pagos={datos?.pagos[elegida.id ?? 0] ?? null} cargando={datos === undefined} />
             </div>
+            <EvolucionTablero sede={sede} nombre={elegida.nombre} hastaInicial={mostrarCurso ? ultimoCerrado : mesVisto} ultimoCerrado={ultimoCerrado}
+              onMes={(m) => { setMesVisto(m); document.getElementById("tablero-titulo")?.scrollIntoView({ behavior: "smooth", block: "start" }); }} />
           </>
         )}
     </section>
   );
 }
 
-function Ficha({ titulo, cifra, tono = "neutro", nota }: { titulo: string; cifra: string; tono?: Tono; nota: string }) {
+function Ficha({ titulo, cifra, tono = "neutro", nota, concepto }: { titulo: string; cifra: string; tono?: Tono; nota: string; concepto?: string }) {
   return (
     <div className="min-w-0 rounded-2xl bg-gray-50 p-3 sm:p-4">
       <div className="text-xs font-medium text-gray-500">{titulo}</div>
       <div className={`mt-1 truncate text-xl font-semibold tabular-nums tracking-tight sm:text-2xl ${TEXTO[tono]}`}>{cifra}</div>
       <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-gray-500">{nota}</div>
+      {/* El concepto, sutil y al pie, para que las cifras de todas las fichas queden a la misma altura. */}
+      {concepto && <div className="mt-1.5 border-t border-gray-200/70 pt-1.5 text-[11px] italic leading-snug text-gray-400">{concepto}</div>}
     </div>
   );
 }
@@ -143,7 +156,8 @@ function Fichas({ f, estimado }: { f: Fila; estimado: boolean }) {
     <div className="mt-4 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-5">
       <Ficha titulo="1. Ventas" cifra={r.ventas !== null ? soles(r.ventas) : "—"}
         nota={f.id === null ? `3 sedes, sin ventas internas${estimado ? " · al ritmo actual" : ""}` : `vendido${estimado ? " · al ritmo actual" : ""}`} />
-      <Ficha titulo="2. Margen bruto" cifra={pct(r.margenPct)} nota={r.margenBruto !== null ? `${soles(r.margenBruto)} · venta − costos variables${est}` : r.porque ?? "sin datos"} />
+      <Ficha titulo="2. Margen bruto" cifra={pct(r.margenPct)} concepto="De cada S/ 100 vendidos, lo que queda tras pagar lo que cuesta hacer el producto"
+        nota={r.margenBruto !== null ? `${soles(r.margenBruto)} en el mes${est}` : r.porque ?? "sin datos"} />
       <Ficha titulo="3. EBITDA" cifra={r.ebitda !== null ? `${r.ebitda < 0 ? "−" : ""}${soles(r.ebitda)}` : "—"} tono={r.ebitdaTono}
         nota={r.ebitdaPct !== null ? `${pct(r.ebitdaPct)} de la venta · meta ${pct(r.ebitdaMeta)}${est}` : r.porque ?? "sin datos"} />
       <Ficha titulo="4. Utilidad neta" cifra={f.u.monto !== null ? `${f.u.monto < 0 ? "−" : ""}${soles(f.u.monto)}` : "—"} tono={tonoUtilidad(f.u.monto)}
