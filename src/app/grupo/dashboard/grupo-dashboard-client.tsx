@@ -27,6 +27,7 @@ import { VentasAlDiaVista, useVentasAlDia } from "./ventas-al-dia";
 import { SeccionDesplegable } from "@/components/productos/ui";
 import type { ResumenExtra } from "@/app/actions/resumen-grupo";
 import { CumplimientoEquipo } from "./cumplimiento-equipo";
+import { TableroPrincipal } from "./tablero-principal";
 import { proyeccionSede, textoEquilibrio } from "@/lib/grupo/estado-mes";
 import type { GroupVentasSede } from "@/app/actions/group-ventas";
 import type { ScopeCode } from "@/lib/business-theme";
@@ -269,7 +270,13 @@ export function GrupoDashboardClient({
         <div className="space-y-6">
           {/* Antes de las cifras: si son confiables (controles de fiabilidad, 24-oct-2026). */}
           <SemaforoMes mes={selectedMonth} />
-          {/* Las cinco secciones: ventas → dinero → egresos → EBITDA → alertas. */}
+          {/* Lo más importante (6-dic-2026): ventas, margen bruto, EBITDA y la caja en tres partes + liquidez. Abre en el último mes cerrado. */}
+          <TableroPrincipal
+            mesActual={mesActual} mes={selectedMonth} enCurso={isCurrentMonth} cifras={cifras} cada={cada}
+            liquidez={liquidez} sede={sede} onSede={elegirSede}
+          />
+          {/* Las cuatro secciones de detalle: ventas → dinero → egresos → EBITDA. */}
+          <h2 className="pt-2 text-sm font-semibold uppercase tracking-wider text-gray-500">El detalle de {periodo}</h2>
           <div id="sedes" className="scroll-mt-4">
             <CincoSecciones
               cifras={cifras} flujo={flujo} cada={cada} sede={sede} onSede={elegirSede} enCurso={isCurrentMonth} periodo={periodo} mes={selectedMonth}

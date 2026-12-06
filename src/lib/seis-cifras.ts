@@ -86,6 +86,15 @@ export type IngresosFuera = {
 /** De dónde vino lo que entró a la cuenta (todo lo del Excel, sin dobles): suma exactamente `entro`. */
 export type EntroPor = { ventas: number; devolucionesSedes: number; prestamos: number; rescates: number; otros: number };
 
+/**
+ * La caja del mes en tres partes (Dashboard → tablero principal, 6-dic-2026). Entró y salió suman exactamente `entro` y `salio`:
+ *   · operacion       — cobros y pagos del negocio (ventas, insumos, planilla, gastos compartidos y sus devoluciones…).
+ *   · financiamiento  — préstamos recibidos o dados (bancos, familia, entre sedes) y sus cuotas.
+ *   · ahorroInversion — fondos mutuos (depósitos y rescates), equipos, obras y utilidades a socios.
+ */
+export type ParteCaja = { entro: number; salio: number };
+export type PartesCaja = { operacion: ParteCaja; financiamiento: ParteCaja; ahorroInversion: ParteCaja };
+
 export type CifrasSede = {
   businessId: number;
   sede: string;
@@ -129,7 +138,7 @@ export type CifrasSede = {
    * del mes (coach)» de lib/equilibrio.ts.
    */
   puntoEquilibrio: number | null;
-  caja: { entro: number; salio: number; flujo: number; entroPor?: EntroPor };
+  caja: { entro: number; salio: number; flujo: number; entroPor?: EntroPor; partes?: PartesCaja };
   /**
    * Lo que se COBRÓ de las ventas: ingresos operativos del Excel hasta el corte
    * (sin préstamos, rescates ni reembolsos). Es la barra del medio de
@@ -240,7 +249,7 @@ export function cifrasDeSede(input: {
   filas: FilaCifras[];
   ventas: number | null;
   ventasPosteriores?: number;
-  caja: { entro: number; salio: number; rescate?: number; entroPor?: EntroPor };
+  caja: { entro: number; salio: number; rescate?: number; entroPor?: EntroPor; partes?: PartesCaja };
   /** Ingresos operativos del Excel hasta el corte; null = sin Excel. */
   cobrado?: number | null;
   /** Ingresos con Grupo «Ventas» hasta el corte; null = sin filas marcadas. */
@@ -305,7 +314,7 @@ export function cifrasDeSede(input: {
     ganancia,
     gananciaPct: hayResultado && ganancia !== null ? r1((ganancia / ventas!) * 100) : null,
     puntoEquilibrio: hayResultado ? puntoDeEquilibrio(gastos, costos, ventas) : null,
-    caja: { entro: r2(input.caja.entro), salio: r2(input.caja.salio), flujo: r2(input.caja.entro - input.caja.salio), ...(input.caja.entroPor ? { entroPor: input.caja.entroPor } : {}) },
+    caja: { entro: r2(input.caja.entro), salio: r2(input.caja.salio), flujo: r2(input.caja.entro - input.caja.salio), ...(input.caja.entroPor ? { entroPor: input.caja.entroPor } : {}), ...(input.caja.partes ? { partes: input.caja.partes } : {}) },
     cobrado: input.cobrado === null || input.cobrado === undefined ? null : r2(input.cobrado),
     ingresadoVentas: input.ingresadoVentas == null ? null : r2(input.ingresadoVentas),
     otrosIngresos: input.ingresadoVentas == null || input.cobrado == null ? null : r2(Math.max(input.cobrado - input.ingresadoVentas, 0)),
@@ -324,6 +333,8 @@ export function cifrasDeSede(input: {
 
 export type CifrasGrupo = {
   ventas: number | null;
+  /** Las ventas sobre las que se mide el resultado (sedes con resultado, sin lo que Atelier vende a las cafeterías). */
+  ventasResultado: number | null;
   costos: number;
   gastos: number;
   planilla: number;
@@ -334,7 +345,7 @@ export type CifrasGrupo = {
   gananciaPct: number | null;
   /** Gastos ÷ (1 − Costos ÷ Ventas) con las cifras del grupo (puntoDeEquilibrio). */
   puntoEquilibrio: number | null;
-  caja: { entro: number; salio: number; flujo: number; entroPor?: EntroPor };
+  caja: { entro: number; salio: number; flujo: number; entroPor?: EntroPor; partes?: PartesCaja };
   fuera: FueraDeLaGanancia;
   /** Lo que Atelier le vendió a las cafeterías: se descontó una vez de ventas y de costos. */
   ventasInternas: number;
@@ -373,7 +384,7 @@ export function cifrasDelGrupo(sedes: CifrasSede[]): CifrasGrupo {
   const ganancia = hayResultado ? r2(vRes - costos - gastos - impuestos) : null;
   const entro = sum((s) => s.caja.entro), salio = sum((s) => s.caja.salio);
   return {
-    ventas, costos, gastos, planilla, sueldoSocios, impuestos,
+    ventas, ventasResultado: hayResultado ? r2(vRes) : null, costos, gastos, planilla, sueldoSocios, impuestos,
     margenPct: hayResultado ? r1(((vRes - costos) / vRes) * 100) : null,
     ganancia,
     gananciaPct: hayResultado && ganancia !== null ? r1((ganancia / vRes) * 100) : null,
@@ -382,6 +393,8 @@ export function cifrasDelGrupo(sedes: CifrasSede[]): CifrasGrupo {
       entro: r2(entro), salio: r2(salio), flujo: r2(entro - salio),
       // El desglose del grupo solo existe si todas las sedes lo traen.
       ...(sedes.length > 0 && sedes.every((x) => x.caja.entroPor) ? { entroPor: sumarEntroPor(sedes.map((x) => x.caja.entroPor!)) } : {}),
+      // Los préstamos entre sedes salen de una y entran a otra: en la suma del grupo se cancelan solos.
+      ...(sedes.length > 0 && sedes.every((x) => x.caja.partes) ? { partes: sumarPartes(sedes.map((x) => x.caja.partes!)) } : {}),
     },
     fuera: {
       deudas: r2(sum((s) => s.fuera.deudas)), inversion: r2(sum((s) => s.fuera.inversion)),
@@ -395,6 +408,11 @@ export function cifrasDelGrupo(sedes: CifrasSede[]): CifrasGrupo {
     sinResultado,
     extraordinario: r2(conResultado.reduce((t, s) => t + (s.extraordinario?.total ?? 0), 0)),
   };
+}
+
+export function sumarPartes(lista: PartesCaja[]): PartesCaja {
+  const parte = (k: keyof PartesCaja): ParteCaja => ({ entro: r2(lista.reduce((t, p) => t + p[k].entro, 0)), salio: r2(lista.reduce((t, p) => t + p[k].salio, 0)) });
+  return { operacion: parte("operacion"), financiamiento: parte("financiamiento"), ahorroInversion: parte("ahorroInversion") };
 }
 
 const CLAVES_ENTRO: (keyof EntroPor)[] = ["ventas", "devolucionesSedes", "prestamos", "rescates", "otros"];

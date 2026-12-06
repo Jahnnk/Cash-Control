@@ -14,7 +14,8 @@
  * Los filtros replican, fila por fila, las consultas que había (ver lib/seis-cifras-sql.ts para la lectura).
  */
 
-import { cifrasDeSede, corteComun, type CifrasSede, type EntroPor, type FilaCifras, type IngresosFuera } from "./seis-cifras";
+import { cifrasDeSede, corteComun, type CifrasSede, type EntroPor, type FilaCifras, type IngresosFuera, type PartesCaja } from "./seis-cifras";
+import { tipoDeCategoria } from "./reglas-gasto";
 import { compensarGastosNoEjecutados, type Compensacion } from "./gastos-compensados";
 import { filasRevisarTipo, type AvisoImportador, type FilaRevisarTipo } from "./revisar-tipo";
 import type { Recupero } from "./recuperos-entre-sedes";
@@ -122,10 +123,37 @@ export function entroPorTipo(ingresos: IngresoMes[]): EntroPor {
   return { ventas: r2(out.ventas), devolucionesSedes: r2(out.devolucionesSedes), prestamos: r2(out.prestamos), rescates: r2(out.rescates), otros: r2(out.otros) };
 }
 
+type Parte = keyof PartesCaja;
+
+/** En qué parte de la caja cae una salida, por su categoría (la lista única de reglas-gasto.ts). */
+export function parteDeSalida(categoria: string): Parte {
+  const t = tipoDeCategoria(categoria);
+  if (t === "Financiamiento" || categoria === "PRÉSTAMOS ENTRE SEDES") return "financiamiento";
+  if (t === "Inversión" || categoria === "AHORRO" || categoria === "UTILIDADES A SOCIOS") return "ahorroInversion";
+  return "operacion";
+}
+
+/** En qué parte de la caja cae una entrada: préstamo o cuota de préstamo · rescate del fondo · lo demás es de la operación. */
+export function parteDeEntrada(i: IngresoMes): Parte {
+  if (!i.venta && (i.prestamoSocio || /pr.stamo/i.test(i.noOperativo ?? "") || /pr[eé]stamo/i.test(i.nota ?? ""))) return "financiamiento";
+  if (i.noOperativo !== null && /rescate|fondos mutuos/i.test(i.nota ?? "")) return "ahorroInversion";
+  return "operacion";
+}
+
+/** La caja del mes en sus tres partes: mismas filas que `entro` y `salio`, así que suman exactamente lo mismo. */
+export function partesDeCaja(d: Pick<DatosMesSede, "gastos" | "ingresos">): PartesCaja {
+  const out: PartesCaja = { operacion: { entro: 0, salio: 0 }, financiamiento: { entro: 0, salio: 0 }, ahorroInversion: { entro: 0, salio: 0 } };
+  for (const i of d.ingresos.filter(entroALaCuenta)) out[parteDeEntrada(i)].entro += i.monto;
+  for (const g of d.gastos.filter(salioDeLaCuenta)) out[parteDeSalida(g.categoria)].salio += g.monto;
+  for (const k of Object.keys(out) as Parte[]) out[k] = { entro: r2(out[k].entro), salio: r2(out[k].salio) };
+  return out;
+}
+
 /** Lo que entró y salió de la cuenta en el mes (hasta hastaHoy): el total de ingresos y egresos, igual al Excel. */
-export function cajaDelMes(d: Pick<DatosMesSede, "gastos" | "ingresos">): { entro: number; salio: number; rescate: number; entroPor: EntroPor } {
+export function cajaDelMes(d: Pick<DatosMesSede, "gastos" | "ingresos">): { entro: number; salio: number; rescate: number; entroPor: EntroPor; partes: PartesCaja } {
   return {
     entroPor: entroPorTipo(d.ingresos),
+    partes: partesDeCaja(d),
     entro: r2(suma(d.ingresos.filter(entroALaCuenta), (i) => i.monto)),
     salio: r2(suma(d.gastos.filter(salioDeLaCuenta), (g) => g.monto)),
     // Rescates de fondos mutuos: entran a la caja pero es plata propia que vuelve del ahorro.

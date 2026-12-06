@@ -33,6 +33,7 @@ import { PuntoEquilibrio } from "./punto-equilibrio";
 import { SeccionDesplegable } from "@/components/productos/ui";
 import dynamic from "next/dynamic";
 import { GRUPO } from "@/lib/palancas";
+import { cajaDe } from "@/lib/tablero";
 // Se carga recién al abrir el bloque: así el Dashboard no arrastra el simulador (ni sus consultas) al inicio.
 const Palancas = dynamic(() => import("@/components/presupuesto/palancas").then((m) => m.Palancas), { ssr: false });
 import type { FlujoCaja } from "@/app/actions/flujo-caja";
@@ -483,11 +484,14 @@ export function CincoSecciones(p: CincoProps) {
   const sinExcel = textoCortes(a.cortes) === null;
   const ve = egresos ? vistaEgresos(egresos, p.sede) : null;
   const e = cada.modo !== "sin-datos" ? cada.lineas.find((l) => l.clave === "ebitda") ?? null : null;
+  const partes = p.sede === null ? p.cifras.grupo.caja.partes : p.cifras.sedes.find((s) => s.businessId === p.sede)?.caja.partes;
+  const operacion = cajaDe(partes)?.operacion ?? null;
   const fichas: Ficha[] = [
     { n: 1, cifra: soles(p.ventas.ventas), tono: "text-gray-900", icono: <BarChart3 className="h-4 w-4" />,
       nota: p.ventas.meta ? `${Math.round((p.ventas.ventas / p.ventas.meta) * 100)}% de la meta` : p.sede === null ? "vendido · 3 sedes" : `vendido · ${nombre}` },
-    { n: 2, cifra: sinExcel ? "—" : solesConSigno(a.caja.flujo), tono: sinExcel ? "text-gray-400" : a.caja.flujo < 0 ? "text-red-600" : "text-emerald-700", icono: <ArrowLeftRight className="h-4 w-4" />,
-      nota: sinExcel ? "falta el Excel" : "entró menos salió" },
+    // Misma cifra que «Caja de la operación» del tablero de arriba: sin préstamos, ahorro, equipos ni utilidades (6-dic-2026).
+    { n: 2, cifra: sinExcel ? "—" : solesConSigno(operacion ?? a.caja.flujo), tono: sinExcel ? "text-gray-400" : (operacion ?? a.caja.flujo) < 0 ? "text-red-600" : "text-emerald-700", icono: <ArrowLeftRight className="h-4 w-4" />,
+      nota: sinExcel ? "falta el Excel" : operacion !== null ? "dejó la operación" : "entró menos salió" },
     { n: 3, cifra: egresos === undefined ? "…" : ve && ve.total > 0 ? soles(ve.total) : "—", tono: ve && ve.total > 0 ? "text-gray-900" : "text-gray-400", icono: <Package className="h-4 w-4" />,
       nota: egresos === undefined ? "cargando" : ve && ve.total > 0 ? "salió de la cuenta" : "falta el Excel" },
     { n: 4, cifra: e ? pct1(e.cien) : "—", tono: e ? TEXTO[e.tono] : "text-gray-400", icono: <Gauge className="h-4 w-4" />,
