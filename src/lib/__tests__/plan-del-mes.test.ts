@@ -43,3 +43,19 @@ describe("plan del mes", () => {
     expect(repartir(p)).toEqual(SIN_MEZCLA);
   });
 });
+
+describe("plan fijado contra el real", () => {
+  it("compara el EBITDA real contra la meta", async () => {
+    const { planContraReal, realDelMes } = await import("@/lib/plan-del-mes");
+    const fijado = { businessId: 2, mes: "2030-05", palancas: hoy, metaPct: 13, hoyPct: 10, puntos: 3, baseMeses: null, actualizadoPor: null, actualizadoEl: "" };
+    const real = realDelMes({ ventas: 11000, costos: 5390, gastos: 4100 })!; // EBITDA 1,510 = 13.7%
+    expect(real.ebitdaPct).toBe(13.7);
+    expect(real.variablePct).toBe(49);
+    const c = planContraReal(fijado, real);
+    expect(c.plan.ebitdaPct).toBe(10);
+    expect(c.llego).toBe(true);
+    expect(c.diferenciaPuntos).toBe(0.7);
+    expect(planContraReal(fijado, null).llego).toBeNull();
+    expect(realDelMes({ ventas: 0, costos: 0, gastos: 100 })).toBeNull();
+  });
+});

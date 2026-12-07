@@ -73,7 +73,7 @@ export function MetasClient() {
 
   return (
     <div className="space-y-4">
-      <PlanDelMesPalancas />
+      <PlanDelMesPalancas onFijado={() => void cargar(trimestre)} />
 
       <section className="bg-white rounded-2xl border border-gray-200/80 p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">

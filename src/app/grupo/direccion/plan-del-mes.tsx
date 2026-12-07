@@ -6,14 +6,20 @@
  *   1. Eliges sede, mes y cuántos puntos de EBITDA quieres subir sobre el de hoy.
  *   2. Tres caminos de una sola palanca, en soles.
  *   3. La mezcla: tres perillas y el resultado.
- * Fase 1: solo simula, no guarda nada. Motor: lib/plan-del-mes.ts.
+ *   4. «Fijar este plan» (fase 2): guarda la foto (plan_mes), el presupuesto en borrador y, si se pide, la meta de venta.
+ *   5. Planes fijados contra lo que pasó al cerrar cada mes.
+ * Motor: lib/plan-del-mes.ts.
  */
 
-import { useEffect, useMemo, useState } from "react";
-import { Minus, Plus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Loader2, Minus, Plus } from "lucide-react";
+import { useToast } from "@/components/toast-provider";
 import { SeccionDesplegable } from "@/components/productos/ui";
-import { getPlanDelMes, type DatosPlan, type SedePlan } from "@/app/actions/plan-del-mes";
-import { planDelMes, repartir, resultadoMezcla, SIN_MEZCLA, type CaminoPlan, type Mezcla, type PlanDelMes } from "@/lib/plan-del-mes";
+import { fijarPlanDelMes, getPlanDelMes, type DatosPlan, type FilaHistorial, type SedePlan } from "@/app/actions/plan-del-mes";
+import {
+  planContraReal, planDelMes, repartir, resultadoMezcla, SIN_MEZCLA,
+  type CaminoPlan, type Mezcla, type PlanDelMes, type PlanFijado, type ResultadoMezcla,
+} from "@/lib/plan-del-mes";
 
 const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
@@ -25,11 +31,12 @@ const PASO_PUNTOS = 0.5;
 
 type Partida = "meta" | "promedio";
 
-export function PlanDelMesPalancas() {
+export function PlanDelMesPalancas({ onFijado }: { onFijado?: () => void }) {
   const [datos, setDatos] = useState<DatosPlan | null | "error">(null);
-  useEffect(() => {
+  const cargar = useCallback(() => {
     getPlanDelMes().then((r) => setDatos(r.ok ? r.data : "error")).catch(() => setDatos("error"));
   }, []);
+  useEffect(() => { cargar(); }, [cargar]);
 
   const resumen = datos && datos !== "error" && (
     <p className="text-xs text-gray-600 tabular-nums">
@@ -48,13 +55,13 @@ export function PlanDelMesPalancas() {
       <div className="px-4 pb-4 sm:px-6 sm:pb-6">
         {datos === null && <div className="h-48 rounded-xl bg-gray-50 motion-safe:animate-pulse" aria-label="Cargando el plan" />}
         {datos === "error" && <p className="text-sm text-red-600">No se pudo armar el plan del mes.</p>}
-        {datos && datos !== "error" && <Planificador datos={datos} />}
+        {datos && datos !== "error" && <Planificador datos={datos} onFijado={() => { cargar(); onFijado?.(); }} />}
       </div>
     </SeccionDesplegable>
   );
 }
 
-function Planificador({ datos }: { datos: DatosPlan }) {
+function Planificador({ datos, onFijado }: { datos: DatosPlan; onFijado: () => void }) {
   const [sedeId, setSedeId] = useState(datos.sedes[0]?.businessId ?? 2);
   // Por defecto, el mes siguiente («si al mes siguiente quiero…»).
   const [mes, setMes] = useState(datos.meses[1] ?? datos.meses[0]);
@@ -126,11 +133,14 @@ function Planificador({ datos }: { datos: DatosPlan }) {
           <Punto sede={sede} plan={plan} mes={mes} partida={partida} />
           <Caminos plan={plan} />
           <MezclaPerillas plan={plan} mezcla={mezcla} setMezcla={setMezcla} />
+          <FijarPlan sede={sede} mes={mes} plan={plan} r={resultadoMezcla(plan, mezcla)} meta={meta} puntos={puntos}
+            fijado={datos.fijados[`${sede.businessId}|${mes}`] ?? null} guardable={datos.guardable} onFijado={onFijado} />
           <p className="text-[11px] text-gray-400">
-            Solo simula: no guarda nada ni cambia la meta ni el presupuesto. Los costos son el promedio de {rango(sede.mesesBase)} (las mismas cifras de las palancas del Dashboard).
+            Los costos de partida son el promedio de {rango(sede.mesesBase)} (las mismas cifras de las palancas del Dashboard).
           </p>
         </>
       )}
+      <PlanesFijados datos={datos} />
     </div>
   );
 }
@@ -280,6 +290,145 @@ function Perilla({ titulo, valor, max, paso, texto, nota, onChange }: {
       <input type="range" aria-label={titulo} min={0} max={Math.max(max, valor)} step={paso} value={valor}
         onChange={(e) => onChange(Number(e.target.value))} className="mt-2 w-full accent-[#004C40]" />
       <p className="text-[11px] text-gray-500 tabular-nums">{nota}</p>
+    </div>
+  );
+}
+
+// ─────────────── Fase 2 · fijar el plan ───────────────
+
+const fechaCorta = (iso: string) => new Date(iso).toLocaleDateString("es-PE", { day: "numeric", month: "short", timeZone: "America/Lima" });
+
+function FijarPlan({ sede, mes, plan, r, meta, puntos, fijado, guardable, onFijado }: {
+  sede: SedePlan; mes: string; plan: PlanDelMes; r: ResultadoMezcla; meta: number | null; puntos: number;
+  fijado: PlanFijado | null; guardable: boolean; onFijado: () => void;
+}) {
+  const { showToast } = useToast();
+  const [cambiarMeta, setCambiarMeta] = useState(true);
+  const [confirmar, setConfirmar] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const p = r.palancas;
+  const ventaMeta = Math.round(p.ventas / 10) * 10;
+  const metaCambia = meta === null || Math.abs(meta - ventaMeta) >= 1;
+  const tieneBono = sede.businessId !== 1;
+
+  if (!guardable) return <p className="text-xs text-amber-700">Para fijar el plan falta la tabla del plan en la base de datos.</p>;
+
+  async function fijar() {
+    setBusy(true);
+    const res = await fijarPlanDelMes({
+      businessId: sede.businessId, mes,
+      palancas: { ventas: p.ventas, variablePct: p.variablePct, planilla: p.planilla, otrosFijos: p.otrosFijos },
+      metaPct: plan.metaPct, hoyPct: plan.hoyPct, puntos, baseMeses: sede.mesesBase, cambiarMeta: cambiarMeta && metaCambia,
+    });
+    setBusy(false);
+    setConfirmar(false);
+    if (!res.ok) { showToast(res.error, "error"); return; }
+    const partes = [
+      `Plan de ${sede.sede} para ${nombreMes(mes)} fijado`,
+      res.data.presupuesto === "borrador" ? "presupuesto guardado como borrador" : "el presupuesto ya estaba aprobado y no se tocó",
+      res.data.meta === "cambiada" ? `meta de venta: ${soles(ventaMeta)}` : null,
+    ].filter(Boolean);
+    showToast(partes.join(" · ") + ".", "success");
+    onFijado();
+  }
+
+  return (
+    <div className="rounded-xl border border-primary/30 bg-primary/5 p-3 sm:p-4">
+      <h4 className="text-sm font-semibold text-gray-900">Fijar este plan</h4>
+      <p className="text-xs text-gray-600">Lo que marcan las perillas pasa a ser el plan de {sede.sede} para {nombreMes(mes)}. Al cerrar el mes lo ves contra el real.</p>
+      {fijado && (
+        <p className="mt-1.5 text-xs text-gray-700 tabular-nums">
+          Ya hay un plan fijado{fijado.actualizadoPor ? ` por ${fijado.actualizadoPor}` : ""} el {fechaCorta(fijado.actualizadoEl)}: venta {soles(fijado.palancas.ventas)},
+          EBITDA meta {pct(fijado.metaPct)}. Fijar de nuevo lo reemplaza.
+        </p>
+      )}
+      <ul className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs tabular-nums">
+        <li className="rounded-lg bg-white px-2.5 py-1.5"><span className="block text-[11px] text-gray-500">Venta</span><b className="text-gray-900">{soles(p.ventas)}</b></li>
+        <li className="rounded-lg bg-white px-2.5 py-1.5"><span className="block text-[11px] text-gray-500">Costo variable</span><b className="text-gray-900">{pct(p.variablePct)}</b></li>
+        <li className="rounded-lg bg-white px-2.5 py-1.5"><span className="block text-[11px] text-gray-500">Costos fijos</span><b className="text-gray-900">{soles(p.planilla + p.otrosFijos)}</b></li>
+        <li className="rounded-lg bg-white px-2.5 py-1.5"><span className="block text-[11px] text-gray-500">EBITDA meta</span><b className="text-primary">{pct(plan.metaPct)}</b></li>
+      </ul>
+      {!r.llega && (
+        <p className="mt-2 text-xs text-amber-700">Con estas perillas el mes da {pct(r.lectura.ebitdaPct)}, no {pct(plan.metaPct)}. Puedes fijarlo igual: la meta queda en {pct(plan.metaPct)}.</p>
+      )}
+      <ul className="mt-2 space-y-0.5 text-[11px] text-gray-600 list-disc pl-4">
+        <li>Los costos pasan al presupuesto del mes como <b>borrador</b>, repartidos por categoría como en tu historial. Lo apruebas en Grupo → Presupuesto. Si ya está aprobado, no se toca.</li>
+        <li>Se guarda la meta de EBITDA del mes.</li>
+      </ul>
+      {metaCambia && (
+        <label className="mt-2 flex items-start gap-2 text-xs text-gray-700">
+          <input type="checkbox" checked={cambiarMeta} onChange={(e) => setCambiarMeta(e.target.checked)} className="mt-0.5 accent-[#004C40]" />
+          <span>
+            Cambiar también la meta de venta a <b>{soles(ventaMeta)}</b>{meta !== null ? <> (hoy {soles(meta)})</> : null}.
+            {tieneBono ? " Es la misma meta del bono del equipo." : " Atelier no tiene bono: solo cambia la meta."}
+          </span>
+        </label>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {!confirmar ? (
+          <button type="button" onClick={() => setConfirmar(true)} className="px-3 py-2 text-sm font-medium rounded-lg bg-primary text-white hover:opacity-90">Fijar este plan</button>
+        ) : (
+          <>
+            <button type="button" onClick={fijar} disabled={busy} className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg bg-primary text-white hover:opacity-90 disabled:opacity-50">
+              {busy && <Loader2 className="w-4 h-4 animate-spin" />} Sí, fijar el plan de {nombreMes(mes)}
+            </button>
+            <button type="button" onClick={() => setConfirmar(false)} disabled={busy} className="px-3 py-2 text-sm font-medium rounded-lg bg-gray-100 text-gray-700 hover:bg-gray-200">Cancelar</button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─────────────── Fase 2 · planes fijados contra el real ───────────────
+
+function PlanesFijados({ datos }: { datos: DatosPlan }) {
+  const nombre = (id: number) => datos.sedes.find((s) => s.businessId === id)?.sede ?? "";
+  const porVenir: FilaHistorial[] = Object.values(datos.fijados)
+    .sort((a, b) => a.mes.localeCompare(b.mes) || a.businessId - b.businessId)
+    .map((f) => ({ businessId: f.businessId, sede: nombre(f.businessId), fijado: f, comparacion: planContraReal(f, null) }));
+  const filas = [...porVenir, ...datos.historial];
+  return (
+    <div>
+      <h4 className="text-sm font-semibold text-gray-900">Planes fijados</h4>
+      {filas.length === 0 ? (
+        <p className="text-xs text-gray-500">Todavía no hay planes fijados. Cuando cierre un mes con plan, aquí verás el plan contra el real.</p>
+      ) : (
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full text-xs tabular-nums">
+            <thead>
+              <tr className="text-[11px] text-gray-500 text-right">
+                <th className="text-left font-medium py-1">Mes</th>
+                <th className="text-left font-medium py-1 px-2">Sede</th>
+                <th className="font-medium py-1 px-2">Venta plan / real</th>
+                <th className="font-medium py-1 px-2">Variable plan / real</th>
+                <th className="font-medium py-1 px-2">Fijos plan / real</th>
+                <th className="font-medium py-1 px-2">EBITDA meta / real</th>
+                <th className="font-medium py-1 pl-2"></th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {filas.map(({ businessId, sede, fijado, comparacion: c }) => (
+                <tr key={`${businessId}|${fijado.mes}`}>
+                  <td className="py-1.5 text-gray-800">{nombreMes(fijado.mes)}</td>
+                  <td className="py-1.5 px-2 text-gray-800">{sede}</td>
+                  <td className="py-1.5 px-2 text-right">{soles(c.plan.ventas)} / {c.real ? soles(c.real.ventas) : "—"}</td>
+                  <td className="py-1.5 px-2 text-right">{pct(c.plan.variablePct)} / {c.real ? pct(c.real.variablePct) : "—"}</td>
+                  <td className="py-1.5 px-2 text-right">{soles(c.plan.fijos)} / {c.real ? soles(c.real.fijos) : "—"}</td>
+                  <td className="py-1.5 px-2 text-right">{pct(fijado.metaPct)} / {c.real ? <b className={c.llego ? "text-emerald-700" : "text-red-700"}>{pct(c.real.ebitdaPct)}</b> : "—"}</td>
+                  <td className="py-1.5 pl-2 text-right">
+                    {c.llego === null
+                      ? <span className="text-[10px] uppercase text-gray-400">{fijado.mes >= datos.mesActual ? "Por cerrar" : "Sin cierre"}</span>
+                      : <span className={`text-[10px] font-semibold rounded-full px-1.5 py-0.5 ${c.llego ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>
+                          {c.llego ? "Llegó" : `${c.diferenciaPuntos!.toFixed(1)} pts`}
+                        </span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }
