@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { MatrizDecisionClient } from "./matriz-decision-client";
 import { PreciosClient } from "./precios-client";
-import { MetasClient } from "./metas-client";
+import { ObjetivosClient } from "./objetivos-client";
 
 export const dynamic = "force-dynamic";
 
 const PESTANAS = [
   { id: "matriz", nombre: "Matriz de decisión" },
   { id: "precios", nombre: "Precios" },
-  { id: "metas", nombre: "Plan del mes" },
+  { id: "metas", nombre: "Objetivos mensuales" },
 ] as const;
 
 /**
@@ -16,8 +16,8 @@ const PESTANAS = [
  * sus datos siguen en la base).
  *   · Matriz de decisión: número → interpretación → acción para las preguntas del dueño.
  *   · Precios: la subida de precios en tres pasos (¿ya toca?, qué subir, prueba en una sede).
- *   · Plan del mes (antes «Metas», 6/7-dic-2026): palancas para subir el EBITDA, ventas contra la meta del trimestre
- *     y la utilidad neta de cada sede mes a mes.
+ *   · Objetivos mensuales (antes «Metas» y «Plan del mes», 6/7-dic-2026): el año elegido por trimestre, mes y sede,
+ *     cada mes contra el año anterior (venta y EBITDA), la escalera del EBITDA, las palancas y la utilidad neta.
  * Solo dirección: el middleware ya bloquea /grupo a las sesiones con alcance y cada
  * action re-verifica con requireFullSession.
  */
@@ -35,7 +35,7 @@ export default async function DireccionPage({ searchParams }: { searchParams: Pr
           </Link>
         ))}
       </nav>
-      {activa === "precios" ? <PreciosClient /> : activa === "metas" ? <MetasClient /> : <MatrizDecisionClient />}
+      {activa === "precios" ? <PreciosClient /> : activa === "metas" ? <ObjetivosClient /> : <MatrizDecisionClient />}
     </div>
   );
 }

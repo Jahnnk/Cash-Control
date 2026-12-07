@@ -9,6 +9,7 @@
 import { neon } from "@neondatabase/serverless";
 import { getSessionRole, requireDireccionTotal, requireLectura } from "@/lib/session-access";
 import { metasDeVentas, claveMeta } from "@/lib/metas-ventas-sql";
+import { metasEbitda } from "@/lib/metas-ebitda-sql";
 import { GRUPO, type Palancas } from "@/lib/palancas";
 import { planContraReal, realDelMes, type PlanContraReal, type PlanFijado } from "@/lib/plan-del-mes";
 import { planDesdePalancas } from "@/lib/palancas-presupuesto";
@@ -22,8 +23,8 @@ const sql = neon(process.env.DATABASE_URL!);
 /** Cuántos meses cerrados hacia atrás se muestran en «plan contra real». */
 const MESES_HISTORIAL = 6;
 
-/** Cuántos meses se pueden planear: el mes en curso y los cinco siguientes. */
-const MESES_PLAN = 6;
+/** Cuántos meses se pueden planear: el mes en curso y los doce siguientes (todo el año que viene). */
+const MESES_PLAN = 13;
 
 export type SedePlan = {
   businessId: number;
@@ -34,6 +35,8 @@ export type SedePlan = {
   mesesBase: string[];
   /** Meta de venta por mes (null = sin meta). */
   metas: Record<string, number | null>;
+  /** Meta de EBITDA (%) por mes, de Objetivos mensuales (null = sin meta: se eligen los puntos a mano). */
+  metasEbitda: Record<string, number | null>;
   /** Categorías con candado (no se recortan) y lo gastado en promedio por categoría en los mismos meses. */
   candados: string[];
   promedio: Record<string, number>;
@@ -107,9 +110,10 @@ export async function getPlanDelMes(): Promise<{ ok: true; data: DatosPlan } | {
     if (!base.ok) return { ok: false, error: base.error };
     // Se planea por sede (las tres empresas llevan finanzas independientes): el Grupo no entra.
     const sedes = base.data.sedes.filter((s) => s.businessId !== GRUPO);
-    const [metas, planes] = await Promise.all([
+    const [metas, planes, ebitdas] = await Promise.all([
       metasDeVentas(sedes.map((s) => s.businessId), meses),
       leerPlanes(mesMenos(mesActual, MESES_HISTORIAL)),
+      metasEbitda(sedes.map((s) => s.businessId), meses),
     ]);
     const fijados = Object.fromEntries(planes.filas.filter((f) => f.mes >= mesActual).map((f) => [`${f.businessId}|${f.mes}`, f]));
     // Plan contra real: solo meses terminados; el real sale de las mismas seis cifras (variable = costos, fijos = gastos).
@@ -130,6 +134,7 @@ export async function getPlanDelMes(): Promise<{ ok: true; data: DatosPlan } | {
           businessId: s.businessId, sede: s.sede,
           hoy: s.base?.palancas ?? null, mesesBase: s.base?.meses ?? [],
           metas: Object.fromEntries(meses.map((m) => [m, metas.get(claveMeta(s.businessId, m))?.meta ?? null])),
+          metasEbitda: Object.fromEntries(meses.map((m) => [m, ebitdas.metas.get(`${s.businessId}|${m}`) ?? null])),
           candados: s.candados, promedio: s.promedio,
         })),
       },
