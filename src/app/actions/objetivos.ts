@@ -18,10 +18,13 @@ import { simular, GRUPO } from "@/lib/palancas";
 import { mesesDelAnio, metaEbitdaValida } from "@/lib/escalera-ebitda";
 import { metasEbitda } from "@/lib/metas-ebitda-sql";
 import { getMetasTrimestre, type MetasTrimestre } from "./metas-empresa";
+import { conciliacionVentas } from "@/lib/ventas-conciliadas-sql";
+import { metasDeVentas, claveMeta } from "@/lib/metas-ventas-sql";
+import { ventasAnioPasadoManual } from "@/lib/ventas-anio-pasado-sql";
 import { getBasePalancas } from "./palancas";
 
 const sql = neon(process.env.DATABASE_URL!);
-const SEDES = [{ id: 2, nombre: "Fonavi" }, { id: 3, nombre: "Centro" }, { id: 1, nombre: "Atelier" }];
+const SEDES = [{ id: 3, nombre: "Centro" }, { id: 2, nombre: "Fonavi" }, { id: 1, nombre: "Atelier" }];
 /** El primer mes con Excel de las tres sedes: antes no hay costos ni gastos para un EBITDA. */
 const PRIMER_MES_EBITDA = "2026-04";
 /** El primer año que se puede elegir. */
@@ -32,8 +35,25 @@ export type EbitdaMes = {
   meta: number | null;
   /** EBITDA real del mes, si ya cerró (%). */
   real: number | null;
-  /** EBITDA real del mismo mes del año anterior (%). */
-  anioPasado: number | null;
+};
+
+/** Venta de referencia de un mes: la real si el mes ya terminó; si no, su meta (marcada). */
+export type VentaRef = { monto: number | null; esMeta: boolean; estimado: boolean };
+
+export type ResumenAnio = {
+  /** Suma de las metas de venta del año (solo los meses que tienen meta en las tres sedes). */
+  ventasMeta: number;
+  /** Cuántos meses suman (de 12). */
+  mesesConMeta: number;
+  /** Lo vendido en esos mismos meses del año anterior. null si falta alguno. */
+  ventasAnioPasado: number | null;
+  aumentoPct: number | null;
+  /** Margen bruto con los costos de hoy (suma de las sedes, últimos meses cerrados). */
+  margenBrutoPct: number | null;
+  /** Lo que se va en impuestos, en % de la venta (mismos meses): utilidad neta ≈ EBITDA − esto. */
+  impuestosPct: number | null;
+  /** Los meses cerrados que se usaron. */
+  baseMeses: string[];
 };
 
 export type ObjetivosAnio = {
@@ -44,11 +64,19 @@ export type ObjetivosAnio = {
   trimestres: MetasTrimestre[];
   /** «businessId|mes» → EBITDA del mes. */
   ebitda: Record<string, EbitdaMes>;
+  /** «businessId|mes» → venta de referencia, desde octubre del año anterior (para «mes anterior» y «último trimestre»). */
+  ventasRef: Record<string, VentaRef>;
+  resumen: ResumenAnio;
   /** false = falta la tabla metas_ebitda: se ve pero no se guarda. */
   guardable: boolean;
 };
 
-const mesMenosAnio = (mes: string) => `${Number(mes.slice(0, 4)) - 1}${mes.slice(4)}`;
+const r1 = (n: number) => Math.round(n * 10) / 10;
+const diasDelMes = (mes: string) => new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).getUTCDate();
+const mesMas = (mes: string, n: number) => {
+  const [a, m] = mes.split("-").map(Number);
+  return new Date(Date.UTC(a, m - 1 + n, 1)).toISOString().slice(0, 7);
+};
 
 /** EBITDA % real de un mes cerrado (null si no cerró o no hay Excel). */
 async function ebitdaReal(id: number, sede: string, mes: string, mesActual: string, hoy: string): Promise<number | null> {
@@ -66,27 +94,61 @@ export async function getObjetivosAnio(anio: number): Promise<{ ok: true; data: 
   if (!Number.isInteger(anio) || anio < PRIMER_ANIO || anio > ultimo) return { ok: false, error: "Año inválido." };
   try {
     const meses = mesesDelAnio(anio);
-    const [trimestres, metas, reales] = await Promise.all([
+    const ids = SEDES.map((s) => s.id);
+    // Desde octubre del año anterior: «mes anterior» de enero y «último trimestre» de enero a marzo.
+    const mesesRef = [mesMas(meses[0], -3), mesMas(meses[0], -2), mesMas(meses[0], -1), ...meses];
+    // Los últimos meses cerrados: margen bruto e impuestos de hoy.
+    const base = [mesMas(mesActual, -3), mesMas(mesActual, -2), mesMas(mesActual, -1)];
+    const [trimestres, metas, reales, metasVenta, manuales, cifrasBase] = await Promise.all([
       Promise.all([1, 2, 3, 4].map((q) => getMetasTrimestre(`${anio}-${q}`))),
-      metasEbitda(SEDES.map((s) => s.id), meses),
-      Promise.all(SEDES.flatMap((s) => meses.map(async (mes) => {
-        const [real, anioPasado] = await Promise.all([
-          ebitdaReal(s.id, s.nombre, mes, mesActual, hoy),
-          ebitdaReal(s.id, s.nombre, mesMenosAnio(mes), mesActual, hoy),
-        ]);
-        return [`${s.id}|${mes}`, { real, anioPasado }] as const;
-      }))),
+      metasEbitda(ids, meses),
+      Promise.all(SEDES.flatMap((s) => meses.map(async (mes) => [`${s.id}|${mes}`, await ebitdaReal(s.id, s.nombre, mes, mesActual, hoy)] as const))),
+      metasDeVentas(ids, mesesRef),
+      ventasAnioPasadoManual(ids, mesesRef),
+      Promise.all(SEDES.flatMap((s) => base.map((mes) => cifrasDeSedeEnMes(sql as never, s.id, s.nombre, mes, hoy)))),
     ]);
     const malo = trimestres.find((t) => !t.ok);
     if (malo && !malo.ok) return { ok: false, error: malo.error };
-    const ebitda: Record<string, EbitdaMes> = Object.fromEntries(reales.map(([k, r]) => [k, { meta: metas.metas.get(k) ?? null, ...r }]));
+    const tri = trimestres.map((t) => (t.ok ? t.data : null)).filter((t): t is MetasTrimestre => t !== null);
+    // El orden de las sedes en Objetivos: Centro, Fonavi, Atelier.
+    const orden = SEDES.map((x) => x.id);
+    for (const t of tri) t.sedes.sort((a, b) => orden.indexOf(a.businessId) - orden.indexOf(b.businessId));
+
+    // Venta de referencia: la real si el mes terminó (Byte; si no hay, la escrita a mano); si no, la meta.
+    const ventasRef: Record<string, VentaRef> = Object.fromEntries(await Promise.all(SEDES.flatMap((s) => mesesRef.map(async (mes) => {
+      const k = `${s.id}|${mes}`;
+      if (mes < mesActual) {
+        const c = await conciliacionVentas(s.id, `${mes}-01`, `${mes}-${String(diasDelMes(mes)).padStart(2, "0")}`);
+        if (c && c.totalVendido > 0) return [k, { monto: c.totalVendido, esMeta: false, estimado: false }] as const;
+        const m = manuales.get(k);
+        if (m) return [k, { monto: m.monto, esMeta: false, estimado: m.estimado }] as const;
+      }
+      return [k, { monto: metasVenta.get(claveMeta(s.id, mes))?.meta ?? null, esMeta: true, estimado: false }] as const;
+    }))));
+
+    // Resumen del año: solo los meses con meta en las tres sedes.
+    const celdas = tri.flatMap((t) => t.sedes.flatMap((s) => s.celdas));
+    const completos = meses.filter((m) => { const cs = celdas.filter((c) => c.mes === m); return cs.length === SEDES.length && cs.every((c) => c.meta !== null); });
+    const delMes = celdas.filter((c) => completos.includes(c.mes));
+    const ventasMeta = delMes.reduce((t, c) => t + (c.meta ?? 0), 0);
+    const ventasAnioPasado = delMes.every((c) => c.anioPasado.vendido !== null) ? delMes.reduce((t, c) => t + (c.anioPasado.vendido ?? 0), 0) : null;
+    const cerrados = cifrasBase.filter((c) => c.mesCompleto && c.conResultado && (c.ventas ?? 0) > 0);
+    const vBase = cerrados.reduce((t, c) => t + (c.ventas ?? 0), 0);
+    const resumen: ResumenAnio = {
+      ventasMeta, mesesConMeta: completos.length, ventasAnioPasado,
+      aumentoPct: ventasAnioPasado && ventasAnioPasado > 0 && completos.length > 0 ? Math.round(((ventasMeta - ventasAnioPasado) / ventasAnioPasado) * 10000) / 100 : null,
+      margenBrutoPct: vBase > 0 ? r1((cerrados.reduce((t, c) => t + (c.ventas ?? 0) - c.costos, 0) / vBase) * 100) : null,
+      impuestosPct: vBase > 0 ? r1((cerrados.reduce((t, c) => t + c.impuestos, 0) / vBase) * 100) : null,
+      baseMeses: [...new Set(cerrados.map((c) => c.mes))].sort(),
+    };
+
+    const ebitda: Record<string, EbitdaMes> = Object.fromEntries(reales.map(([k, real]) => [k, { meta: metas.metas.get(k) ?? null, real }]));
     return {
       ok: true,
       data: {
         anio, mesActual,
         anios: Array.from({ length: ultimo - PRIMER_ANIO + 1 }, (_, i) => PRIMER_ANIO + i),
-        trimestres: trimestres.map((t) => (t.ok ? t.data : null)).filter((t): t is MetasTrimestre => t !== null),
-        ebitda, guardable: metas.guardable,
+        trimestres: tri, ebitda, ventasRef, resumen, guardable: metas.guardable,
       },
     };
   } catch (e) {

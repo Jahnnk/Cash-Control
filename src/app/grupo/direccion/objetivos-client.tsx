@@ -1,66 +1,99 @@
 "use client";
 
 /**
- * Sistema de Dirección → Objetivos mensuales (antes «Plan del mes», 7-dic-2026). Pedido de Jahnn:
- *   1. Lo primero es el año, como un calendario.
- *   2. El mapa del año: meta de venta y de EBITDA de cada sede, mes a mes, agrupado por trimestre (abierto).
- *   3. Cada trimestre (plegado; abre el del mes que viene): cada mes contra el mismo mes del año anterior,
- *      venta (meta, vendido el año pasado, % de aumento) y EBITDA (meta, real del año pasado, puntos de más).
- *   4. Palancas: cómo llegar a la meta de EBITDA del mes (plegado).
- *   5. La escalera del EBITDA: sube parejo hasta la meta de diciembre; se ajusta mes a mes (plegado).
- *   6. Utilidad neta mes a mes y el editor de metas de venta (plegados, como antes).
+ * Sistema de Dirección → Objetivos mensuales (7-dic-2026, diseño de Jahnn con su imagen de referencia).
+ *   · Cabecera: título del año y el selector de año.
+ *   · Cuatro tarjetas: meta de ventas del año (vs el año anterior), meta de EBITDA de diciembre, margen bruto y
+ *     utilidad neta estimados (estas dos no tienen meta: salen de los costos de hoy y de la meta de EBITDA).
+ *   · «Comparar meta de ventas con»: mismo mes del año anterior, mes anterior o último trimestre. Si el mes de
+ *     referencia no tiene venta todavía, se compara contra su meta y lo dice.
+ *   · Pestañas de trimestre: sede por fila, mes por columna. Cada mes: venta de referencia, meta y % de aumento;
+ *     EBITDA objetivo, real y la diferencia en puntos.
+ *   · Ruta del EBITDA (tabla), progresión (gráfico) y notas.
+ *   · Debajo, plegados: palancas, escalera del EBITDA (editar), utilidad neta y metas de venta.
+ * El EBITDA objetivo NO usa el EBITDA de 2026 mes a mes: parte del acumulado de los últimos meses cerrados
+ * de cada sede y sube parejo hasta diciembre (lib/escalera-ebitda.ts).
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarDays, Loader2 } from "lucide-react";
+import { BarChart3, CalendarDays, Coins, Info, Loader2, Store, Target, TrendingUp, Table2 } from "lucide-react";
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { SeccionDesplegable } from "@/components/productos/ui";
 import { useToast } from "@/components/toast-provider";
 import { MetasVentasPlan } from "@/app/grupo/incentivos/metas-ventas-plan";
 import { PlanDelMesPalancas } from "./plan-del-mes";
 import { SeccionUtilidad } from "./metas-client";
-import { getUtilidadNetaMeses, type CeldaMetaVentas, type MetasTrimestre, type UtilidadMeses } from "@/app/actions/metas-empresa";
+import { getUtilidadNetaMeses, type CeldaMetaVentas, type UtilidadMeses } from "@/app/actions/metas-empresa";
 import {
   getObjetivosAnio, getPartidasEscalera, guardarMetasEbitda,
   type EbitdaMes, type ObjetivosAnio, type PartidaEscalera,
 } from "@/app/actions/objetivos";
 import { diferenciaPuntos, escaleraEbitda, mesesDelAnio, pasoMensual } from "@/lib/escalera-ebitda";
-import type { TonoMeta } from "@/lib/metas-avance";
 
 const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 const MESES_CORTOS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
-const INICIALES = ["E", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
 const nombreMes = (mes: string) => MESES[Number(mes.slice(5, 7)) - 1];
-const mesCorto = (mes: string) => `${MESES_CORTOS[Number(mes.slice(5, 7)) - 1]} ${mes.slice(0, 4)}`;
+const corto = (mes: string) => MESES_CORTOS[Number(mes.slice(5, 7)) - 1];
+const mesCorto = (mes: string) => `${corto(mes)} ${mes.slice(2, 4)}`;
 const soles = (n: number) => `${n < 0 ? "−" : ""}S/ ${Math.round(Math.abs(n)).toLocaleString("es-PE")}`;
-/** Con céntimos: las dos cifras que se comparan (meta y lo vendido el año pasado). */
+/** Con céntimos: las cifras que se comparan. */
 const soles2 = (n: number) => `${n < 0 ? "−" : ""}S/ ${Math.abs(n).toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const pct1 = (n: number) => `${n < 0 ? "−" : ""}${Math.abs(n).toFixed(1)}%`;
-/** «+14.87%»: el aumento de la meta de venta, con dos decimales. */
-const aumento = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(2)}%`;
+const aumento = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(1)}%`;
 const puntos = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(1)} pts`;
+const hoyLima = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
+const mesMas = (mes: string, n: number) => {
+  const [a, m] = mes.split("-").map(Number);
+  return new Date(Date.UTC(a, m - 1 + n, 1)).toISOString().slice(0, 7);
+};
 /** Atelier (1) y Fonavi (2) se separaron en marzo 2026: antes de abril 2026 no hay venta de cada una por separado. */
 const eranUnaSola = (businessId: number, mes: string) => (businessId === 1 || businessId === 2) && mes < "2026-04";
-const hoyLima = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
-const mesSiguiente = (mes: string) => {
-  const [a, m] = mes.split("-").map(Number);
-  return m === 12 ? `${a + 1}-01` : `${a}-${String(m + 1).padStart(2, "0")}`;
+
+/** Colores de cada sede: la ficha de la fila y su línea en el gráfico. */
+const COLOR_SEDE: Record<number, { ficha: string; icono: string; linea: string }> = {
+  3: { ficha: "bg-emerald-50", icono: "text-[#004C40]", linea: "#004C40" },
+  2: { ficha: "bg-orange-50", icono: "text-[#B7791F]", linea: "#C8913A" },
+  1: { ficha: "bg-sky-50", icono: "text-[#2B6CB0]", linea: "#2B6CB0" },
 };
 
-const TONO: Record<TonoMeta, { texto: string; barra: string; chip: string; palabra: string }> = {
-  bien: { texto: "text-emerald-700", barra: "bg-emerald-600", chip: "bg-emerald-50 text-emerald-700", palabra: "Al ritmo" },
-  ojo: { texto: "text-amber-700", barra: "bg-amber-500", chip: "bg-amber-50 text-amber-700", palabra: "Un poco atrás" },
-  mal: { texto: "text-red-700", barra: "bg-red-500", chip: "bg-red-50 text-red-700", palabra: "Atrás" },
-  neutro: { texto: "text-gray-700", barra: "bg-primary", chip: "bg-gray-100 text-gray-600", palabra: "" },
-};
+type Comparar = "anio" | "mes" | "trimestre";
+const COMPARAR: { id: Comparar; nombre: string; icono: typeof CalendarDays }[] = [
+  { id: "anio", nombre: "Mismo mes del año anterior", icono: CalendarDays },
+  { id: "mes", nombre: "Mes anterior", icono: BarChart3 },
+  { id: "trimestre", nombre: "Último trimestre", icono: BarChart3 },
+];
 
-const SIN_EBITDA: EbitdaMes = { meta: null, real: null, anioPasado: null };
+/** La venta contra la que se compara la meta de un mes. */
+type Referencia = { etiqueta: string; monto: number | null; esMeta: boolean; estimado: boolean };
+
+function referencia(datos: ObjetivosAnio, c: CeldaMetaVentas, businessId: number, modo: Comparar): Referencia {
+  if (modo === "anio") {
+    return { etiqueta: `Ventas ${c.anioPasado.mes.slice(0, 4)}`, monto: c.anioPasado.vendido, esMeta: false, estimado: c.anioPasado.estimado };
+  }
+  if (modo === "mes") {
+    const m = mesMas(c.mes, -1);
+    const r = datos.ventasRef[`${businessId}|${m}`];
+    return { etiqueta: `${r?.esMeta ? "Meta" : "Ventas"} ${mesCorto(m)}`, monto: r?.monto ?? null, esMeta: r?.esMeta ?? false, estimado: r?.estimado ?? false };
+  }
+  const tres = [-3, -2, -1].map((n) => datos.ventasRef[`${businessId}|${mesMas(c.mes, n)}`]);
+  const monto = tres.every((r) => r?.monto != null) ? tres.reduce((t, r) => t + (r!.monto ?? 0), 0) / 3 : null;
+  return {
+    etiqueta: `Prom. ${corto(mesMas(c.mes, -3))}–${corto(mesMas(c.mes, -1))}`,
+    monto, esMeta: tres.some((r) => r?.esMeta), estimado: tres.some((r) => r?.estimado),
+  };
+}
+
+const SIN_EBITDA: EbitdaMes = { meta: null, real: null };
 
 export function ObjetivosClient() {
+  const mesActual = hoyLima().slice(0, 7);
   // Por defecto, el año del mes que viene (en diciembre ya se mira el año siguiente).
-  const [anio, setAnio] = useState(() => Number(mesSiguiente(hoyLima().slice(0, 7)).slice(0, 4)));
+  const [anio, setAnio] = useState(() => Number(mesMas(mesActual, 1).slice(0, 4)));
   const [datos, setDatos] = useState<ObjetivosAnio | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [utilidad, setUtilidad] = useState<UtilidadMeses | null | "error">(null);
+  const [comparar, setComparar] = useState<Comparar>("anio");
+  const [trimestre, setTrimestre] = useState<number | null>(null);
   // Cambia cuando se guarda algo: los hijos que leen sus propios datos vuelven a leer.
   const [version, setVersion] = useState(0);
 
@@ -79,22 +112,48 @@ export function ObjetivosClient() {
   }, [anio]);
 
   useEffect(() => {
-    getUtilidadNetaMeses(hoyLima().slice(0, 7), 6).then((r) => setUtilidad(r.ok ? r.data : "error")).catch(() => setUtilidad("error"));
-  }, []);
+    getUtilidadNetaMeses(mesActual, 6).then((r) => setUtilidad(r.ok ? r.data : "error")).catch(() => setUtilidad("error"));
+  }, [mesActual]);
 
   const actual = datos?.anio === anio ? datos : null;
   const recargar = () => { void cargar(anio); setVersion((v) => v + 1); };
+  // El trimestre que se abre: el del mes que viene si cae en el año; si no, el primero.
+  const proximo = mesMas(mesActual, 1);
+  const qActiva = trimestre ?? (Number(proximo.slice(0, 4)) === anio ? Math.floor((Number(proximo.slice(5, 7)) - 1) / 3) + 1 : 1);
 
   return (
     <div className="space-y-4">
-      <SelectorAnio anio={anio} anios={datos?.anios ?? [anio - 1, anio]} mesActual={hoyLima().slice(0, 7)} onElegir={setAnio} />
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <Target className="w-8 h-8 text-[#098B5F] mt-0.5" />
+          <div>
+            <h1 className="text-2xl font-bold text-gray-900">Objetivos Mensuales {anio}</h1>
+            <p className="text-sm text-gray-600">Plan de ventas y rentabilidad por trimestre, mes y sede.</p>
+          </div>
+        </div>
+        <label className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 shadow-sm">
+          <CalendarDays className="w-4 h-4 text-gray-600" />
+          <span className="text-sm text-gray-600">Año</span>
+          <select value={anio} onChange={(e) => { setAnio(Number(e.target.value)); setTrimestre(null); }}
+            className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-lg font-bold text-gray-900">
+            {(datos?.anios ?? [anio - 1, anio]).map((a) => <option key={a} value={a}>{a}</option>)}
+          </select>
+        </label>
+      </header>
 
       {error && <p className="text-sm text-red-600">{error}</p>}
-      {!actual && !error && <div className="h-64 rounded-2xl bg-gray-50 motion-safe:animate-pulse" aria-label="Cargando los objetivos" />}
+      {!actual && !error && <div className="h-96 rounded-2xl bg-gray-50 motion-safe:animate-pulse" aria-label="Cargando los objetivos" />}
       {actual && (
         <>
-          <MapaDelAnio datos={actual} />
-          {actual.trimestres.map((t) => <Trimestre key={t.trimestre} t={t} datos={actual} />)}
+          <TarjetasDelAnio datos={actual} />
+          <BarraComparar valor={comparar} onCambio={setComparar} />
+          <PestanasTrimestre anio={anio} activa={qActiva} onElegir={setTrimestre} />
+          <GrillaTrimestre datos={actual} q={qActiva} comparar={comparar} />
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <RutaEbitda datos={actual} />
+            <ProgresionEbitda datos={actual} />
+            <NotasCriterios datos={actual} comparar={comparar} />
+          </div>
         </>
       )}
 
@@ -106,242 +165,285 @@ export function ObjetivosClient() {
   );
 }
 
-/** El año, como una hoja de calendario: el año grande y sus doce meses (pasados en gris, el de hoy marcado). */
-function SelectorAnio({ anio, anios, mesActual, onElegir }: { anio: number; anios: number[]; mesActual: string; onElegir: (a: number) => void }) {
+function Tarjeta({ icono: Icono, titulo, valor, chip, pie }: { icono: typeof Target; titulo: string; valor: string; chip?: React.ReactNode; pie: React.ReactNode }) {
   return (
-    <section className="bg-white rounded-2xl border border-gray-200/80 p-4 sm:p-5">
-      <div className="flex items-center gap-2 text-gray-900">
-        <CalendarDays className="w-4 h-4 text-primary" />
-        <h2 className="text-[15px] font-semibold">Elige el año</h2>
+    <div className="flex items-start gap-3 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+      <Icono className="w-8 h-8 shrink-0 text-[#098B5F]" />
+      <div className="min-w-0">
+        <p className="text-sm font-semibold text-gray-900">{titulo}</p>
+        <p className="mt-0.5 flex flex-wrap items-center gap-2 text-2xl font-bold text-[#004C40] tabular-nums">{valor}{chip}</p>
+        <p className="text-xs text-gray-600">{pie}</p>
       </div>
-      <div className="mt-3 flex flex-wrap gap-3" role="radiogroup" aria-label="Año">
-        {anios.map((a) => {
-          const activo = a === anio;
-          return (
-            <button key={a} type="button" role="radio" aria-checked={activo} onClick={() => onElegir(a)}
-              className={`w-44 rounded-xl border text-left overflow-hidden transition-colors ${activo ? "border-primary ring-2 ring-primary/30" : "border-gray-200 hover:border-gray-300"}`}>
-              <div className={`px-3 py-1.5 text-sm font-semibold tabular-nums ${activo ? "bg-primary text-white" : "bg-gray-100 text-gray-800"}`}>{a}</div>
-              <div className="grid grid-cols-6 gap-1 p-2">
-                {INICIALES.map((ini, i) => {
-                  const mes = `${a}-${String(i + 1).padStart(2, "0")}`;
-                  const hoy = mes === mesActual;
-                  return (
-                    <span key={i} className={`text-[10px] text-center rounded py-0.5 tabular-nums ${hoy ? "bg-primary/15 text-primary font-semibold" : mes < mesActual ? "text-gray-300" : "text-gray-600"}`}>
-                      {ini}
-                    </span>
-                  );
-                })}
-              </div>
-            </button>
-          );
-        })}
+    </div>
+  );
+}
+
+function TarjetasDelAnio({ datos }: { datos: ObjetivosAnio }) {
+  const r = datos.resumen;
+  const sedes = datos.trimestres[0]?.sedes ?? [];
+  const dic = `${datos.anio}-12`;
+  const finales = sedes.map((s) => ({ sede: s.sede, meta: datos.ebitda[`${s.businessId}|${dic}`]?.meta ?? null }));
+  // La meta de diciembre más repetida va grande; las demás, al pie.
+  const conteo = new Map<number, string[]>();
+  for (const f of finales) if (f.meta !== null) conteo.set(f.meta, [...(conteo.get(f.meta) ?? []), f.sede]);
+  const principal = [...conteo.entries()].sort((a, b) => b[1].length - a[1].length || b[0] - a[0])[0];
+  const otras = [...conteo.entries()].filter(([v]) => v !== principal?.[0]);
+  // Utilidad neta estimada: el promedio de las metas de EBITDA del año menos lo que hoy se va en impuestos.
+  const metasAnio = sedes.flatMap((s) => mesesDelAnio(datos.anio).map((m) => datos.ebitda[`${s.businessId}|${m}`]?.meta ?? null)).filter((x): x is number => x !== null);
+  const ebitdaProm = metasAnio.length > 0 ? metasAnio.reduce((t, x) => t + x, 0) / metasAnio.length : null;
+  const utilidad = ebitdaProm !== null && r.impuestosPct !== null ? ebitdaProm - r.impuestosPct : null;
+  const rango = r.baseMeses.length > 0 ? `${corto(r.baseMeses[0])}–${corto(r.baseMeses.at(-1)!)}` : "";
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+      <Tarjeta icono={BarChart3} titulo={`Meta de Ventas ${datos.anio}`}
+        valor={r.mesesConMeta > 0 ? soles(r.ventasMeta) : "Sin metas"}
+        chip={r.aumentoPct !== null && (
+          <span className={`rounded-md px-1.5 py-0.5 text-sm font-semibold ${r.aumentoPct >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>{aumento(r.aumentoPct)}</span>
+        )}
+        pie={r.mesesConMeta === 12 ? `vs. ${datos.anio - 1} (mismos meses)` : `${r.mesesConMeta} de 12 meses con meta · vs. ${datos.anio - 1} (mismos meses)`} />
+      <Tarjeta icono={Coins} titulo="Meta EBITDA anual"
+        valor={principal ? pct1(principal[0]) : "Sin meta"}
+        pie={principal ? <>{principal[1].join(" y ")} · Diciembre {datos.anio}{otras.map(([v, ss]) => <span key={v}> · {ss.join(" y ")} {pct1(v)}</span>)}</> : "Escribe la escalera más abajo."} />
+      <Tarjeta icono={Target} titulo="Margen Bruto"
+        valor={r.margenBrutoPct !== null ? pct1(r.margenBrutoPct) : "—"}
+        pie={`estimado: costos de hoy (${rango})`} />
+      <Tarjeta icono={TrendingUp} titulo="Utilidad Neta estimada"
+        valor={utilidad !== null ? pct1(utilidad) : "—"}
+        pie="promedio anual: meta de EBITDA − impuestos de hoy" />
+    </div>
+  );
+}
+
+function BarraComparar({ valor, onCambio }: { valor: Comparar; onCambio: (c: Comparar) => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-gray-200 bg-white p-2 pl-4">
+      <span className="text-sm font-semibold text-gray-900">Comparar meta de ventas con:</span>
+      <div className="flex flex-1 flex-wrap gap-1" role="radiogroup" aria-label="Comparar meta de ventas con">
+        {COMPARAR.map(({ id, nombre, icono: Icono }) => (
+          <button key={id} type="button" role="radio" aria-checked={valor === id} onClick={() => onCambio(id)}
+            className={`flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-medium transition-colors ${valor === id ? "bg-[#004C40] text-white" : "text-gray-700 hover:bg-gray-50"}`}>
+            <Icono className="w-4 h-4" />{nombre}
+          </button>
+        ))}
       </div>
+    </div>
+  );
+}
+
+function PestanasTrimestre({ anio, activa, onElegir }: { anio: number; activa: number; onElegir: (q: number) => void }) {
+  return (
+    <div className="grid grid-cols-2 md:grid-cols-4 gap-1 rounded-2xl border border-gray-200 bg-white p-1" role="tablist" aria-label="Trimestre">
+      {[1, 2, 3, 4].map((q) => {
+        const a = q === activa;
+        return (
+          <button key={q} type="button" role="tab" aria-selected={a} onClick={() => onElegir(q)}
+            className={`rounded-xl px-3 py-2 text-center transition-colors ${a ? "bg-[#004C40] text-white" : "text-gray-800 hover:bg-gray-50"}`}>
+            <span className="block text-base font-bold">{q}.{q === 1 || q === 3 ? "er" : q === 2 ? "º" : "º"} Trimestre</span>
+            <span className={`block text-xs ${a ? "text-white/80" : "text-gray-500"}`}>{MESES[(q - 1) * 3]} – {MESES[(q - 1) * 3 + 2]} {anio}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function GrillaTrimestre({ datos, q, comparar }: { datos: ObjetivosAnio; q: number; comparar: Comparar }) {
+  const t = datos.trimestres[q - 1];
+  if (!t) return null;
+  return (
+    <div className="overflow-x-auto -mx-1 px-1">
+      <div className="grid min-w-[56rem] grid-cols-[9rem_repeat(3,minmax(0,1fr))] gap-2">
+        <div className="rounded-xl bg-gray-100 px-3 py-2 text-sm font-semibold text-gray-800">Sede</div>
+        {t.meses.map((m) => (
+          <div key={m} className={`rounded-xl px-3 py-2 text-center text-base font-semibold text-white ${m === datos.mesActual ? "bg-[#098B5F]" : "bg-[#004C40]"}`}>
+            {nombreMes(m)} {m.slice(0, 4)}{m === datos.mesActual && <span className="ml-1 text-xs font-normal">(en curso)</span>}
+          </div>
+        ))}
+        {t.sedes.map((s) => (
+          <FilaSede key={s.businessId} s={s} datos={datos} comparar={comparar} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function FilaSede({ s, datos, comparar }: { s: ObjetivosAnio["trimestres"][number]["sedes"][number]; datos: ObjetivosAnio; comparar: Comparar }) {
+  const color = COLOR_SEDE[s.businessId] ?? COLOR_SEDE[3];
+  return (
+    <>
+      <div className={`flex items-center gap-2 rounded-xl px-3 py-3 ${color.ficha}`}>
+        <Store className={`w-6 h-6 ${color.icono}`} />
+        <span className="text-lg font-bold text-gray-900">{s.sede}</span>
+      </div>
+      {s.celdas.map((c) => (
+        <CeldaMes key={c.mes} c={c} businessId={s.businessId} r={referencia(datos, c, s.businessId, comparar)}
+          e={datos.ebitda[`${s.businessId}|${c.mes}`] ?? SIN_EBITDA} />
+      ))}
+    </>
+  );
+}
+
+/** Un mes de una sede: arriba la venta (referencia, meta y %), abajo el EBITDA (real, objetivo y diferencia). */
+function CeldaMes({ c, businessId, r, e }: { c: CeldaMetaVentas; businessId: number; r: Referencia; e: EbitdaMes }) {
+  const sube = c.meta !== null && r.monto !== null && r.monto > 0 ? ((c.meta - r.monto) / r.monto) * 100 : null;
+  const dif = diferenciaPuntos(e.real, e.meta);
+  const sinRef = r.monto === null && eranUnaSola(businessId, c.anioPasado.mes) && !r.esMeta;
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white p-3 shadow-sm">
+      <div className="grid grid-cols-[1fr_1fr_auto] items-start gap-2">
+        <div className="min-w-0">
+          <p className="text-[11px] text-gray-600 truncate">{r.etiqueta}</p>
+          <p className="text-sm font-bold text-gray-900 tabular-nums" title={r.esMeta ? "Ese mes todavía no tiene venta: se compara con su meta." : undefined}>
+            {r.monto !== null ? `${r.estimado ? "≈ " : ""}${soles2(r.monto)}` : "—"}
+          </p>
+        </div>
+        <div className="min-w-0">
+          <p className="text-[11px] text-gray-600">Meta {c.mes.slice(0, 4)}</p>
+          <p className="text-sm font-bold text-gray-900 tabular-nums">{c.meta !== null ? soles2(c.meta) : "sin meta"}</p>
+        </div>
+        {sube !== null ? (
+          <span className={`rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums ${sube >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>
+            {sube >= 0 ? "↑" : "↓"} {aumento(sube)}
+          </span>
+        ) : <span />}
+      </div>
+      {(r.esMeta || r.estimado || sinRef) && (
+        <p className="mt-0.5 text-[10px] text-gray-400 leading-snug">
+          {sinRef ? "Atelier y Fonavi eran una sola empresa." : r.esMeta ? "vs meta: ese mes aún no tiene venta." : "≈ estimado: Atelier y Fonavi eran una sola empresa."}
+        </p>
+      )}
+      {c.estado !== "futuro" && c.meta !== null && (
+        <p className="mt-1 text-[11px] text-gray-600 tabular-nums">
+          Vendido: <b className="text-gray-900">{soles(c.vendido)}</b>{c.pct !== null && <> · {Math.round(c.pct)}% de la meta</>}
+        </p>
+      )}
+      <div className="mt-2 grid grid-cols-[1fr_1fr_auto] items-end gap-2 border-t border-gray-100 pt-2">
+        <div>
+          <p className="text-[11px] text-gray-600">EBITDA real</p>
+          <p className="text-sm font-bold text-gray-900 tabular-nums" title={e.real === null ? "Se llena cuando el mes cierra con el Excel." : undefined}>
+            {e.real !== null ? pct1(e.real) : "—"}
+          </p>
+        </div>
+        <div>
+          <p className="text-[11px] text-gray-600">EBITDA objetivo</p>
+          <p className="inline-block rounded-md bg-emerald-50 px-1.5 text-base font-bold text-[#004C40] tabular-nums">{e.meta !== null ? pct1(e.meta) : "sin meta"}</p>
+        </div>
+        {dif !== null ? (
+          <span className={`rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums ${dif >= -0.1 ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`} title="Real − objetivo">
+            {puntos(dif)}
+          </span>
+        ) : <span />}
+      </div>
+    </div>
+  );
+}
+
+function Caja({ icono: Icono, titulo, children }: { icono: typeof Target; titulo: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm min-w-0">
+      <h2 className="flex items-center gap-2 text-base font-semibold text-gray-900"><Icono className="w-5 h-5 text-[#004C40]" />{titulo}</h2>
+      <div className="mt-3">{children}</div>
     </section>
   );
 }
 
-/** Todo el año de un vistazo: por sede, la meta de venta (y su % contra el año pasado) y la meta de EBITDA. */
-function MapaDelAnio({ datos }: { datos: ObjetivosAnio }) {
+function RutaEbitda({ datos }: { datos: ObjetivosAnio }) {
   const sedes = datos.trimestres[0]?.sedes ?? [];
-  const celda = (businessId: number, mes: string): CeldaMetaVentas | undefined =>
-    datos.trimestres.flatMap((t) => t.sedes).find((s) => s.businessId === businessId)?.celdas.find((c) => c.mes === mes);
   const meses = mesesDelAnio(datos.anio);
   return (
-    <section className="bg-white rounded-2xl border border-gray-200/80 p-4 sm:p-6">
-      <h2 className="text-[15px] font-semibold text-gray-900">Objetivos {datos.anio}</h2>
-      <p className="text-xs text-gray-500 mt-1">En cada mes: la meta de venta, cuánto sube contra el mismo mes del año anterior y la meta de EBITDA.</p>
-      <div className="mt-4 overflow-x-auto -mx-1">
-        <table className="w-full min-w-[60rem] text-xs tabular-nums border-separate border-spacing-0">
-          <thead>
-            <tr>
-              <th className="sticky left-0 bg-white" />
-              {[1, 2, 3, 4].map((q) => (
-                <th key={q} colSpan={3} className="px-1 pb-1">
-                  <span className="block rounded-md bg-gray-100 py-1 text-[11px] font-semibold text-gray-700">Trimestre {q}</span>
-                </th>
-              ))}
-            </tr>
-            <tr className="text-gray-500">
-              <th className="sticky left-0 bg-white text-left font-medium py-1.5 px-1">Sede</th>
-              {meses.map((m) => (
-                <th key={m} className={`font-medium py-1.5 px-1 text-center ${m === datos.mesActual ? "text-primary" : ""}`}>{MESES_CORTOS[Number(m.slice(5, 7)) - 1]}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {sedes.map((s) => (
-              <tr key={s.businessId}>
-                <td className="sticky left-0 bg-white py-2 pr-2 pl-1 font-semibold text-gray-900 border-t border-gray-100 align-top">{s.sede}</td>
-                {meses.map((m) => {
-                  const c = celda(s.businessId, m);
+    <Caja icono={Table2} titulo={`Ruta del EBITDA objetivo ${datos.anio} (por sede)`}>
+      <table className="w-full text-xs tabular-nums">
+        <thead>
+          <tr className="bg-gray-50 text-gray-700">
+            <th className="py-1.5 px-2 text-left font-semibold">Mes</th>
+            {sedes.map((s) => <th key={s.businessId} className={`py-1.5 px-2 text-center font-semibold ${COLOR_SEDE[s.businessId]?.ficha ?? ""}`}>{s.sede}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {meses.map((m, i) => {
+            const ultimo = i === meses.length - 1;
+            return (
+              <tr key={m} className={ultimo ? "bg-emerald-50 font-bold text-[#004C40]" : "border-t border-gray-100"}>
+                <td className="py-1 px-2">{corto(m)}</td>
+                {sedes.map((s) => {
                   const e = datos.ebitda[`${s.businessId}|${m}`] ?? SIN_EBITDA;
-                  const llego = e.real !== null && e.meta !== null ? e.real >= e.meta - 0.1 : null;
                   return (
-                    <td key={m} className={`py-2 px-1 text-center border-t border-gray-100 align-top ${m === datos.mesActual ? "bg-primary/5" : ""}`}>
-                      <span className="block font-semibold text-gray-900">{c?.meta != null ? `S/ ${(c.meta / 1000).toLocaleString("es-PE", { maximumFractionDigits: 1 })}k` : "—"}</span>
-                      {c?.aumentoPct != null
-                        ? <span className={`block text-[10px] ${c.aumentoPct >= 0 ? "text-emerald-700" : "text-red-700"}`}>{c.anioPasado.estimado ? "≈" : ""}{aumento(c.aumentoPct)}</span>
-                        : <span className="block text-[10px] text-gray-300">—</span>}
-                      {e.meta !== null ? (
-                        <span className={`mt-1 inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ${llego === true ? "bg-emerald-50 text-emerald-700" : llego === false ? "bg-red-50 text-red-700" : "bg-primary/10 text-primary"}`}
-                          title={e.real !== null ? `Real: ${pct1(e.real)}` : "Meta de EBITDA"}>
-                          {pct1(e.meta)}
-                        </span>
-                      ) : <span className="mt-1 block text-[10px] text-gray-300">sin meta</span>}
+                    <td key={s.businessId} className="py-1 px-2 text-center" title={e.real !== null ? `Real: ${pct1(e.real)}` : undefined}>
+                      {e.meta !== null ? pct1(e.meta) : "—"}
+                      {e.real !== null && <span className={`ml-1 text-[10px] ${e.meta !== null && e.real < e.meta - 0.1 ? "text-red-600" : "text-emerald-700"}`}>({pct1(e.real)})</span>}
                     </td>
                   );
                 })}
               </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="mt-2 text-[11px] text-gray-500">Entre paréntesis: el EBITDA real, cuando el mes ya cerró.</p>
+    </Caja>
+  );
+}
+
+function ProgresionEbitda({ datos }: { datos: ObjetivosAnio }) {
+  const sedes = datos.trimestres[0]?.sedes ?? [];
+  const meses = mesesDelAnio(datos.anio);
+  const filas = meses.map((m) => ({
+    mes: corto(m),
+    ...Object.fromEntries(sedes.map((s) => [s.sede, datos.ebitda[`${s.businessId}|${m}`]?.meta ?? null])),
+  }));
+  const valores = filas.flatMap((f) => sedes.map((s) => (f as Record<string, number | null | string>)[s.sede])).filter((v): v is number => typeof v === "number");
+  const min = valores.length ? Math.floor(Math.min(...valores, 0) / 5) * 5 : 0;
+  const max = valores.length ? Math.ceil(Math.max(...valores) / 5) * 5 : 30;
+  return (
+    <Caja icono={TrendingUp} titulo="Progresión del EBITDA objetivo">
+      <div className="h-72" role="img" aria-label="Gráfico: meta de EBITDA de cada sede, mes a mes">
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart data={filas} margin={{ top: 8, right: 12, bottom: 0, left: -12 }}>
+            <CartesianGrid stroke="#e5e7eb" vertical={false} />
+            <XAxis dataKey="mes" tick={{ fontSize: 11, fill: "#6b7280" }} tickLine={false} axisLine={{ stroke: "#e5e7eb" }} />
+            <YAxis domain={[min, max]} tickFormatter={(v: number) => `${v}%`} tick={{ fontSize: 11, fill: "#6b7280" }} tickLine={false} axisLine={false} />
+            <Tooltip formatter={(v) => (typeof v === "number" ? pct1(v) : "—")} />
+            {sedes.map((s) => (
+              <Line key={s.businessId} type="linear" dataKey={s.sede} stroke={COLOR_SEDE[s.businessId]?.linea ?? "#004C40"} strokeWidth={2.5}
+                dot={{ r: 3, fill: "#fff", strokeWidth: 2 }} connectNulls isAnimationActive={false} />
             ))}
-          </tbody>
-        </table>
+          </LineChart>
+        </ResponsiveContainer>
       </div>
-      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-gray-500">
-        <span><b className="text-gray-800">S/ 41.5k</b> = meta de venta</span>
-        <span><b className="text-emerald-700">+5.10%</b> = sube contra el mismo mes del año anterior (≈ = estimado)</span>
-        <span><span className="rounded px-1 bg-primary/10 text-primary font-semibold">16.1%</span> = meta de EBITDA; verde = llegó, rojo = no llegó</span>
+      <div className="mt-1 flex flex-wrap justify-center gap-4 text-xs text-gray-700">
+        {sedes.map((s) => {
+          const fin = datos.ebitda[`${s.businessId}|${meses[11]}`]?.meta ?? null;
+          return (
+            <span key={s.businessId} className="inline-flex items-center gap-1.5">
+              <span className="inline-block h-0.5 w-5 rounded" style={{ background: COLOR_SEDE[s.businessId]?.linea }} />
+              {s.sede}{fin !== null && <b className="tabular-nums">· {pct1(fin)} en dic.</b>}
+            </span>
+          );
+        })}
       </div>
-    </section>
+    </Caja>
   );
 }
 
-function Trimestre({ t, datos }: { t: MetasTrimestre; datos: ObjetivosAnio }) {
-  const q = Number(t.trimestre.slice(5));
-  const proximo = mesSiguiente(datos.mesActual);
-  // Abre solo el trimestre del mes que viene: lo demás, a demanda.
-  const abierta = t.meses.includes(proximo);
-  const resumen = (
-    <p className="text-xs text-gray-600 tabular-nums">
-      {t.sedes.map((s, i) => {
-        const fin = datos.ebitda[`${s.businessId}|${t.meses[2]}`]?.meta ?? null;
-        return (
-          <span key={s.businessId}>
-            {i > 0 && " · "}{s.sede} {s.total.meta !== null ? <b className="text-gray-900">{soles(s.total.meta)}</b> : "sin meta"}
-            {s.total.aumentoPct !== null && <span className={s.total.aumentoPct >= 0 ? "text-emerald-700" : "text-red-700"}> {aumento(s.total.aumentoPct)}</span>}
-            {fin !== null && <span className="text-primary"> · EBITDA {pct1(fin)}</span>}
-          </span>
-        );
-      })}
-    </p>
-  );
+function NotasCriterios({ datos, comparar }: { datos: ObjetivosAnio; comparar: Comparar }) {
+  const texto: Record<Comparar, string> = {
+    anio: "Ventas: se compara con el mismo mes del año anterior. Considera la estacionalidad del negocio.",
+    mes: "Ventas: se compara con el mes anterior. Si ese mes todavía no tiene venta, con su meta.",
+    trimestre: "Ventas: se compara con el promedio de los tres meses anteriores. Si alguno no tiene venta, entra su meta.",
+  };
+  const rango = datos.resumen.baseMeses.length > 0 ? `${corto(datos.resumen.baseMeses[0])}–${corto(datos.resumen.baseMeses.at(-1)!)}` : "los últimos meses";
   return (
-    <SeccionDesplegable
-      titulo={`Trimestre ${q} · ${MESES[Number(t.meses[0].slice(5, 7)) - 1]} a ${MESES[Number(t.meses[2].slice(5, 7)) - 1]} ${t.trimestre.slice(0, 4)}`}
-      subtitulo="Cada mes contra el mismo mes del año anterior: la venta y el EBITDA."
-      resumen={resumen}
-      abiertaAlInicio={abierta}
-    >
-      <div className="px-4 pb-4 sm:px-6 sm:pb-6 space-y-3">
-        {t.sedes.map((s) => (
-          <article key={s.businessId} className="rounded-xl border border-gray-200 p-3 sm:p-4">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-              <h3 className="text-sm font-semibold text-gray-900">{s.sede}</h3>
-              <p className="text-xs text-gray-600 tabular-nums">
-                Meta del trimestre: {s.total.meta !== null ? <b className="text-gray-900">{soles(s.total.meta)}</b> : "falta la meta de algún mes"}
-                {s.total.aumentoPct !== null && s.total.anioPasado !== null && (
-                  <> · <b className={s.total.aumentoPct >= 0 ? "text-emerald-700" : "text-red-700"}>{aumento(s.total.aumentoPct)}</b> vs {s.total.anioPasadoEstimado ? "≈ " : ""}{soles(s.total.anioPasado)}</>
-                )}
-              </p>
-            </div>
-            <div className="mt-3 grid grid-cols-1 md:grid-cols-3 gap-2">
-              {s.celdas.map((c) => (
-                <CeldaObjetivo key={c.mes} c={c} businessId={s.businessId} e={datos.ebitda[`${s.businessId}|${c.mes}`] ?? SIN_EBITDA} />
-              ))}
-            </div>
-          </article>
-        ))}
-      </div>
-    </SeccionDesplegable>
-  );
-}
-
-/** Un mes de una sede: venta y EBITDA, cada uno «meta de este año vs el mismo mes del año pasado». */
-function CeldaObjetivo({ c, businessId, e }: { c: CeldaMetaVentas; businessId: number; e: EbitdaMes }) {
-  const tono = TONO[c.tono];
-  const enCurso = c.estado === "en_curso";
-  const antes = mesCorto(c.anioPasado.mes);
-  const ahora = mesCorto(c.mes);
-  const subeEbitda = diferenciaPuntos(e.meta, e.anioPasado);
-  const contraMeta = diferenciaPuntos(e.real, e.meta);
-  return (
-    <div className={`rounded-lg p-3 ${enCurso ? "bg-primary/5 ring-1 ring-primary/30" : "bg-gray-50"}`}>
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-semibold text-gray-900">{nombreMes(c.mes)}</span>
-        {c.estado === "futuro"
-          ? <span className="text-[10px] uppercase text-gray-400">Por empezar</span>
-          : c.tono !== "neutro" && <span className={`text-[10px] font-semibold rounded-full px-1.5 py-0.5 ${tono.chip}`}>{enCurso ? tono.palabra : c.tono === "bien" ? "Cumplida" : "No llegó"}</span>}
-      </div>
-
-      {/* Venta */}
-      <p className="mt-2 text-[10px] font-semibold uppercase tracking-wide text-gray-400">Venta</p>
-      <dl className="mt-0.5 space-y-0.5 text-xs tabular-nums">
-        <div className="flex justify-between gap-2"><dt className="text-gray-500">Meta {ahora}</dt><dd className="font-semibold text-gray-900">{c.meta !== null ? soles2(c.meta) : "sin meta"}</dd></div>
-        <div className="flex justify-between gap-2">
-          <dt className="text-gray-500">Vendido {antes}</dt>
-          <dd className="text-gray-700" title={c.anioPasado.nota ?? undefined}>
-            {c.anioPasado.vendido !== null ? `${c.anioPasado.estimado ? "≈ " : ""}${soles2(c.anioPasado.vendido)}` : "—"}
-          </dd>
-        </div>
-      </dl>
-      {c.aumentoPct !== null ? (
-        <p className={`mt-1 text-lg font-bold tabular-nums ${c.aumentoPct >= 0 ? "text-emerald-700" : "text-red-700"}`}>
-          {aumento(c.aumentoPct)} <span className="text-[11px] font-normal text-gray-500">{c.aumentoPct >= 0 ? "de aumento" : "menos"} que {antes}</span>
-        </p>
-      ) : (
-        <p className="mt-1 text-[11px] text-gray-400 leading-snug">
-          {c.meta === null && c.anioPasado.vendido !== null ? "Falta la meta de venta de este mes."
-            : eranUnaSola(businessId, c.anioPasado.mes) ? `${antes}: Atelier y Fonavi eran una sola empresa.` : `Sin venta de ${antes} para comparar.`}
-        </p>
-      )}
-      {c.anioPasado.estimado && eranUnaSola(businessId, c.anioPasado.mes) && (
-        <p className="text-[10px] text-gray-400 leading-snug">≈ Estimado: Atelier y Fonavi eran una sola empresa; se repartió su venta.</p>
-      )}
-      {c.estado !== "futuro" && c.meta !== null && (
-        <div className="mt-1.5">
-          <p className="text-xs text-gray-500 tabular-nums">
-            Vendido {ahora}: <b className={tono.texto}>{soles(c.vendido)}</b>{c.pct !== null && <> · {Math.round(c.pct)}%</>}
-          </p>
-          <Barra valor={c.vendido} meta={c.meta} clase={tono.barra} marca={enCurso ? c.esperadoHoy : null} className="mt-1" />
-          {enCurso && c.necesitaPorDia !== null && c.falta !== null && c.falta > 0 && (
-            <p className="mt-1 text-[11px] text-gray-600">Para llegar: <b className="text-gray-900">{soles(c.necesitaPorDia)} por día</b> en los {c.diasRestantes} días que quedan.</p>
-          )}
-        </div>
-      )}
-
-      {/* EBITDA */}
-      <div className="mt-3 border-t border-gray-200 pt-2">
-        <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">EBITDA</p>
-        <dl className="mt-0.5 space-y-0.5 text-xs tabular-nums">
-          <div className="flex justify-between gap-2"><dt className="text-gray-500">Meta {ahora}</dt><dd className="font-semibold text-primary">{e.meta !== null ? pct1(e.meta) : "sin meta"}</dd></div>
-          <div className="flex justify-between gap-2"><dt className="text-gray-500">Real {antes}</dt><dd className="text-gray-700">{e.anioPasado !== null ? pct1(e.anioPasado) : "—"}</dd></div>
-        </dl>
-        {subeEbitda !== null ? (
-          <p className={`mt-1 text-sm font-bold tabular-nums ${subeEbitda >= 0 ? "text-emerald-700" : "text-red-700"}`}>
-            {puntos(subeEbitda)} <span className="text-[11px] font-normal text-gray-500">contra {antes}</span>
-          </p>
-        ) : e.meta !== null && (
-          <p className="mt-1 text-[11px] text-gray-400">Sin EBITDA de {antes} (no había Excel de ese mes).</p>
-        )}
-        {e.real !== null && (
-          <p className="mt-1 text-xs tabular-nums">
-            Real {ahora}: <b className={contraMeta !== null && contraMeta < -0.1 ? "text-red-700" : "text-emerald-700"}>{pct1(e.real)}</b>
-            {contraMeta !== null && <span className="text-gray-500"> · {contraMeta >= -0.1 ? "llegó" : `${puntos(contraMeta)} de la meta`}</span>}
-          </p>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function Barra({ valor, meta, clase, marca, className = "" }: { valor: number; meta: number; clase: string; marca?: number | null; className?: string }) {
-  const ancho = Math.min(100, (valor / meta) * 100);
-  return (
-    <div className={`relative h-2 rounded-full bg-gray-200 ${className}`} role="meter" aria-valuemin={0} aria-valuemax={meta} aria-valuenow={valor}>
-      <div className={`absolute inset-y-0 left-0 rounded-full ${clase}`} style={{ width: `${ancho}%` }} />
-      {marca != null && marca > 0 && (
-        <div className="absolute -top-1 -bottom-1 w-0.5 bg-gray-800" style={{ left: `${Math.min(100, (marca / meta) * 100)}%` }} title="Donde deberías ir hoy" />
-      )}
-    </div>
+    <Caja icono={Info} titulo="Notas y criterios">
+      <ul className="space-y-3 text-xs text-gray-700 leading-relaxed">
+        <li className="rounded-xl bg-emerald-50 p-3"><b className="block text-gray-900">Ventas</b>{texto[comparar]}</li>
+        <li><b className="block text-gray-900">EBITDA objetivo</b>
+          Parte del EBITDA acumulado de los 3 últimos meses cerrados de cada sede y sube lo mismo cada mes hasta diciembre. No usa el EBITDA de cada mes del año anterior.</li>
+        <li><b className="block text-gray-900">EBITDA real y diferencia</b>
+          Se llena cuando el mes cierra con el Excel. Diferencia = real − objetivo, en puntos.</li>
+        <li><b className="block text-gray-900">Margen bruto y utilidad neta</b>
+          Estimados, sin meta propia: margen con los costos de {rango}; utilidad = meta de EBITDA − impuestos de hoy.</li>
+      </ul>
+    </Caja>
   );
 }
 
@@ -420,7 +522,7 @@ function EscaleraEbitda({ datos, onGuardado }: { datos: ObjetivosAnio; onGuardad
   return (
     <SeccionDesplegable
       titulo="Escalera del EBITDA"
-      subtitulo="Cada sede sube desde su EBITDA de hoy hasta la meta de diciembre, mes a mes y según su temporada. Puedes ajustar un mes a mano."
+      subtitulo="Cada sede parte de su EBITDA acumulado de hoy y sube lo mismo cada mes hasta la meta de diciembre. Puedes ajustar un mes a mano."
       resumen={resumen}
       onAbrir={cargarPartidas}
     >
@@ -482,10 +584,6 @@ function EscaleraEbitda({ datos, onGuardado }: { datos: ObjetivosAnio; onGuardad
           <p className="text-[11px] text-gray-500">
             «Parte de» = EBITDA de hoy: el promedio de los {partidas && partidas !== "error" ? partidas[0]?.meses.length ?? 3 : 3} últimos meses cerrados, el mismo del simulador de palancas.
             Los meses que ya terminaron no se cambian.
-          </p>
-          <p className="w-full text-[11px] text-gray-500">
-            Las metas de 2027 siguen la temporada: los meses fuertes (como mayo y julio) piden más y los flojos (enero, junio, agosto)
-            menos, sin bajar de lo logrado el año anterior. «Repartir parejo» quita la temporada de esa sede.
           </p>
         </div>
       </div>
