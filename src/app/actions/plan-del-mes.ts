@@ -34,6 +34,9 @@ export type SedePlan = {
   mesesBase: string[];
   /** Meta de venta por mes (null = sin meta). */
   metas: Record<string, number | null>;
+  /** Categorías con candado (no se recortan) y lo gastado en promedio por categoría en los mismos meses. */
+  candados: string[];
+  promedio: Record<string, number>;
 };
 
 export type FilaHistorial = { businessId: number; sede: string; fijado: PlanFijado; comparacion: PlanContraReal };
@@ -48,6 +51,8 @@ export type DatosPlan = {
   historial: FilaHistorial[];
   /** false = falta la tabla plan_mes: se puede simular pero no fijar. */
   guardable: boolean;
+  /** false = falta la tabla de candados: valen los de por defecto y no se cambian. */
+  candadosGuardables: boolean;
 };
 
 type FilaPlan = {
@@ -120,11 +125,12 @@ export async function getPlanDelMes(): Promise<{ ok: true; data: DatosPlan } | {
     return {
       ok: true,
       data: {
-        meses, mesActual, fijados, historial, guardable: planes.guardable,
+        meses, mesActual, fijados, historial, guardable: planes.guardable, candadosGuardables: base.data.candadosGuardables,
         sedes: sedes.map((s) => ({
           businessId: s.businessId, sede: s.sede,
           hoy: s.base?.palancas ?? null, mesesBase: s.base?.meses ?? [],
           metas: Object.fromEntries(meses.map((m) => [m, metas.get(claveMeta(s.businessId, m))?.meta ?? null])),
+          candados: s.candados, promedio: s.promedio,
         })),
       },
     };
@@ -173,7 +179,7 @@ export async function fijarPlanDelMes(input: FijarPlanInput): Promise<{ ok: true
   const role = await getSessionRole();
   const quien = role?.kind === "full" ? (role.nombre ?? role.quien) : null;
   try {
-    // 1. Presupuesto en borrador (si no está aprobado), con la misma conversión de las palancas del Dashboard.
+    // 1. Presupuesto en borrador (si no está aprobado), con la misma conversión que usaban las palancas del Dashboard.
     const [pres, base] = await Promise.all([getPresupuesto(input.mes, input.businessId), getBasePalancas()]);
     if (!pres.ok) return { ok: false, error: pres.error };
     if (!base.ok) return { ok: false, error: base.error };

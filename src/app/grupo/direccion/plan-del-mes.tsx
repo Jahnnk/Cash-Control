@@ -12,7 +12,9 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Loader2, Minus, Plus } from "lucide-react";
+import { Loader2, Lock, LockOpen, Minus, Plus } from "lucide-react";
+import { setCandado } from "@/app/actions/palancas";
+import { admiteCandado, pisoOtrosFijos } from "@/lib/candados";
 import { useToast } from "@/components/toast-provider";
 import { SeccionDesplegable } from "@/components/productos/ui";
 import { fijarPlanDelMes, getPlanDelMes, type DatosPlan, type FilaHistorial, type SedePlan } from "@/app/actions/plan-del-mes";
@@ -68,14 +70,28 @@ function Planificador({ datos, onFijado }: { datos: DatosPlan; onFijado: () => v
   const [puntos, setPuntos] = useState(3);
   const [partidaElegida, setPartida] = useState<Partida>("meta");
   const [mezcla, setMezcla] = useState<Mezcla>(SIN_MEZCLA);
+  // Candados por sede: parten de lo guardado y se cambian aquí (antes, en las palancas del Dashboard).
+  const [candados, setCandados] = useState<Record<number, string[]>>(() => Object.fromEntries(datos.sedes.map((s) => [s.businessId, s.candados])));
+  const { showToast } = useToast();
 
   const sede = datos.sedes.find((s) => s.businessId === sedeId) ?? datos.sedes[0];
+  const lista = useMemo(() => candados[sede?.businessId ?? 0] ?? [], [candados, sede]);
   const meta = sede?.metas[mes] ?? null;
   const partida: Partida = meta === null ? "promedio" : partidaElegida;
   const plan = useMemo(() => {
     if (!sede?.hoy) return null;
-    return planDelMes(sede.hoy, partida === "meta" && meta !== null ? meta : sede.hoy.ventas, puntos);
-  }, [sede, partida, meta, puntos]);
+    const piso = { planilla: lista.includes("PLANILLA") ? sede.hoy.planilla : 0, otros: pisoOtrosFijos(lista, sede.promedio) };
+    return planDelMes(sede.hoy, partida === "meta" && meta !== null ? meta : sede.hoy.ventas, puntos, piso);
+  }, [sede, partida, meta, puntos, lista]);
+
+  async function cambiarCandado(categoria: string) {
+    if (!sede) return;
+    const id = sede.businessId, antes = lista, bloquear = !antes.includes(categoria);
+    setCandados((c) => ({ ...c, [id]: bloquear ? [...antes, categoria].sort() : antes.filter((x) => x !== categoria) }));
+    setMezcla(SIN_MEZCLA);
+    const r = await setCandado(id, categoria, bloquear);
+    if (!r.ok) { setCandados((c) => ({ ...c, [id]: antes })); showToast(r.error, "error"); }
+  }
 
   // Al cambiar lo que se planea, la mezcla vuelve a cero.
   const cambiar = <T,>(fn: (v: T) => void) => (v: T) => { fn(v); setMezcla(SIN_MEZCLA); };
@@ -131,12 +147,13 @@ function Planificador({ datos, onFijado }: { datos: DatosPlan; onFijado: () => v
       ) : (
         <>
           <Punto sede={sede} plan={plan} mes={mes} partida={partida} />
+          <CandadosFijos sede={sede} lista={lista} onToggle={(c) => void cambiarCandado(c)} deshabilitado={!datos.candadosGuardables} />
           <Caminos plan={plan} />
           <MezclaPerillas plan={plan} mezcla={mezcla} setMezcla={setMezcla} />
           <FijarPlan sede={sede} mes={mes} plan={plan} r={resultadoMezcla(plan, mezcla)} meta={meta} puntos={puntos}
             fijado={datos.fijados[`${sede.businessId}|${mes}`] ?? null} guardable={datos.guardable} onFijado={onFijado} />
           <p className="text-[11px] text-gray-400">
-            Los costos de partida son el promedio de {rango(sede.mesesBase)} (las mismas cifras de las palancas del Dashboard).
+            Los costos de partida son el promedio de {rango(sede.mesesBase)} (las mismas seis cifras del Dashboard).
           </p>
         </>
       )}
@@ -181,7 +198,7 @@ function Caminos({ plan }: { plan: PlanDelMes }) {
           <div key={c.palanca} className="rounded-xl border border-gray-200 p-3">
             <p className="text-xs font-semibold text-gray-800">{CAMINO[c.palanca].titulo}</p>
             {c.soles === null ? (
-              <p className="mt-1 text-sm text-gray-500">Sola no alcanza.</p>
+              <p className="mt-1 text-sm text-gray-500">Sola no alcanza.{c.palanca === "fijos" && <span className="block text-[11px]">Sin candado se pueden recortar hasta {soles(plan.fijosLibres)}.</span>}</p>
             ) : (
               <>
                 <p className="mt-1 text-xl font-semibold text-gray-900 tabular-nums">{c.palanca === "ventas" ? "+" : "−"}{soles(c.soles)}</p>
@@ -190,7 +207,7 @@ function Caminos({ plan }: { plan: PlanDelMes }) {
                   {c.palanca === "variable" && c.puntos !== null && <>al mes: de {pct(p.variablePct)} a {pct(p.variablePct - c.puntos)} de la venta</>}
                   {c.palanca === "fijos" && <>al mes: de {soles(fijos)} a {soles(fijos - c.soles)}</>}
                 </p>
-                {c.tocaPlanilla && <p className="mt-1 text-[11px] text-amber-700">Los otros fijos son {soles(p.otrosFijos)}: el resto saldría de la planilla.</p>}
+                {c.tocaPlanilla && <p className="mt-1 text-[11px] text-amber-700">Los otros fijos sin candado son {soles(p.otrosFijos - plan.piso.otros)}: el resto saldría de la planilla.</p>}
               </>
             )}
             <p className="mt-1.5 text-[11px] text-gray-400 leading-snug">{CAMINO[c.palanca].como}</p>
@@ -204,9 +221,8 @@ function Caminos({ plan }: { plan: PlanDelMes }) {
 function MezclaPerillas({ plan, mezcla, setMezcla }: { plan: PlanDelMes; mezcla: Mezcla; setMezcla: (m: Mezcla) => void }) {
   const p = plan.partida;
   const r = resultadoMezcla(plan, mezcla);
-  const fijos = p.planilla + p.otrosFijos;
   const topeVentas = Math.max(1000, Math.ceil(((plan.caminos[0].soles ?? p.ventas * 0.2) * 1.5) / 100) * 100);
-  const topeFijos = Math.max(500, Math.ceil((fijos * 0.3) / 50) * 50);
+  const topeFijos = Math.floor(plan.fijosLibres / 50) * 50;
   const topeVariable = Math.max(5, Math.ceil((plan.caminos[1].puntos ?? 5) * 1.5));
   return (
     <div className="rounded-xl border border-gray-200 p-3 sm:p-4">
@@ -230,8 +246,8 @@ function MezclaPerillas({ plan, mezcla, setMezcla }: { plan: PlanDelMes; mezcla:
         <Perilla titulo="Bajar el costo variable" valor={mezcla.variableMenos} max={topeVariable} paso={0.1}
           texto={mezcla.variableMenos > 0 ? `−${mezcla.variableMenos.toFixed(1)} puntos` : "0 puntos"} nota={`${pct(r.palancas.variablePct)} de la venta${mezcla.variableMenos > 0 ? ` = −${soles((mezcla.variableMenos / 100) * r.palancas.ventas)} al mes` : ""}`}
           onChange={(v) => setMezcla({ ...mezcla, variableMenos: Math.round(v * 10) / 10 })} />
-        <Perilla titulo="Bajar los costos fijos" valor={mezcla.fijosMenos} max={topeFijos} paso={50}
-          texto={mezcla.fijosMenos > 0 ? `−${soles(mezcla.fijosMenos)}` : "S/ 0"} nota={`Fijos: ${soles(r.palancas.planilla + r.palancas.otrosFijos)}${mezcla.fijosMenos > p.otrosFijos ? " · toca la planilla" : ""}`}
+        <Perilla titulo="Bajar los costos fijos" valor={Math.min(mezcla.fijosMenos, plan.fijosLibres)} max={topeFijos} paso={50}
+          texto={mezcla.fijosMenos > 0 ? `−${soles(mezcla.fijosMenos)}` : "S/ 0"} nota={`Fijos: ${soles(r.palancas.planilla + r.palancas.otrosFijos)}${r.palancas.planilla < p.planilla ? " · toca la planilla" : ""}${topeFijos <= 0 ? " · todo tiene candado" : ""}`}
           onChange={(v) => setMezcla({ ...mezcla, fijosMenos: v })} />
       </div>
 
@@ -290,6 +306,42 @@ function Perilla({ titulo, valor, max, paso, texto, nota, onChange }: {
       <input type="range" aria-label={titulo} min={0} max={Math.max(max, valor)} step={paso} value={valor}
         onChange={(e) => onChange(Number(e.target.value))} className="mt-2 w-full accent-[#004C40]" />
       <p className="text-[11px] text-gray-500 tabular-nums">{nota}</p>
+    </div>
+  );
+}
+
+// ─────────────── Candados (fase 3, 7-dic-2026: vinieron de las palancas del Dashboard) ───────────────
+
+const bonita = (c: string) => c.charAt(0) + c.slice(1).toLowerCase();
+
+function CandadosFijos({ sede, lista, onToggle, deshabilitado }: { sede: SedePlan; lista: string[]; onToggle: (c: string) => void; deshabilitado: boolean }) {
+  const [abierto, setAbierto] = useState(false);
+  // Las categorías fijas que la sede sí gasta, de la que más pesa a la que menos; la planilla primero.
+  const categorias = [...new Set(["PLANILLA", ...Object.keys(sede.promedio)])]
+    .filter((c) => admiteCandado(c) && (c === "PLANILLA" || (sede.promedio[c] ?? 0) > 0))
+    .sort((a, b) => (a === "PLANILLA" ? -1 : b === "PLANILLA" ? 1 : (sede.promedio[b] ?? 0) - (sede.promedio[a] ?? 0)));
+  return (
+    <div className="text-xs text-gray-600">
+      <p>
+        <Lock className="inline w-3.5 h-3.5 -mt-0.5 mr-1 text-gray-500" aria-hidden />
+        No se recortan (candado): <b className="text-gray-800">{lista.length ? lista.map(bonita).join(", ") : "ninguno"}</b>.{" "}
+        <button type="button" onClick={() => setAbierto(!abierto)} className="font-medium text-primary hover:underline">{abierto ? "Listo" : "Cambiar"}</button>
+      </p>
+      {abierto && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {categorias.map((c) => {
+            const fijo = lista.includes(c);
+            const Icono = fijo ? Lock : LockOpen;
+            return (
+              <button key={c} type="button" disabled={deshabilitado} onClick={() => onToggle(c)} aria-pressed={fijo}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium tabular-nums disabled:opacity-50 ${fijo ? "bg-gray-800 text-white" : "bg-gray-100 text-gray-700 hover:bg-gray-200"}`}>
+                <Icono className="w-3 h-3" aria-hidden />{bonita(c)}{c !== "PLANILLA" && <span className="opacity-70"> · {soles(sede.promedio[c] ?? 0)}</span>}
+              </button>
+            );
+          })}
+          <p className="basis-full text-[11px] text-gray-400">Con candado, la categoría queda en su promedio real: ni los caminos ni las perillas la recortan, y el presupuesto la deja igual. Se guarda al tocar.</p>
+        </div>
+      )}
     </div>
   );
 }

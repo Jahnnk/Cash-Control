@@ -59,3 +59,19 @@ describe("plan fijado contra el real", () => {
     expect(realDelMes({ ventas: 0, costos: 0, gastos: 100 })).toBeNull();
   });
 });
+
+describe("candados", () => {
+  it("lo que tiene candado no se recorta", async () => {
+    const { planDelMes, resultadoMezcla } = await import("@/lib/plan-del-mes");
+    // Planilla (3,000) con candado y 600 de los otros fijos también: solo 400 se pueden recortar.
+    const p = planDelMes(hoy, 10000, 3, { planilla: 3000, otros: 600 });
+    expect(p.fijosLibres).toBe(400);
+    expect(p.caminos[2].soles).toBe(300); // +3 puntos = 300: alcanza con los 400 libres
+    expect(p.caminos[2].tocaPlanilla).toBe(false);
+    expect(planDelMes(hoy, 10000, 6, { planilla: 3000, otros: 600 }).caminos[2].soles).toBeNull(); // 600 > 400
+    // La perilla no baja de lo que tiene candado.
+    const r = resultadoMezcla(p, { ventasMas: 0, variableMenos: 0, fijosMenos: 900 });
+    expect(r.palancas.planilla).toBe(3000);
+    expect(r.palancas.otrosFijos).toBe(600);
+  });
+});

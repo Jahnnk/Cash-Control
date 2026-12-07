@@ -6,7 +6,9 @@
  * Solo lee; el cálculo vive en lib/fugas.ts. Empieza cerrada (regla de orden visual).
  */
 
+import { useEffect, useState } from "react";
 import { TrendingUp } from "lucide-react";
+import { getBasePalancas, type DatosPalancas } from "@/app/actions/palancas";
 import { SeccionDesplegable } from "@/components/productos/ui";
 import { nombreMes } from "@/lib/financiamientos";
 import type { Diagnostico, FilaFijo } from "@/lib/fugas";
@@ -122,6 +124,25 @@ export function DondeSeVa({ d, sede }: { d: Diagnostico; sede: string }) {
           <p className="mt-1 text-[11px] text-gray-400">Las mermas ya están dentro del costo variable: no se suman encima.</p>
         </div>
       </div>
+    </SeccionDesplegable>
+  );
+}
+
+/**
+ * «¿Dónde se va la plata?» en el Dashboard (7-dic-2026): las palancas se mudaron a Sistema de Dirección → Plan del mes,
+ * y aquí queda solo el diagnóstico de la sede elegida (o del Grupo). Lee lo mismo que las palancas: getBasePalancas.
+ */
+export function DondeSeVaDeSede({ sede }: { sede: number }) {
+  const [datos, setDatos] = useState<DatosPalancas | null | "error">(null);
+  useEffect(() => {
+    getBasePalancas().then((r) => setDatos(r.ok ? r.data : "error")).catch(() => setDatos("error"));
+  }, []);
+  const actual = datos && datos !== "error" ? datos.sedes.find((s) => s.businessId === sede) ?? null : null;
+  if (actual?.diagnostico) return <DondeSeVa key={sede} d={actual.diagnostico} sede={actual.sede} />;
+  return (
+    <SeccionDesplegable titulo="¿Dónde se va la plata?"
+      resumen={datos === null ? "Leyendo los últimos meses cerrados…" : datos === "error" ? "No se pudo leer." : "Sin meses cerrados para comparar."}>
+      <p className="text-sm text-gray-500">{datos === null ? "Leyendo…" : "No hay datos para esta sede."}</p>
     </SeccionDesplegable>
   );
 }
