@@ -10,7 +10,7 @@
 import { requireLectura } from "@/lib/session-access";
 import { conciliacionVentas } from "@/lib/ventas-conciliadas-sql";
 import { metasDeVentas, claveMeta, type FuenteMeta } from "@/lib/metas-ventas-sql";
-import { avanceMeta, mesesDelTrimestre, type AvanceMeta, type EstadoMes } from "@/lib/metas-avance";
+import { aumentoContra, avanceMeta, mesesDelTrimestre, mismoMesAnioPasado, type AvanceMeta, type EstadoMes } from "@/lib/metas-avance";
 import { getSeisCifras } from "./seis-cifras";
 
 const SEDES = [{ id: 2, nombre: "Fonavi" }, { id: 3, nombre: "Centro" }, { id: 1, nombre: "Atelier" }];
@@ -23,6 +23,10 @@ export type CeldaMetaVentas = AvanceMeta & {
   fuente: FuenteMeta | null;
   /** Último día con venta cargada (YYYY-MM-DD). */
   hasta: string | null;
+  /** El mismo mes del año pasado y lo que se vendió (null si el sistema no tiene esa venta). */
+  anioPasado: { mes: string; vendido: number | null };
+  /** Cuánto sube la meta contra esa venta, en %. */
+  aumentoPct: number | null;
 };
 
 export type MetasTrimestre = {
@@ -34,7 +38,7 @@ export type MetasTrimestre = {
     sede: string;
     celdas: CeldaMetaVentas[];
     /** Suma del trimestre: meta (null si algún mes no tiene) y vendido hasta hoy. */
-    total: { meta: number | null; vendido: number; pct: number | null };
+    total: { meta: number | null; vendido: number; pct: number | null; anioPasado: number | null; aumentoPct: number | null };
   }[];
 };
 
@@ -58,16 +62,24 @@ export async function getMetasTrimestre(trimestre: string): Promise<{ ok: true; 
           hasta = c?.dias.filter((d) => d.totalVendido > 0).map((d) => d.date).sort().at(-1) ?? null;
         }
         const m = metas.get(claveMeta(s.id, mes)) ?? null;
+        // El mismo mes del año pasado, con la misma venta oficial. Sin venta = sin comparación (no se inventa).
+        const mesPasado = mismoMesAnioPasado(mes);
+        const cp = await conciliacionVentas(s.id, `${mesPasado}-01`, `${mesPasado}-${String(diasDelMes(mesPasado)).padStart(2, "0")}`);
+        const vendidoPasado = cp && cp.totalVendido > 0 ? cp.totalVendido : null;
         const diaCorte = estado === "terminado" ? dm : hasta ? Number(hasta.slice(8, 10)) : 0;
-        return { mes, estado, fuente: m?.fuente ?? null, hasta, ...avanceMeta({ meta: m?.meta ?? null, vendido, diasDelMes: dm, diaCorte, estado }) };
+        return {
+          mes, estado, fuente: m?.fuente ?? null, hasta,
+          anioPasado: { mes: mesPasado, vendido: vendidoPasado }, aumentoPct: aumentoContra(m?.meta ?? null, vendidoPasado),
+          ...avanceMeta({ meta: m?.meta ?? null, vendido, diasDelMes: dm, diaCorte, estado }) };
       }));
       const metaTotal = celdas.every((c) => c.meta !== null) ? celdas.reduce((t, c) => t + (c.meta ?? 0), 0) : null;
       const vendidoTotal = celdas.reduce((t, c) => t + c.vendido, 0);
+      const pasadoTotal = celdas.every((c) => c.anioPasado.vendido !== null) ? celdas.reduce((t, c) => t + (c.anioPasado.vendido ?? 0), 0) : null;
       return {
         businessId: s.id,
         sede: s.nombre,
         celdas,
-        total: { meta: metaTotal, vendido: vendidoTotal, pct: metaTotal ? (vendidoTotal / metaTotal) * 100 : null },
+        total: { meta: metaTotal, vendido: vendidoTotal, pct: metaTotal ? (vendidoTotal / metaTotal) * 100 : null, anioPasado: pasadoTotal, aumentoPct: aumentoContra(metaTotal, pasadoTotal) },
       };
     }));
     return { ok: true, data: { trimestre, meses, hoy, sedes } };

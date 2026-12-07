@@ -24,6 +24,10 @@ const nombreMes = (mes: string) => MESES[Number(mes.slice(5, 7)) - 1];
 const mesCorto = (mes: string) => `${MESES_CORTOS[Number(mes.slice(5, 7)) - 1]} ${mes.slice(2, 4)}`;
 const soles = (n: number) => `${n < 0 ? "−" : ""}S/ ${Math.round(Math.abs(n)).toLocaleString("es-PE")}`;
 const pct = (n: number | null) => (n === null ? "—" : `${n < 0 ? "−" : ""}${Math.abs(Math.round(n))}%`);
+/** «+14.87%»: el aumento de la meta contra el mismo mes del año pasado, con dos decimales. */
+const aumento = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(2)}%`;
+/** Atelier (1) y Fonavi (2) se separaron en marzo 2026: antes de abril 2026 no hay venta de cada una por separado. */
+const sinVentaPorqueJuntas = (businessId: number, mes: string) => (businessId === 1 || businessId === 2) && mes < "2026-04";
 const fecha = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 const hoyLima = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
 
@@ -111,9 +115,14 @@ export function TarjetaSede({ sede }: { sede: MetasTrimestre["sedes"][number] })
           Trimestre: <b className="text-gray-900">{soles(t.vendido)}</b>{t.meta !== null ? <> de {soles(t.meta)} · <b>{pct(t.pct)}</b></> : " · falta la meta de algún mes"}
         </p>
       </div>
+      {t.aumentoPct !== null && t.anioPasado !== null && (
+        <p className="mt-0.5 text-[11px] text-gray-500 tabular-nums">
+          La meta del trimestre es <b className="text-gray-800">{aumento(t.aumentoPct)}</b> contra el mismo trimestre del año pasado ({soles(t.anioPasado)}).
+        </p>
+      )}
       {t.meta !== null && <Barra valor={t.vendido} meta={t.meta} clase="bg-primary" className="mt-2" />}
       <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
-        {sede.celdas.map((c) => <CeldaMes key={c.mes} c={c} />)}
+        {sede.celdas.map((c) => <CeldaMes key={c.mes} c={c} businessId={sede.businessId} />)}
       </div>
     </article>
   );
@@ -131,7 +140,7 @@ function Barra({ valor, meta, clase, marca, className = "" }: { valor: number; m
   );
 }
 
-function CeldaMes({ c }: { c: CeldaMetaVentas }) {
+function CeldaMes({ c, businessId }: { c: CeldaMetaVentas; businessId: number }) {
   const tono = TONO[c.tono];
   const enCurso = c.estado === "en_curso";
   return (
@@ -146,6 +155,7 @@ function CeldaMes({ c }: { c: CeldaMetaVentas }) {
         Meta: {c.meta !== null ? <b className="text-gray-800">{soles(c.meta)}</b> : "sin meta"}
         {c.meta !== null && c.fuente === "presupuesto" && <span className="text-gray-400"> (presupuesto)</span>}
       </p>
+      <ContraAnioPasado c={c} businessId={businessId} />
       {c.estado !== "futuro" && (
         <>
           <p className="text-xs text-gray-500 tabular-nums">
@@ -166,6 +176,26 @@ function CeldaMes({ c }: { c: CeldaMetaVentas }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** «+14.87% vs Feb 26 (S/ 31,600)»: cuánto sube la meta contra lo vendido el mismo mes del año pasado. */
+function ContraAnioPasado({ c, businessId }: { c: CeldaMetaVentas; businessId: number }) {
+  if (c.meta === null) return null;
+  const antes = mesCorto(c.anioPasado.mes);
+  if (c.aumentoPct === null || c.anioPasado.vendido === null) {
+    return (
+      <p className="text-[11px] text-gray-400 leading-snug">
+        {sinVentaPorqueJuntas(businessId, c.anioPasado.mes)
+          ? `${antes}: Atelier y Fonavi eran una sola empresa, sin venta separada para comparar.`
+          : `Sin venta de ${antes} para comparar.`}
+      </p>
+    );
+  }
+  return (
+    <p className="text-xs text-gray-500 tabular-nums">
+      <b className={c.aumentoPct >= 0 ? "text-emerald-700" : "text-red-700"}>{aumento(c.aumentoPct)}</b> vs {antes} ({soles(c.anioPasado.vendido)})
+    </p>
   );
 }
 

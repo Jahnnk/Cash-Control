@@ -97,3 +97,19 @@ export function trimestreMas(trimestre: string, n: number): string {
   const indice = y * 4 + (q - 1) + n;
   return `${Math.floor(indice / 4)}-${(indice % 4) + 1}`;
 }
+
+// ───────────── Contra el mismo mes del año pasado (pedido de Jahnn, 7-dic-2026) ─────────────
+
+/** El mismo mes un año antes: «2027-02» → «2026-02». */
+export function mismoMesAnioPasado(mes: string): string {
+  return `${Number(mes.slice(0, 4)) - 1}-${mes.slice(5, 7)}`;
+}
+
+/**
+ * Cuánto sube la meta contra lo que se vendió el mismo mes del año pasado, en %.
+ * Ej.: vendió 100 y la meta es 115 → +15. null si falta la meta o no hubo venta ese mes.
+ */
+export function aumentoContra(meta: number | null, anioPasado: number | null): number | null {
+  if (meta === null || meta <= 0 || anioPasado === null || anioPasado <= 0) return null;
+  return Math.round(((meta / anioPasado) - 1) * 10000) / 100;
+}

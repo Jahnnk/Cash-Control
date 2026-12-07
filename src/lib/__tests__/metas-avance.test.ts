@@ -55,3 +55,15 @@ describe("trimestres", () => {
     expect(trimestreMas("2027-1", -1)).toBe("2026-4");
   });
 });
+
+describe("contra el año pasado", () => {
+  it("el % de aumento de la meta, con dos decimales", async () => {
+    const { aumentoContra, mismoMesAnioPasado } = await import("@/lib/metas-avance");
+    expect(aumentoContra(1150, 1000)).toBe(15);
+    expect(aumentoContra(900, 1000)).toBe(-10);
+    expect(aumentoContra(2000, 3000)).toBe(-33.33);
+    expect(aumentoContra(null, 1000)).toBeNull();
+    expect(aumentoContra(1000, 0)).toBeNull();
+    expect(mismoMesAnioPasado("2031-01")).toBe("2030-01");
+  });
+});
