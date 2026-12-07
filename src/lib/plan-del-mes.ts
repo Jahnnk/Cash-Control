@@ -36,7 +36,15 @@ export type CaminoPlan = {
   tocaPlanilla: boolean;
 };
 
+/** Lo que no se recorta por los candados (lib/candados.ts): planilla y otros fijos, en soles al mes. */
+export type PisoFijos = { planilla: number; otros: number };
+export const SIN_PISO: PisoFijos = { planilla: 0, otros: 0 };
+
 export type PlanDelMes = {
+  /** Lo mínimo de fijos por los candados. */
+  piso: PisoFijos;
+  /** Soles de fijos que se pueden recortar como máximo (lo que no tiene candado). */
+  fijosLibres: number;
   /** EBITDA % de hoy (promedio de los meses cerrados). */
   hoyPct: number;
   metaPct: number;
@@ -53,13 +61,17 @@ export function partidaDelMes(hoy: Palancas, ventasMes: number): Palancas {
   return { ...hoy, ventas: r2(Math.max(0, ventasMes)) };
 }
 
-export function planDelMes(hoy: Palancas, ventasMes: number, puntos: number): PlanDelMes {
+export function planDelMes(hoy: Palancas, ventasMes: number, puntos: number, piso: PisoFijos = SIN_PISO): PlanDelMes {
   const hoyPct = simular(hoy).ebitdaPct;
   const metaPct = r1(hoyPct + puntos);
   const partida = partidaDelMes(hoy, ventasMes);
   const lecturaPartida = simular(partida);
   const yaLlega = lecturaPartida.ebitdaPct >= metaPct;
-  const [v, c, f] = paraLlegar(partida, metaPct);
+  const pisoP = Math.min(Math.max(0, piso.planilla), Math.max(0, partida.planilla));
+  const pisoO = Math.min(Math.max(0, piso.otros), Math.max(0, partida.otrosFijos));
+  const libresOtros = Math.max(0, partida.otrosFijos - pisoO);
+  const fijosLibres = r2(Math.max(0, partida.planilla - pisoP) + libresOtros);
+  const [v, c, f] = paraLlegar(partida, metaPct, pisoP + pisoO);
   const caminos: CaminoPlan[] = [
     { palanca: "ventas", soles: v.cambio === null ? null : r2(Math.max(0, v.cambio)), puntos: null, tocaPlanilla: false },
     {
@@ -72,16 +84,21 @@ export function planDelMes(hoy: Palancas, ventasMes: number, puntos: number): Pl
       palanca: "fijos",
       soles: f.cambio === null ? null : r2(Math.max(0, -f.cambio)),
       puntos: null,
-      tocaPlanilla: f.cambio !== null && -f.cambio > Math.max(0, partida.otrosFijos) + 0.5,
+      tocaPlanilla: f.cambio !== null && -f.cambio > libresOtros + 0.5,
     },
   ];
-  return { hoyPct, metaPct, partida, lecturaPartida, yaLlega, caminos };
+  return { piso: { planilla: pisoP, otros: pisoO }, fijosLibres, hoyPct, metaPct, partida, lecturaPartida, yaLlega, caminos };
 }
 
-/** Las palancas del mes con la mezcla aplicada. Los fijos bajan primero de «otros fijos» y después de la planilla. */
-export function aplicarMezcla(partida: Palancas, m: Mezcla): Palancas {
-  const fijosMenos = Math.max(0, m.fijosMenos);
-  const deOtros = Math.min(fijosMenos, Math.max(0, partida.otrosFijos));
+/**
+ * Las palancas del mes con la mezcla aplicada. Los fijos bajan primero de «otros fijos» y después de la planilla,
+ * sin tocar lo que tiene candado.
+ */
+export function aplicarMezcla(partida: Palancas, m: Mezcla, piso: PisoFijos = SIN_PISO): Palancas {
+  const libresOtros = Math.max(0, partida.otrosFijos - Math.max(0, piso.otros));
+  const libresPlanilla = Math.max(0, partida.planilla - Math.max(0, piso.planilla));
+  const fijosMenos = Math.min(Math.max(0, m.fijosMenos), libresOtros + libresPlanilla);
+  const deOtros = Math.min(fijosMenos, libresOtros);
   return {
     ...partida,
     ventas: r2(partida.ventas + m.ventasMas),
@@ -94,7 +111,7 @@ export function aplicarMezcla(partida: Palancas, m: Mezcla): Palancas {
 export type ResultadoMezcla = { palancas: Palancas; lectura: Lectura; llega: boolean; /** Puntos que faltan (0 si llega). */ faltan: number };
 
 export function resultadoMezcla(plan: PlanDelMes, m: Mezcla): ResultadoMezcla {
-  const palancas = aplicarMezcla(plan.partida, m);
+  const palancas = aplicarMezcla(plan.partida, m, plan.piso);
   const lectura = simular(palancas);
   // Con 0.1 punto de tolerancia: las perillas redondean.
   const llega = lectura.ebitdaPct >= plan.metaPct - 0.1;
@@ -110,11 +127,11 @@ export function repartir(plan: PlanDelMes): Mezcla {
   const faltan = plan.metaPct - plan.lecturaPartida.ebitdaPct;
   const tercio = faltan / 3;
   const variableMenos = r1(tercio);
-  const fijosMenos = r2((tercio / 100) * plan.partida.ventas);
-  const ajustada = aplicarMezcla(plan.partida, { ventasMas: 0, variableMenos, fijosMenos });
+  const fijosMenos = r2(Math.min((tercio / 100) * plan.partida.ventas, plan.fijosLibres));
+  const ajustada = aplicarMezcla(plan.partida, { ventasMas: 0, variableMenos, fijosMenos }, plan.piso);
   const [v] = paraLlegar(ajustada, plan.metaPct);
   const ventasMas = v.cambio === null ? 0 : Math.max(0, Math.ceil(v.cambio / 10) * 10);
-  return { ventasMas, variableMenos, fijosMenos: Math.round(fijosMenos / 10) * 10 };
+  return { ventasMas, variableMenos, fijosMenos: Math.floor(fijosMenos / 10) * 10 };
 }
 
 // ─────────────── Fase 2 · plan fijado contra el real (7-dic-2026) ───────────────

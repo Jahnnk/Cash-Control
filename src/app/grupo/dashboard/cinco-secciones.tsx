@@ -30,12 +30,11 @@ import { PrestamosEntreSedes } from "./prestamos-entre-sedes";
 import { Financiamientos } from "./financiamientos";
 import { ProfitFirst } from "./profit-first";
 import { PuntoEquilibrio } from "./punto-equilibrio";
-import { SeccionDesplegable } from "@/components/productos/ui";
 import dynamic from "next/dynamic";
 import { GRUPO } from "@/lib/palancas";
 import { cajaDe } from "@/lib/tablero";
 // Se carga recién al abrir el bloque: así el Dashboard no arrastra el simulador (ni sus consultas) al inicio.
-const Palancas = dynamic(() => import("@/components/presupuesto/palancas").then((m) => m.Palancas), { ssr: false });
+const DondeSeVaDeSede = dynamic(() => import("@/components/presupuesto/donde-se-va").then((m) => m.DondeSeVaDeSede), { ssr: false });
 import type { FlujoCaja } from "@/app/actions/flujo-caja";
 import { armarSerie, sumarSedes, ahorroNuevo, type PuntoFlujo } from "@/lib/flujo-caja";
 
@@ -388,7 +387,7 @@ function SeccionEgresos({ sedes, sede, enCurso, cajaHref }: { sedes: EgresosPorT
 const COLOR_MODELO = { variables: "#DCA64F", fijos: "#5B7FB0", utilidad: "#4A8B72", bolsa: "#9B84BE" };
 const TONO_TERMOMETRO = { fragil: "mal", en_camino: "ojo", eficiente: "bien" } as const;
 
-function SeccionEbitda({ cada, cifras, mes, periodo, sede, nombre }: { cada: Cada100; cifras: SeisCifras; mes: string; periodo: string; sede: number | null; nombre: string }) {
+function SeccionEbitda({ cada, cifras, mes, periodo, sede }: { cada: Cada100; cifras: SeisCifras; mes: string; periodo: string; sede: number | null }) {
   const lin = (k: string) => cada.lineas.find((l) => l.clave === k);
   const e = lin("ebitda"), v = lin("variables"), f = lin("fijos"), u = lin("utilidad"), b = lin("bolsa");
   const estimado = cada.modo === "estimado";
@@ -445,13 +444,17 @@ function SeccionEbitda({ cada, cifras, mes, periodo, sede, nombre }: { cada: Cad
       )}
       {/* Lo que se hace con ese EBITDA y cuánto hay que vender para cubrirlo (plegados). */}
       <div className="mt-4 space-y-3">
-        {/* Las palancas viven aquí desde el 16-nov-2026 (antes, pestaña de Presupuesto): leer el EBITDA y moverlo en un solo lugar. */}
-        <SeccionDesplegable
-          titulo="¿Cómo subo este EBITDA? · Palancas"
-          subtitulo={`Mueve venta, costo variable, planilla y fijos ${sede === null ? "del Grupo (solo referencia)" : `de ${nombre}`} y mira qué pasa. Parte del promedio de los últimos meses cerrados; nada se guarda hasta que pulses «Guardar como borrador».`}
-        >
-          <Palancas sede={sede ?? GRUPO} mesVisto={e && cada.modo !== "sin-datos" ? { nombre: periodo.split(" ")[0], ebitda: e.monto, pct: e.cien, estimado } : null} />
-        </SeccionDesplegable>
+        {/* Las palancas se mudaron a Sistema de Dirección → Plan del mes (7-dic-2026, pedido de Jahnn: un solo lugar para
+            fijar metas y moverlas). Aquí queda el diagnóstico y el enlace. */}
+        <Link href="/grupo/direccion?vista=metas"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-primary/5 px-4 py-3 hover:bg-primary/10">
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold text-gray-900">¿Cómo subo este EBITDA?</span>
+            <span className="block text-xs text-gray-600">Las palancas viven en Sistema de Dirección → Plan del mes: cuánto vender o recortar para subir X puntos, y fijarlo como meta del mes.</span>
+          </span>
+          <span className="shrink-0 text-xs font-medium text-primary">Abrir el Plan del mes →</span>
+        </Link>
+        <DondeSeVaDeSede sede={sede ?? GRUPO} />
         <ProfitFirst cifras={cifras} periodo={periodo} />
         <PuntoEquilibrio mes={mes} periodo={periodo} />
       </div>
@@ -503,7 +506,7 @@ export function CincoSecciones(p: CincoProps) {
       {abierta === 1 && <SeccionVentas v={p.ventas} tarjetas={p.tarjetas} sede={p.sede} onSede={p.onSede} enCurso={p.enCurso} nombre={nombre} mes={p.mes} />}
       {abierta === 2 && <SeccionDinero caja={a.caja} cortes={textoCortes(a.cortes)} saldo={p.saldo} enCurso={p.enCurso} cajaHref={p.cajaHref} flujo={p.flujo ?? null} periodo={p.periodo} sede={p.sede} mes={p.mes} />}
       {abierta === 3 && <SeccionEgresos key={`${p.sede}`} sedes={egresos} sede={p.sede} enCurso={p.enCurso} cajaHref={p.cajaHref} />}
-      {abierta === 4 && <SeccionEbitda cada={cada} cifras={p.cifras} mes={p.mes} periodo={p.periodo} sede={p.sede} nombre={nombre} />}
+      {abierta === 4 && <SeccionEbitda cada={cada} cifras={p.cifras} mes={p.mes} periodo={p.periodo} sede={p.sede} />}
       <Pasar abierta={abierta} onAbrir={abrir} />
     </div>
   );
