@@ -45,3 +45,31 @@ describe("ayudas", () => {
     expect(metaEbitdaValida("10")).toBeNull();
   });
 });
+
+import { escaleraConTemporada } from "../escalera-ebitda";
+
+describe("escaleraConTemporada", () => {
+  const base = { partida: 10, metaFinal: 22 }; // pareja: 11 12 13 14 ... 22 (12 meses)
+  const vacio = Array<number | null>(12).fill(null);
+  it("sin temporada ni piso es la escalera pareja", () => {
+    expect(escaleraConTemporada({ ...base, temporada: vacio, piso: vacio })).toEqual(escaleraEbitda(10, 22, 12));
+  });
+  it("usa la mitad de la temporada: el mes fuerte pide más, el flojo menos", () => {
+    const t = [...vacio]; t[2] = 4; t[3] = -6;
+    const e = escaleraConTemporada({ ...base, temporada: t, piso: vacio });
+    expect(e[2]).toBe(15); // 13 + 2
+    expect(e[3]).toBe(11); // 14 − 3
+  });
+  it("un mes raro no se mueve más que el tope", () => {
+    const t = [...vacio]; t[0] = -40;
+    expect(escaleraConTemporada({ ...base, temporada: t, piso: vacio, tope: 8 })[0]).toBe(3); // 11 − 8
+  });
+  it("nunca queda por debajo de lo que la sede ya logró ese mes", () => {
+    const p = [...vacio]; p[4] = 25;
+    expect(escaleraConTemporada({ ...base, temporada: vacio, piso: p })[4]).toBe(25);
+  });
+  it("diciembre es siempre la meta final", () => {
+    const t = [...vacio]; t[11] = 10; const p = [...vacio]; p[11] = 40;
+    expect(escaleraConTemporada({ ...base, temporada: t, piso: p })[11]).toBe(22);
+  });
+});

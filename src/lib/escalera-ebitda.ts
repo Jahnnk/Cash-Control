@@ -36,3 +36,32 @@ export function metaEbitdaValida(n: unknown): number | null {
   if (typeof n !== "number" || !Number.isFinite(n) || n < -50 || n > 80) return null;
   return r1(n);
 }
+
+// ─────────────── Escalera con temporada (pedido de Jahnn, 7-dic-2026: «Sí, ajústala») ───────────────
+
+/**
+ * La escalera pareja más la temporada de cada mes: los meses fuertes piden más y los flojos menos.
+ *   · temporada[i] = cuántos puntos se aparta ese mes de lo normal (null = sin dato: no se mueve).
+ *       - Con historia: EBITDA real del mismo mes del año anterior − el promedio de esos meses.
+ *       - Sin historia pero con meta de venta: EBITDA con esa venta y los costos de hoy − el EBITDA de hoy
+ *         (así entra, por ejemplo, un enero con días cerrados).
+ *   · Se usa solo una parte (`peso`, por defecto la mitad): un año de historia es poco para copiarlo entero.
+ *   · `tope`: ningún mes se mueve más de esos puntos (un mes raro, como uno con un gasto grande, no manda).
+ *   · piso[i] = lo que la sede ya logró ese mes el año anterior: la meta nunca queda por debajo.
+ *   · Diciembre (el último) es siempre la meta final.
+ */
+export function escaleraConTemporada(p: {
+  partida: number; metaFinal: number; temporada: (number | null)[]; piso: (number | null)[]; peso?: number; tope?: number;
+}): number[] {
+  const n = p.temporada.length;
+  const base = escaleraEbitda(p.partida, p.metaFinal, n);
+  if (base.length === 0) return [];
+  const peso = p.peso ?? 0.5, tope = p.tope ?? 8;
+  return base.map((v, i) => {
+    if (i === n - 1) return r1(p.metaFinal);
+    const t = p.temporada[i];
+    const ajuste = t === null || !Number.isFinite(t) ? 0 : Math.max(-tope, Math.min(tope, t * peso));
+    const piso = p.piso[i];
+    return r1(Math.max(v + ajuste, piso ?? -Infinity));
+  });
+}
