@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+import { aplicarMezcla, planDelMes, repartir, resultadoMezcla, SIN_MEZCLA } from "@/lib/plan-del-mes";
+import type { Palancas } from "@/lib/palancas";
+
+// Números inventados: el repo es público. Venta 10,000 · variable 50% · fijos 4,000 → EBITDA 10%.
+const hoy: Palancas = { ventas: 10000, variablePct: 50, planilla: 3000, otrosFijos: 1000, utilidadPct: 0 };
+
+describe("plan del mes", () => {
+  it("+3 puntos sobre hoy: tres caminos en soles", () => {
+    const p = planDelMes(hoy, 10000, 3);
+    expect(p.hoyPct).toBe(10);
+    expect(p.metaPct).toBe(13);
+    expect(p.yaLlega).toBe(false);
+    const [v, c, f] = p.caminos;
+    expect(v.soles).toBeCloseTo(4000 / 0.37 - 10000, 1); // 810.81
+    expect(c.puntos).toBe(3);
+    expect(c.soles).toBe(300);
+    expect(f.soles).toBe(300);
+    expect(f.tocaPlanilla).toBe(false);
+  });
+  it("el mes parte de su propia venta con la estructura de hoy", () => {
+    const p = planDelMes(hoy, 8000, 3);
+    expect(p.lecturaPartida.ebitdaPct).toBe(0); // 8000 × 50% − 4000
+    expect(p.metaPct).toBe(13);
+    expect(p.caminos[2].tocaPlanilla).toBe(true); // hace falta recortar 2,960 y los otros fijos son 1,000
+  });
+  it("la mezcla baja primero los otros fijos y luego la planilla", () => {
+    const m = aplicarMezcla(hoy, { ventasMas: 0, variableMenos: 0, fijosMenos: 1500 });
+    expect(m.otrosFijos).toBe(0);
+    expect(m.planilla).toBe(2500);
+  });
+  it("el reparto sugerido llega a la meta", () => {
+    const p = planDelMes(hoy, 10000, 3);
+    const m = repartir(p);
+    expect(m.variableMenos).toBe(1);
+    expect(m.fijosMenos).toBe(100);
+    expect(resultadoMezcla(p, m).llega).toBe(true);
+    expect(resultadoMezcla(p, SIN_MEZCLA).faltan).toBe(3);
+  });
+  it("si ya llega, no se mueve nada", () => {
+    const p = planDelMes(hoy, 20000, 3);
+    expect(p.yaLlega).toBe(true);
+    expect(repartir(p)).toEqual(SIN_MEZCLA);
+  });
+});

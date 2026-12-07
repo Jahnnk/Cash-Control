@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * Sistema de Dirección → Metas (6-dic-2026). Una pregunta: ¿cada sede va bien?
+ * Sistema de Dirección → Plan del mes (antes «Metas», 6-dic-2026). Una pregunta: ¿cada sede va bien?
+ *   0. Plan del mes · palancas (7-dic-2026, plegado): cuánto vender o recortar para subir X puntos de EBITDA.
  *   1. Ventas contra la meta del trimestre, mes por mes y día a día (abierta).
  *   2. Utilidad neta de cada sede, mes a mes: un número por celda (plegada, con resumen).
  *   3. La única puerta para escribir las metas (plegada). También mandan en el bono y el Dashboard.
@@ -12,6 +13,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { SeccionDesplegable } from "@/components/productos/ui";
 import { MetasVentasPlan } from "@/app/grupo/incentivos/metas-ventas-plan";
+import { PlanDelMesPalancas } from "./plan-del-mes";
 import {
   getMetasTrimestre, getUtilidadNetaMeses,
   type MetasTrimestre, type CeldaMetaVentas, type UtilidadMeses, type CeldaUtilidad,
@@ -71,6 +73,8 @@ export function MetasClient() {
 
   return (
     <div className="space-y-4">
+      <PlanDelMesPalancas />
+
       <section className="bg-white rounded-2xl border border-gray-200/80 p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>

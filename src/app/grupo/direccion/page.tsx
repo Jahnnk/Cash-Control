@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 const PESTANAS = [
   { id: "matriz", nombre: "Matriz de decisión" },
   { id: "precios", nombre: "Precios" },
-  { id: "metas", nombre: "Metas" },
+  { id: "metas", nombre: "Plan del mes" },
 ] as const;
 
 /**
@@ -16,7 +16,8 @@ const PESTANAS = [
  * sus datos siguen en la base).
  *   · Matriz de decisión: número → interpretación → acción para las preguntas del dueño.
  *   · Precios: la subida de precios en tres pasos (¿ya toca?, qué subir, prueba en una sede).
- *   · Metas (6-dic-2026): ventas contra la meta del trimestre y la utilidad neta de cada sede mes a mes.
+ *   · Plan del mes (antes «Metas», 6/7-dic-2026): palancas para subir el EBITDA, ventas contra la meta del trimestre
+ *     y la utilidad neta de cada sede mes a mes.
  * Solo dirección: el middleware ya bloquea /grupo a las sesiones con alcance y cada
  * action re-verifica con requireFullSession.
  */
