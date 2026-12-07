@@ -12,6 +12,7 @@ import { conciliacionVentas } from "@/lib/ventas-conciliadas-sql";
 import { metasDeVentas, claveMeta, type FuenteMeta } from "@/lib/metas-ventas-sql";
 import { aumentoContra, avanceMeta, mesesDelTrimestre, mismoMesAnioPasado, type AvanceMeta, type EstadoMes } from "@/lib/metas-avance";
 import { getSeisCifras } from "./seis-cifras";
+import { ventasAnioPasadoManual } from "@/lib/ventas-anio-pasado-sql";
 
 const SEDES = [{ id: 2, nombre: "Fonavi" }, { id: 3, nombre: "Centro" }, { id: 1, nombre: "Atelier" }];
 const hoyLima = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
@@ -24,7 +25,7 @@ export type CeldaMetaVentas = AvanceMeta & {
   /** Último día con venta cargada (YYYY-MM-DD). */
   hasta: string | null;
   /** El mismo mes del año pasado y lo que se vendió (null si el sistema no tiene esa venta). */
-  anioPasado: { mes: string; vendido: number | null };
+  anioPasado: { mes: string; vendido: number | null; estimado: boolean; nota: string | null };
   /** Cuánto sube la meta contra esa venta, en %. */
   aumentoPct: number | null;
 };
@@ -38,7 +39,7 @@ export type MetasTrimestre = {
     sede: string;
     celdas: CeldaMetaVentas[];
     /** Suma del trimestre: meta (null si algún mes no tiene) y vendido hasta hoy. */
-    total: { meta: number | null; vendido: number; pct: number | null; anioPasado: number | null; aumentoPct: number | null };
+    total: { meta: number | null; vendido: number; pct: number | null; anioPasado: number | null; anioPasadoEstimado: boolean; aumentoPct: number | null };
   }[];
 };
 
@@ -49,7 +50,10 @@ export async function getMetasTrimestre(trimestre: string): Promise<{ ok: true; 
   try {
     const hoy = hoyLima();
     const mesHoy = hoy.slice(0, 7);
-    const metas = await metasDeVentas(SEDES.map((s) => s.id), meses);
+    const [metas, manuales] = await Promise.all([
+      metasDeVentas(SEDES.map((s) => s.id), meses),
+      ventasAnioPasadoManual(SEDES.map((s) => s.id), meses.map(mismoMesAnioPasado)),
+    ]);
     const sedes = await Promise.all(SEDES.map(async (s) => {
       const celdas = await Promise.all(meses.map(async (mes): Promise<CeldaMetaVentas> => {
         const estado: EstadoMes = mes < mesHoy ? "terminado" : mes === mesHoy ? "en_curso" : "futuro";
@@ -65,21 +69,24 @@ export async function getMetasTrimestre(trimestre: string): Promise<{ ok: true; 
         // El mismo mes del año pasado, con la misma venta oficial. Sin venta = sin comparación (no se inventa).
         const mesPasado = mismoMesAnioPasado(mes);
         const cp = await conciliacionVentas(s.id, `${mesPasado}-01`, `${mesPasado}-${String(diasDelMes(mesPasado)).padStart(2, "0")}`);
-        const vendidoPasado = cp && cp.totalVendido > 0 ? cp.totalVendido : null;
+        // Si Byte no tiene ese mes, la venta escrita a mano (Atelier y Fonavi antes de separarse: estimado).
+        const manual = cp && cp.totalVendido > 0 ? null : manuales.get(`${s.id}|${mesPasado}`) ?? null;
+        const vendidoPasado = cp && cp.totalVendido > 0 ? cp.totalVendido : manual?.monto ?? null;
         const diaCorte = estado === "terminado" ? dm : hasta ? Number(hasta.slice(8, 10)) : 0;
         return {
           mes, estado, fuente: m?.fuente ?? null, hasta,
-          anioPasado: { mes: mesPasado, vendido: vendidoPasado }, aumentoPct: aumentoContra(m?.meta ?? null, vendidoPasado),
+          anioPasado: { mes: mesPasado, vendido: vendidoPasado, estimado: manual?.estimado ?? false, nota: manual?.nota ?? null }, aumentoPct: aumentoContra(m?.meta ?? null, vendidoPasado),
           ...avanceMeta({ meta: m?.meta ?? null, vendido, diasDelMes: dm, diaCorte, estado }) };
       }));
       const metaTotal = celdas.every((c) => c.meta !== null) ? celdas.reduce((t, c) => t + (c.meta ?? 0), 0) : null;
       const vendidoTotal = celdas.reduce((t, c) => t + c.vendido, 0);
+      const pasadoEstimado = celdas.some((c) => c.anioPasado.estimado);
       const pasadoTotal = celdas.every((c) => c.anioPasado.vendido !== null) ? celdas.reduce((t, c) => t + (c.anioPasado.vendido ?? 0), 0) : null;
       return {
         businessId: s.id,
         sede: s.nombre,
         celdas,
-        total: { meta: metaTotal, vendido: vendidoTotal, pct: metaTotal ? (vendidoTotal / metaTotal) * 100 : null, anioPasado: pasadoTotal, aumentoPct: aumentoContra(metaTotal, pasadoTotal) },
+        total: { meta: metaTotal, vendido: vendidoTotal, pct: metaTotal ? (vendidoTotal / metaTotal) * 100 : null, anioPasado: pasadoTotal, anioPasadoEstimado: pasadoEstimado, aumentoPct: aumentoContra(metaTotal, pasadoTotal) },
       };
     }));
     return { ok: true, data: { trimestre, meses, hoy, sedes } };

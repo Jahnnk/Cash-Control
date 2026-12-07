@@ -117,7 +117,7 @@ export function TarjetaSede({ sede }: { sede: MetasTrimestre["sedes"][number] })
       </div>
       {t.aumentoPct !== null && t.anioPasado !== null && (
         <p className="mt-0.5 text-[11px] text-gray-500 tabular-nums">
-          La meta del trimestre es <b className="text-gray-800">{aumento(t.aumentoPct)}</b> contra el mismo trimestre del año pasado ({soles(t.anioPasado)}).
+          La meta del trimestre es <b className="text-gray-800">{aumento(t.aumentoPct)}</b> contra el mismo trimestre del año pasado ({t.anioPasadoEstimado ? "≈ " : ""}{soles(t.anioPasado)}{t.anioPasadoEstimado ? ", estimado" : ""}).
         </p>
       )}
       {t.meta !== null && <Barra valor={t.vendido} meta={t.meta} clase="bg-primary" className="mt-2" />}
@@ -193,8 +193,11 @@ function ContraAnioPasado({ c, businessId }: { c: CeldaMetaVentas; businessId: n
     );
   }
   return (
-    <p className="text-xs text-gray-500 tabular-nums">
-      <b className={c.aumentoPct >= 0 ? "text-emerald-700" : "text-red-700"}>{aumento(c.aumentoPct)}</b> vs {antes} ({soles(c.anioPasado.vendido)})
+    <p className="text-xs text-gray-500 tabular-nums" title={c.anioPasado.nota ?? undefined}>
+      <b className={c.aumentoPct >= 0 ? "text-emerald-700" : "text-red-700"}>{aumento(c.aumentoPct)}</b> vs {antes} ({c.anioPasado.estimado ? "≈ " : ""}{soles(c.anioPasado.vendido)})
+      {c.anioPasado.estimado && sinVentaPorqueJuntas(businessId, c.anioPasado.mes) && (
+        <span className="block text-[11px] text-gray-400 leading-snug">Estimado: Atelier y Fonavi eran una sola empresa; se repartió su venta.</span>
+      )}
     </p>
   );
 }
