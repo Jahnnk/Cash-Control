@@ -420,7 +420,7 @@ function EscaleraEbitda({ datos, onGuardado }: { datos: ObjetivosAnio; onGuardad
   return (
     <SeccionDesplegable
       titulo="Escalera del EBITDA"
-      subtitulo="Cada sede parte de su EBITDA de hoy y sube lo mismo cada mes hasta la meta de diciembre. Puedes ajustar un mes a mano."
+      subtitulo="Cada sede sube desde su EBITDA de hoy hasta la meta de diciembre, mes a mes y según su temporada. Puedes ajustar un mes a mano."
       resumen={resumen}
       onAbrir={cargarPartidas}
     >
@@ -482,6 +482,10 @@ function EscaleraEbitda({ datos, onGuardado }: { datos: ObjetivosAnio; onGuardad
           <p className="text-[11px] text-gray-500">
             «Parte de» = EBITDA de hoy: el promedio de los {partidas && partidas !== "error" ? partidas[0]?.meses.length ?? 3 : 3} últimos meses cerrados, el mismo del simulador de palancas.
             Los meses que ya terminaron no se cambian.
+          </p>
+          <p className="w-full text-[11px] text-gray-500">
+            Las metas de 2027 siguen la temporada: los meses fuertes (como mayo y julio) piden más y los flojos (enero, junio, agosto)
+            menos, sin bajar de lo logrado el año anterior. «Repartir parejo» quita la temporada de esa sede.
           </p>
         </div>
       </div>
