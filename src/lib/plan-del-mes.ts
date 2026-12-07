@@ -116,3 +116,44 @@ export function repartir(plan: PlanDelMes): Mezcla {
   const ventasMas = v.cambio === null ? 0 : Math.max(0, Math.ceil(v.cambio / 10) * 10);
   return { ventasMas, variableMenos, fijosMenos: Math.round(fijosMenos / 10) * 10 };
 }
+
+// ─────────────── Fase 2 · plan fijado contra el real (7-dic-2026) ───────────────
+
+/** La foto que se guarda al fijar un plan (tabla plan_mes). */
+export type PlanFijado = {
+  businessId: number;
+  mes: string;
+  palancas: Palancas;
+  metaPct: number;
+  hoyPct: number | null;
+  puntos: number | null;
+  baseMeses: string | null;
+  actualizadoPor: string | null;
+  actualizadoEl: string;
+};
+
+/** Lo que pasó en un mes cerrado, con las mismas cuentas de las palancas: variable = costos, fijos = gastos. */
+export type RealMes = { ventas: number; variablePct: number; fijos: number; ebitda: number; ebitdaPct: number };
+
+export function realDelMes(c: { ventas: number; costos: number; gastos: number }): RealMes | null {
+  if (!(c.ventas > 0)) return null;
+  const ebitda = r2(c.ventas - c.costos - c.gastos);
+  return { ventas: r2(c.ventas), variablePct: r1((c.costos / c.ventas) * 100), fijos: r2(c.gastos), ebitda, ebitdaPct: r1((ebitda / c.ventas) * 100) };
+}
+
+export type PlanContraReal = {
+  plan: { ventas: number; variablePct: number; fijos: number; ebitda: number; ebitdaPct: number };
+  real: RealMes | null;
+  /** true = llegó a la meta de EBITDA (null si el mes no cerró). */
+  llego: boolean | null;
+  /** Puntos de EBITDA: real − meta (null si el mes no cerró). */
+  diferenciaPuntos: number | null;
+};
+
+export function planContraReal(f: PlanFijado, real: RealMes | null): PlanContraReal {
+  const l = simular(f.palancas);
+  const plan = { ventas: f.palancas.ventas, variablePct: f.palancas.variablePct, fijos: l.fijos, ebitda: l.ebitda, ebitdaPct: l.ebitdaPct };
+  if (!real) return { plan, real: null, llego: null, diferenciaPuntos: null };
+  const diferenciaPuntos = r1(real.ebitdaPct - f.metaPct);
+  return { plan, real, llego: diferenciaPuntos >= -0.1, diferenciaPuntos };
+}
