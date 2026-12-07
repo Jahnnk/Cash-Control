@@ -3,7 +3,7 @@
 /**
  * Plan del mes · palancas (7-dic-2026, Sistema de Dirección). Pedido de Jahnn: «si al mes siguiente quiero +3% de
  * rentabilidad, necesitaría S/ … en ventas y reducir S/ … mis costos variables o fijos».
- *   1. Eliges sede, mes y cuántos puntos de EBITDA quieres subir sobre el de hoy.
+ *   1. Eliges sede y mes. La meta de EBITDA sale de la escalera de Objetivos mensuales (sin meta, eliges los puntos a mano).
  *   2. Tres caminos de una sola palanca, en soles.
  *   3. La mezcla: tres perillas y el resultado.
  *   4. «Fijar este plan» (fase 2): guarda la foto (plan_mes), el presupuesto en borrador y, si se pide, la meta de venta.
@@ -50,8 +50,8 @@ export function PlanDelMesPalancas({ onFijado }: { onFijado?: () => void }) {
 
   return (
     <SeccionDesplegable
-      titulo="Plan del mes · palancas"
-      subtitulo="Quiero subir mi EBITDA X puntos: ¿cuánto tengo que vender de más, o cuánto bajar los costos variables o fijos?"
+      titulo="Palancas · ¿cómo llego a la meta del mes?"
+      subtitulo="Para llegar a la meta de EBITDA del mes: ¿cuánto tengo que vender de más, o cuánto bajar los costos variables o fijos?"
       resumen={resumen}
     >
       <div className="px-4 pb-4 sm:px-6 sm:pb-6">
@@ -78,11 +78,16 @@ function Planificador({ datos, onFijado }: { datos: DatosPlan; onFijado: () => v
   const lista = useMemo(() => candados[sede?.businessId ?? 0] ?? [], [candados, sede]);
   const meta = sede?.metas[mes] ?? null;
   const partida: Partida = meta === null ? "promedio" : partidaElegida;
+  // La meta de EBITDA del mes (Objetivos mensuales) manda: los puntos son los que faltan desde el EBITDA de hoy.
+  // Sin meta guardada para ese mes, se eligen los puntos a mano como antes.
+  const metaEbitda = sede?.metasEbitda?.[mes] ?? null;
+  const hoyPct = sede?.hoy ? planDelMes(sede.hoy, sede.hoy.ventas, 0).hoyPct : null;
+  const puntosUsados = metaEbitda !== null && hoyPct !== null ? Math.round((metaEbitda - hoyPct) * 10) / 10 : puntos;
   const plan = useMemo(() => {
     if (!sede?.hoy) return null;
     const piso = { planilla: lista.includes("PLANILLA") ? sede.hoy.planilla : 0, otros: pisoOtrosFijos(lista, sede.promedio) };
-    return planDelMes(sede.hoy, partida === "meta" && meta !== null ? meta : sede.hoy.ventas, puntos, piso);
-  }, [sede, partida, meta, puntos, lista]);
+    return planDelMes(sede.hoy, partida === "meta" && meta !== null ? meta : sede.hoy.ventas, puntosUsados, piso);
+  }, [sede, partida, meta, puntosUsados, lista]);
 
   async function cambiarCandado(categoria: string) {
     if (!sede) return;
@@ -119,6 +124,14 @@ function Planificador({ datos, onFijado }: { datos: DatosPlan; onFijado: () => v
             ))}
           </select>
         </label>
+        {metaEbitda !== null ? (
+          <div>
+            <p className="text-[11px] font-medium text-gray-500 mb-1">Meta de EBITDA del mes</p>
+            <p className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm font-semibold text-primary tabular-nums">
+              {pct(metaEbitda)} <span className="text-[11px] font-normal text-gray-500">de la escalera · {puntosUsados >= 0 ? "+" : "−"}{Math.abs(puntosUsados).toFixed(1)} puntos sobre hoy</span>
+            </p>
+          </div>
+        ) : (
         <div>
           <p className="text-[11px] font-medium text-gray-500 mb-1">Subir el EBITDA</p>
           <div className="inline-flex items-center rounded-lg border border-gray-300 bg-white">
@@ -127,6 +140,7 @@ function Planificador({ datos, onFijado }: { datos: DatosPlan; onFijado: () => v
             <button type="button" aria-label="Más puntos" onClick={() => cambiar(setPuntos)(Math.min(30, puntos + PASO_PUNTOS))} className="p-2 text-gray-600 hover:bg-gray-50 rounded-r-lg"><Plus className="w-4 h-4" /></button>
           </div>
         </div>
+        )}
         {meta !== null && sede.hoy && (
           <div>
             <p className="text-[11px] font-medium text-gray-500 mb-1">Venta de partida</p>
@@ -150,7 +164,7 @@ function Planificador({ datos, onFijado }: { datos: DatosPlan; onFijado: () => v
           <CandadosFijos sede={sede} lista={lista} onToggle={(c) => void cambiarCandado(c)} deshabilitado={!datos.candadosGuardables} />
           <Caminos plan={plan} />
           <MezclaPerillas plan={plan} mezcla={mezcla} setMezcla={setMezcla} />
-          <FijarPlan sede={sede} mes={mes} plan={plan} r={resultadoMezcla(plan, mezcla)} meta={meta} puntos={puntos}
+          <FijarPlan sede={sede} mes={mes} plan={plan} r={resultadoMezcla(plan, mezcla)} meta={meta} puntos={puntosUsados}
             fijado={datos.fijados[`${sede.businessId}|${mes}`] ?? null} guardable={datos.guardable} onFijado={onFijado} />
           <p className="text-[11px] text-gray-400">
             Los costos de partida son el promedio de {rango(sede.mesesBase)} (las mismas seis cifras del Dashboard).
