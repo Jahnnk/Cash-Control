@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Ticket, Loader2, KeyRound, Dices } from "lucide-react";
+import { Ticket, Loader2, KeyRound, Dices, Archive } from "lucide-react";
 import {
-  listarProductosVale, emitirVale, listarVales, anularVale, cambiarSedeVale, estadoPinCaja, generarPinCaja,
+  listarProductosVale, emitirVale, listarVales, anularVale, cambiarSedeVale, estadoPinCaja, generarPinCaja, limpiarValesVencidos,
   type ProductoVale, type ValeVista, type EstadoPinCaja,
 } from "@/app/actions/vales";
 import {
@@ -53,6 +53,12 @@ export function ValesVista({ sede: negocio }: { sede: "fonavi" | "centro" }) {
 
   const [pestana, setPestana] = useState<Pestana>("uno");
 
+  // Limpieza de vencidos (7-dic-2026): cuántos hay, cuántos ya se archivaron y la confirmación en pantalla.
+  const [vencidosSinCanjear, setVencidosSinCanjear] = useState(0);
+  const [archivados, setArchivados] = useState(0);
+  const [confirmandoLimpieza, setConfirmandoLimpieza] = useState(false);
+  const [limpiando, setLimpiando] = useState(false);
+
   // Vale suelto
   const [elegidos, setElegidos] = useState<Elegido[]>([]);
   const [para, setPara] = useState("");
@@ -71,6 +77,7 @@ export function ValesVista({ sede: negocio }: { sede: "fonavi" | "centro" }) {
     const r = await listarVales(negocio);
     if (!r.ok) { setError(r.error); setLoading(false); return; }
     setVales(r.vales); setPuedeEmitir(r.puedeEmitir); setError(null);
+    setVencidosSinCanjear(r.vencidosSinCanjear); setArchivados(r.archivados);
     if (r.puedeEmitir) {
       const [p, pin] = await Promise.all([listarProductosVale(), estadoPinCaja(negocio)]);
       if (p.ok) setProductos(p.productos);
@@ -143,6 +150,16 @@ export function ValesVista({ sede: negocio }: { sede: "fonavi" | "centro" }) {
     if (!r.ok) { showToast(r.error, "error"); return; }
     setCreados((c) => c.map((x) => (x.id === r.vale.id ? r.vale : x)));
     showToast(`Vale pasado a ${nombre}. Si ya lo enviaste, avisa que ahora se canjea en ${nombre}: el mensaje decía otra sede.`, "success");
+    await cargar();
+  }
+
+  async function limpiarVencidos() {
+    setLimpiando(true);
+    const r = await limpiarValesVencidos(negocio);
+    setLimpiando(false);
+    setConfirmandoLimpieza(false);
+    if (!r.ok) { showToast(r.error, "error"); return; }
+    showToast(r.archivados === 0 ? "No había vales vencidos por limpiar." : `${r.archivados} vale${r.archivados === 1 ? "" : "s"} vencido${r.archivados === 1 ? "" : "s"} archivado${r.archivados === 1 ? "" : "s"}`, "success");
     await cargar();
   }
 
@@ -238,6 +255,36 @@ export function ValesVista({ sede: negocio }: { sede: "fonavi" | "centro" }) {
         <p className="text-xs text-gray-500 mt-0.5">
           Canjes de hoy: <strong>{canjesHoy.length}</strong>{canjesHoy.length > 0 ? ` · ${formatCurrency(valorHoy)} en carta` : ""}. Deben coincidir con las cortesías de Byte de hoy.
         </p>
+        {puedeEmitir && vencidosSinCanjear > 0 && (
+          <div className="mt-2 border border-amber-200 bg-amber-50 rounded-lg px-3 py-2 space-y-2">
+            {!confirmandoLimpieza ? (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs text-amber-900">
+                  Hay <strong>{vencidosSinCanjear}</strong> vale{vencidosSinCanjear === 1 ? "" : "s"} vencido{vencidosSinCanjear === 1 ? "" : "s"} que nadie canjeó.
+                </span>
+                <button onClick={() => setConfirmandoLimpieza(true)} className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-amber-900 bg-white border border-amber-300 hover:bg-amber-100 rounded-lg">
+                  <Archive className="w-3.5 h-3.5" />Limpiar vencidos
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="text-xs text-amber-900">
+                  ¿Limpiar <strong>{vencidosSinCanjear} vale{vencidosSinCanjear === 1 ? "" : "s"} vencido{vencidosSinCanjear === 1 ? "" : "s"}</strong> de {sedeNombre}?
+                  Dejan de verse en el registro y ya no se pueden canjear. No se borran: quedan guardados como archivados.
+                </div>
+                <div className="flex gap-2">
+                  <button onClick={limpiarVencidos} disabled={limpiando} className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded-lg disabled:opacity-50">
+                    {limpiando && <Loader2 className="w-3.5 h-3.5 animate-spin" />}Sí, limpiar {vencidosSinCanjear}
+                  </button>
+                  <button onClick={() => setConfirmandoLimpieza(false)} disabled={limpiando} className="px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 rounded-lg">Cancelar</button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+        {archivados > 0 && (
+          <p className="text-xs text-gray-400 mt-1">{archivados} vale{archivados === 1 ? "" : "s"} vencido{archivados === 1 ? "" : "s"} ya archivado{archivados === 1 ? "" : "s"} (no se muestra{archivados === 1 ? "" : "n"}).</p>
+        )}
         {vales.length === 0 ? (
           <div className="mt-2 bg-white rounded-xl border border-gray-200 p-6 text-center text-sm text-gray-500">Todavía no hay vales en {sedeNombre}.</div>
         ) : (
