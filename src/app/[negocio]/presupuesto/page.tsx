@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
 import { PresupuestoVista } from "@/components/presupuesto/presupuesto-vista";
+import { GastosDelMes } from "@/components/presupuesto/gastos-del-mes";
+import { SeccionDesplegable } from "@/components/productos/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -10,5 +12,15 @@ export default async function PresupuestoPage({ params }: { params: Promise<{ ne
   const { negocio } = await params;
   const id = SEDE[negocio];
   if (!id) notFound();
-  return <PresupuestoVista sedeFija={id} />;
+  // 8-dic-2026: «Gastos del mes» arriba; el detalle por área y el editor, plegados.
+  return (
+    <div className="space-y-5">
+      <GastosDelMes sedeFija={id} />
+      <div className="max-w-6xl">
+        <SeccionDesplegable titulo="Detalle por área · armar y aprobar el presupuesto">
+          <PresupuestoVista sedeFija={id} />
+        </SeccionDesplegable>
+      </div>
+    </div>
+  );
 }
