@@ -263,59 +263,63 @@ describe("premiosAlAzar", () => {
   const carta = [
     prod("S1", "Sánguches"), prod("S2", "Sánguches"),
     prod("D1", "Desayunos"), prod("DX", "Desayunos · Extras"),
-    prod("B1", "Batidos con leche"),
+    prod("B1", "Batidos con leche"), prod("BX", "Batidos · Adicionales"),
     prod("J1", "Jugos Naturales"), prod("J2", "Jugos Naturales"),
     prod("C1", "Café Caliente"),
   ];
+  const fam = (p: { seccion: string }) => categoriaDeSeccion(p.seccion);
 
-  it("con 4 premios salen las 4 familias, una de cada una", () => {
-    for (let i = 0; i < 50; i++) {
-      const r = premiosAlAzar(carta, 4);
-      expect(r.ok).toBe(true);
-      if (!r.ok) return;
-      expect(new Set(r.premios.map((p) => p.categoria)).size).toBe(4);
-    }
-  });
-
-  it("con 6 premios reparte parejo: ninguna familia más de 2 veces", () => {
-    for (let i = 0; i < 50; i++) {
+  it("un premio es 1 desayuno, o 1 sánguche + 1 bebida (batido o jugo)", () => {
+    for (let i = 0; i < 100; i++) {
       const r = premiosAlAzar(carta, 6);
       if (!r.ok) throw new Error(r.error);
-      const cuenta = new Map<string, number>();
-      for (const p of r.premios) cuenta.set(p.categoria, (cuenta.get(p.categoria) ?? 0) + 1);
-      for (const n of cuenta.values()) expect(n).toBeLessThanOrEqual(2);
-      expect(r.premios).toHaveLength(6);
+      for (const p of r.premios) {
+        if (p.tipo === "desayuno") {
+          expect(p.productos.map(fam)).toEqual(["desayunos"]);
+          expect(p.etiqueta).toBe("Desayuno");
+        } else {
+          expect(p.productos).toHaveLength(2);
+          expect(fam(p.productos[0])).toBe("sanguches");
+          expect(["batidos", "jugos"]).toContain(fam(p.productos[1]));
+          expect(p.etiqueta).toBe(fam(p.productos[1]) === "batidos" ? "Sánguche + Batido" : "Sánguche + Jugo");
+        }
+        for (const x of p.productos) expect(["DX", "BX", "C1"]).not.toContain(x.ref);
+      }
     }
   });
 
-  it("cada producto elegido pertenece a su familia y nunca es un agregado ni otra sección", () => {
-    for (let i = 0; i < 100; i++) {
-      const r = premiosAlAzar(carta, 4);
+  it("reparte parejo: mitad desayunos, mitad combos; batido y jugo alternan", () => {
+    for (let i = 0; i < 50; i++) {
+      const r = premiosAlAzar(carta, 8);
       if (!r.ok) throw new Error(r.error);
-      for (const p of r.premios) {
-        expect(categoriaDeSeccion(p.producto.seccion)).toBe(p.categoria);
-        expect(["DX", "C1"]).not.toContain(p.producto.ref);
-      }
+      expect(r.premios.filter((p) => p.tipo === "desayuno")).toHaveLength(4);
+      const combos = r.premios.filter((p) => p.tipo === "combo");
+      expect(combos.filter((p) => fam(p.productos[1]) === "batidos")).toHaveLength(2);
     }
   });
 
   it("es determinista con un azar inyectado", () => {
     const cero = () => 0;
-    const a = premiosAlAzar(carta, 4, cero);
-    const b = premiosAlAzar(carta, 4, cero);
-    expect(a).toEqual(b);
+    expect(premiosAlAzar(carta, 4, cero)).toEqual(premiosAlAzar(carta, 4, cero));
   });
 
-  it("salta una familia sin productos y la avisa", () => {
-    const sinJugos = carta.filter((p) => !p.ref.startsWith("J"));
-    const r = premiosAlAzar(sinJugos, 3);
+  it("sin desayunos: todos son sánguche + bebida; sin sánguches: todos desayuno", () => {
+    const sinDesayunos = premiosAlAzar(carta.filter((p) => !p.ref.startsWith("D")), 4);
+    if (!sinDesayunos.ok) throw new Error(sinDesayunos.error);
+    expect(sinDesayunos.premios.every((p) => p.tipo === "combo")).toBe(true);
+    const sinSanguches = premiosAlAzar(carta.filter((p) => !p.ref.startsWith("S")), 3);
+    if (!sinSanguches.ok) throw new Error(sinSanguches.error);
+    expect(sinSanguches.premios.every((p) => p.tipo === "desayuno")).toBe(true);
+  });
+
+  it("sin jugos, la bebida siempre es batido", () => {
+    const r = premiosAlAzar(carta.filter((p) => !p.ref.startsWith("J") && !p.ref.startsWith("D")), 4);
     if (!r.ok) throw new Error(r.error);
-    expect(r.sinProductos).toEqual(["jugos"]);
-    expect(r.premios.map((p) => p.categoria)).not.toContain("jugos");
+    expect(r.premios.every((p) => fam(p.productos[1]) === "batidos")).toBe(true);
   });
 
-  it("errores claros: carta sin ninguna familia, cantidad inválida o demasiados premios", () => {
-    expect(premiosAlAzar([prod("C1", "Café Caliente")], 2).ok).toBe(false);
+  it("errores claros: nada que armar, cantidad inválida o demasiados premios", () => {
+    expect(premiosAlAzar([prod("C1", "Café Caliente"), prod("S1", "Sánguches")], 2).ok).toBe(false);
     expect(premiosAlAzar(carta, 0).ok).toBe(false);
     expect(premiosAlAzar(carta, MAX_PREMIOS_SORTEO + 1).ok).toBe(false);
   });
