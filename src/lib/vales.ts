@@ -252,3 +252,73 @@ export function sortear<P>(personas: readonly string[], premios: readonly P[], a
     sinPremio: mezclados.slice(premios.length),
   };
 }
+
+// ───────────────────────── Premios al azar (7-dic-2026, pedido de Jahnn) ─────────────────────────
+
+/**
+ * Las 4 familias entre las que el sistema sortea el premio. Cada una se reconoce por la sección de la carta
+ * (sin tildes ni mayúsculas): «Sánguches»/«SÁNGUCHES», «Desayunos», «Batidos con leche», «Jugos Naturales».
+ * Las secciones de agregados («Desayunos · Extras», «Batidos · Adicionales») NO cuentan: no son un premio.
+ */
+export const CATEGORIAS_PREMIO = [
+  { id: "sanguches", nombre: "Sánguche", prefijo: "sanguche" },
+  { id: "desayunos", nombre: "Desayuno", prefijo: "desayuno" },
+  { id: "batidos", nombre: "Batido", prefijo: "batido" },
+  { id: "jugos", nombre: "Jugo", prefijo: "jugo" },
+] as const;
+
+export type CategoriaPremio = (typeof CATEGORIAS_PREMIO)[number]["id"];
+
+function sinTildes(t: string): string {
+  return t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+}
+
+/** ¿A qué familia del sorteo pertenece esta sección de la carta? null si a ninguna. */
+export function categoriaDeSeccion(seccion: string): CategoriaPremio | null {
+  const s = sinTildes(seccion ?? "");
+  if (s.includes("·") || /\b(extras?|adicionales?)\b/.test(s)) return null;
+  return CATEGORIAS_PREMIO.find((c) => s.startsWith(c.prefijo))?.id ?? null;
+}
+
+export type PremioAlAzar<P> = { categoria: CategoriaPremio; producto: P };
+
+/**
+ * Arma `cantidad` premios al azar: primero la familia (sánguche, desayuno, batido o jugo) y después un producto
+ * de esa familia. Las familias se reparten PAREJO: cada tanda de 4 premios trae las 4 familias en un orden
+ * barajado, así que con 4 ganadores cada uno se lleva algo distinto. Mismo azar de crypto que los nombres.
+ * Una familia sin productos en la carta se salta.
+ */
+export function premiosAlAzar<P extends { seccion: string }>(
+  productos: readonly P[], cantidad: number, azar: () => number = uint32AlAzar,
+): { ok: true; premios: PremioAlAzar<P>[]; sinProductos: CategoriaPremio[] } | { ok: false; error: string } {
+  const porCategoria = new Map<CategoriaPremio, P[]>(CATEGORIAS_PREMIO.map((c) => [c.id, []]));
+  for (const p of productos) {
+    const c = categoriaDeSeccion(p.seccion);
+    if (c) porCategoria.get(c)!.push(p);
+  }
+  const conProductos = CATEGORIAS_PREMIO.map((c) => c.id).filter((id) => porCategoria.get(id)!.length > 0);
+  const sinProductos = CATEGORIAS_PREMIO.map((c) => c.id).filter((id) => porCategoria.get(id)!.length === 0);
+  if (conProductos.length === 0) return { ok: false, error: "No encuentro sánguches, desayunos, batidos ni jugos en la carta." };
+  if (!Number.isInteger(cantidad) || cantidad < 1) return { ok: false, error: "Elige cuántos premios sortear." };
+  if (cantidad > MAX_PREMIOS_SORTEO) return { ok: false, error: `Máximo ${MAX_PREMIOS_SORTEO} premios por sorteo.` };
+
+  const familias: CategoriaPremio[] = [];
+  while (familias.length < cantidad) familias.push(...barajar(conProductos, azar));
+  const premios = familias.slice(0, cantidad).map((categoria) => {
+    const lista = porCategoria.get(categoria)!;
+    return { categoria, producto: lista[enteroAlAzar(lista.length, azar)] };
+  });
+  return { ok: true, premios, sinProductos };
+}
+
+export function nombreCategoria(id: CategoriaPremio): string {
+  return CATEGORIAS_PREMIO.find((c) => c.id === id)?.nombre ?? id;
+}
+
+// ───────────────────────── Limpieza de vencidos ─────────────────────────
+
+/**
+ * Motivo con el que quedan los vales vencidos sin canjear al limpiarlos. NO se borran: pasan a «anulado» con
+ * este motivo (soft-delete), así el registro deja de mostrarlos pero el historial queda en la base.
+ */
+export const MOTIVO_LIMPIEZA_VENCIDOS = "Vencido sin canjear · archivado en limpieza";

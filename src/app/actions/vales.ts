@@ -21,7 +21,7 @@ import { getSessionRole, type SessionRole } from "@/lib/session-access";
 import { getBusinessByCode } from "@/lib/businesses";
 import { leerCarta } from "@/lib/carta-sql";
 import {
-  generarCodigo, normalizarCodigo, validarEmision, valorCarta, estadoEfectivo,
+  generarCodigo, normalizarCodigo, validarEmision, valorCarta, estadoEfectivo, MOTIVO_LIMPIEZA_VENCIDOS,
   type EstadoVale,
 } from "@/lib/vales";
 import { buscarVale, aValeFila, faltaTablaVales, hoyLima, ejecutarCanje, type ValeFila } from "@/lib/vales-sql";
@@ -58,7 +58,11 @@ function puedeCanjear(role: SessionRole, businessId: number): role is NonNullabl
   return (role?.kind === "admin" || role?.kind === "verif") && role.sede === businessId;
 }
 
-export type ProductoVale = { ref: string; nombre: string; seccion: string; precio: number };
+export type ProductoVale = {
+  ref: string; nombre: string; seccion: string; precio: number;
+  /** false = retirado de la carta. El sorteo al azar no lo elige (7-dic-2026). */
+  enCarta?: boolean;
+};
 
 /** Los productos de la carta que se pueden regalar (todos los que tienen precio). Solo Jahnn. */
 export async function listarProductosVale(): Promise<
@@ -74,6 +78,7 @@ export async function listarProductosVale(): Promise<
         nombre: (c.nombreCarta ?? c.nombre).trim(),
         seccion: c.seccion ?? c.categoria ?? "Otros",
         precio: c.precio as number,
+        enCarta: c.enCarta !== false,
       }))
       .sort((a, b) => a.seccion.localeCompare(b.seccion, "es") || a.nombre.localeCompare(b.nombre, "es"));
     return { ok: true, productos };
@@ -141,7 +146,10 @@ export async function emitirVale(input: {
 /** Los vales de una sede, el último primero. Dirección. */
 export async function listarVales(
   sede: string,
-): Promise<{ ok: true; vales: ValeVista[]; puedeEmitir: boolean } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; vales: ValeVista[]; puedeEmitir: boolean; vencidosSinCanjear: number; archivados: number }
+  | { ok: false; error: string }
+> {
   const role = await getSessionRole();
   if (role?.kind !== "full") return { ok: false, error: "Sin acceso." };
   const negocio = await getBusinessByCode(sede);
@@ -155,11 +163,21 @@ export async function listarVales(
       FROM vales_consumo v
       JOIN businesses b ON b.id = v.business_id
       WHERE v.business_id = ${negocio.id}
+        -- Los vencidos que se archivaron con «Limpiar vencidos» ya no se muestran (siguen en la base).
+        AND NOT (v.estado = 'anulado' AND v.anulado_motivo IS NOT DISTINCT FROM ${MOTIVO_LIMPIEZA_VENCIDOS})
       ORDER BY v.emitido_en DESC
       LIMIT 100
     `) as Parameters<typeof aValeFila>[0][];
     const hoy = hoyLima();
-    return { ok: true, vales: rows.map((r) => aVista(aValeFila(r), hoy)), puedeEmitir: esJahnn(role) };
+    const [cuenta] = (await sql`
+      SELECT count(*) FILTER (WHERE estado = 'emitido' AND vence_el < ${hoy}::date)::int AS vencidos,
+             count(*) FILTER (WHERE estado = 'anulado' AND anulado_motivo = ${MOTIVO_LIMPIEZA_VENCIDOS})::int AS archivados
+      FROM vales_consumo WHERE business_id = ${negocio.id}
+    `) as { vencidos: number; archivados: number }[];
+    return {
+      ok: true, vales: rows.map((r) => aVista(aValeFila(r), hoy)), puedeEmitir: esJahnn(role),
+      vencidosSinCanjear: cuenta?.vencidos ?? 0, archivados: cuenta?.archivados ?? 0,
+    };
   } catch (e) {
     if (faltaTablaVales(e)) return { ok: false, error: SIN_TABLA };
     return { ok: false, error: "No pude leer los vales." };
@@ -183,6 +201,31 @@ export async function anularVale(input: { id: string; motivo?: string }): Promis
   } catch (e) {
     if (faltaTablaVales(e)) return { ok: false, error: SIN_TABLA };
     return { ok: false, error: "No pude anular el vale." };
+  }
+}
+
+/**
+ * «Limpiar vencidos» (7-dic-2026, pedido de Jahnn): los vales de la sede que nadie canjeó y cuya fecha ya pasó
+ * dejan de mostrarse. NO se borran: pasan a «anulado» con MOTIVO_LIMPIEZA_VENCIDOS (soft-delete). Un solo UPDATE
+ * con WHERE estado = 'emitido': un vale que alguien canjea en ese mismo instante no se toca. «Hoy» lo pone el
+ * servidor (hora de Lima): un vale que vence hoy sigue vigente. Solo Jahnn.
+ */
+export async function limpiarValesVencidos(sede: string): Promise<{ ok: true; archivados: number } | { ok: false; error: string }> {
+  const role = await getSessionRole();
+  if (!esJahnn(role)) return { ok: false, error: "Solo Jahnn limpia vales." };
+  const negocio = await getBusinessByCode(sede);
+  if (!negocio || (sede !== "fonavi" && sede !== "centro")) return { ok: false, error: "No encuentro esa sede." };
+  try {
+    const rows = (await sql`
+      UPDATE vales_consumo
+      SET estado = 'anulado', anulado_en = now(), anulado_por = ${firma(role!)}, anulado_motivo = ${MOTIVO_LIMPIEZA_VENCIDOS}
+      WHERE business_id = ${negocio.id} AND estado = 'emitido' AND vence_el < ${hoyLima()}::date
+      RETURNING id::text
+    `) as { id: string }[];
+    return { ok: true, archivados: rows.length };
+  } catch (e) {
+    if (faltaTablaVales(e)) return { ok: false, error: SIN_TABLA };
+    return { ok: false, error: "No pude limpiar los vales vencidos. Reintenta." };
   }
 }
 

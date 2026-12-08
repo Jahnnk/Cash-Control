@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Dices, Plus, X, Loader2, Gift, RotateCcw } from "lucide-react";
+import { Dices, Plus, Minus, X, Loader2, Gift, RotateCcw } from "lucide-react";
 import { emitirVale, type ProductoVale, type ValeVista } from "@/app/actions/vales";
 import {
-  PARTICIPANTES_SORTEO, MAX_PREMIOS_SORTEO, DIAS_VIGENCIA_DEFECTO, sortear, sumarDias,
+  PARTICIPANTES_SORTEO, MAX_PREMIOS_SORTEO, DIAS_VIGENCIA_DEFECTO, CATEGORIAS_PREMIO, sortear, sumarDias,
+  premiosAlAzar, nombreCategoria, type CategoriaPremio,
 } from "@/lib/vales";
 import { useToast } from "@/components/toast-provider";
 import { SelectorProductos, itemsParaEmitir, resumenElegidos, type Elegido } from "./selector-productos";
@@ -17,9 +18,14 @@ import { SelectorProductos, itemsParaEmitir, resumenElegidos, type Elegido } fro
  *
  * El azar sale de crypto (no de Math.random) y está probado: cada persona
  * tiene exactamente la misma probabilidad (lib/vales.ts → sortear).
+ *
+ * 7-dic-2026 (pedido de Jahnn): «Premios al azar» (por defecto). El sistema
+ * también sortea el premio: sánguche, desayuno, batido o jugo, y un producto
+ * de esa familia (lib/vales.ts → premiosAlAzar). «Los armo yo» sigue igual.
  */
 
-type Premio = { id: number; elegidos: Elegido[] };
+type Premio = { id: number; elegidos: Elegido[]; categoria?: CategoriaPremio };
+type Modo = "azar" | "manual";
 type Sede = "fonavi" | "centro";
 
 const MS_POR_REVELACION = 1500;
@@ -43,11 +49,14 @@ export function SorteoPanel({
   const [premios, setPremios] = useState<Premio[]>(() => PARTICIPANTES_SORTEO.map((_, i) => ({ id: i + 1, elegidos: [] })));
   const [siguienteId, setSiguienteId] = useState(PARTICIPANTES_SORTEO.length + 1);
   const [venceEl, setVenceEl] = useState(() => sumarDias(hoyLima(), DIAS_VIGENCIA_DEFECTO));
+  const [modo, setModo] = useState<Modo>("azar");
+  const [cantidadAzar, setCantidadAzar] = useState<number>(PARTICIPANTES_SORTEO.length);
 
   const [resultado, setResultado] = useState<{ persona: string; premio: Premio }[] | null>(null);
   const [sinPremio, setSinPremio] = useState<string[]>([]);
   const [reveladas, setReveladas] = useState(0);
   const [girando, setGirando] = useState("");
+  const [girandoPremio, setGirandoPremio] = useState("");
   // La sede de cada ganador NO se adivina: hay que elegirla (24-nov-2026: se crearon 6 vales y todos salieron de
   // Fonavi porque la sede venía puesta y nadie la miró).
   const [sedes, setSedes] = useState<Record<string, Sede | undefined>>({});
@@ -58,6 +67,9 @@ export function SorteoPanel({
   const [listo, setListo] = useState(false);
 
   const nombresActivos = useMemo(() => participantes.filter((p) => p.va).map((p) => p.nombre), [participantes]);
+  // En «al azar» nunca hay más premios que participantes.
+  const premiosAzar = Math.max(1, Math.min(cantidadAzar, nombresActivos.length, MAX_PREMIOS_SORTEO));
+  const deCarta = useMemo(() => productos.filter((p) => p.enCarta !== false), [productos]);
 
   // Revelar de a uno, con suspenso: cada premio sale 1,5 s después del anterior.
   useEffect(() => {
@@ -71,7 +83,11 @@ export function SorteoPanel({
   useEffect(() => {
     if (!sorteando) return;
     const nombres = nombresActivos;
-    const t = setInterval(() => setGirando(nombres[Math.floor(Math.random() * nombres.length)] ?? ""), 90);
+    const familias = CATEGORIAS_PREMIO.map((c) => c.nombre);
+    const t = setInterval(() => {
+      setGirando(nombres[Math.floor(Math.random() * nombres.length)] ?? "");
+      setGirandoPremio(familias[Math.floor(Math.random() * familias.length)]);
+    }, 90);
     return () => clearInterval(t);
   }, [sorteando, nombresActivos]);
 
@@ -92,12 +108,20 @@ export function SorteoPanel({
   }
 
   function iniciarSorteo() {
-    const llenos = premios.filter((p) => p.elegidos.length > 0);
-    if (llenos.length !== premios.length) {
-      showToast(`Al premio ${premios.findIndex((p) => p.elegidos.length === 0) + 1} le faltan productos. Complétalo o quítalo.`, "error");
-      return;
+    let aSortear: Premio[] = premios;
+    if (modo === "azar") {
+      // Primero el sistema elige los premios (familia + producto) y después a quién le toca cada uno.
+      const pa = premiosAlAzar(deCarta, premiosAzar);
+      if (!pa.ok) { showToast(pa.error, "error"); return; }
+      aSortear = pa.premios.map((x, i) => ({ id: i + 1, categoria: x.categoria, elegidos: [{ p: x.producto, cantidad: 1 }] }));
+    } else {
+      const llenos = premios.filter((p) => p.elegidos.length > 0);
+      if (llenos.length !== premios.length) {
+        showToast(`Al premio ${premios.findIndex((p) => p.elegidos.length === 0) + 1} le faltan productos. Complétalo o quítalo.`, "error");
+        return;
+      }
     }
-    const r = sortear(nombresActivos, premios);
+    const r = sortear(nombresActivos, aSortear);
     if (!r.ok) { showToast(r.error, "error"); return; }
     setResultado(r.ganadores);
     setSinPremio(r.sinPremio);
@@ -142,7 +166,7 @@ export function SorteoPanel({
   }
 
   const faltanSedes = resultado !== null && resultado.some((g) => !hechos.includes(g.persona) && !sedes[g.persona]);
-  const puedeSortear = nombresActivos.length > 0 && premios.length > 0 && premios.length <= nombresActivos.length;
+  const puedeSortear = nombresActivos.length > 0 && (modo === "azar" || (premios.length > 0 && premios.length <= nombresActivos.length));
 
   // ───────── Con resultado: revelación, sede de cada ganador y crear los vales ─────────
   if (resultado) {
@@ -163,7 +187,14 @@ export function SorteoPanel({
             const enCurso = i === reveladas;
             return (
               <li key={g.premio.id} className={`rounded-lg border p-3 transition-all ${visible ? "border-emerald-300 bg-emerald-50" : "border-gray-200 bg-gray-50"}`}>
-                <div className="text-xs text-gray-500">Premio {i + 1}: {resumenElegidos(g.premio.elegidos)}</div>
+                <div className="text-xs text-gray-500">
+                  Premio {i + 1}:{" "}
+                  {!g.premio.categoria
+                    ? resumenElegidos(g.premio.elegidos)
+                    : visible
+                      ? <strong className="text-gray-800">{nombreCategoria(g.premio.categoria)} · {resumenElegidos(g.premio.elegidos)}</strong>
+                      : enCurso ? `🎲 ${girandoPremio || "…"}` : "sorpresa…"}
+                </div>
                 {visible ? (
                   <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
                     <div className="text-xl font-extrabold text-[#004C40] flex items-center gap-2"><Gift className="w-5 h-5 text-[#E4472B]" />{g.persona}</div>
@@ -255,9 +286,38 @@ export function SorteoPanel({
           />
           <button type="button" onClick={agregarNombre} className="px-3 py-1.5 text-sm font-medium border border-gray-300 rounded-lg hover:bg-gray-50">Agregar</button>
         </div>
-        <div className="text-xs text-gray-500">{nombresActivos.length} participante{nombresActivos.length === 1 ? "" : "s"} · {premios.length} premio{premios.length === 1 ? "" : "s"}</div>
+        <div className="text-xs text-gray-500">{nombresActivos.length} participante{nombresActivos.length === 1 ? "" : "s"} · {modo === "azar" ? premiosAzar : premios.length} premio{(modo === "azar" ? premiosAzar : premios.length) === 1 ? "" : "s"}</div>
       </div>
 
+      <div className="space-y-2">
+        <div className="text-xs font-medium text-gray-700">¿Cómo se arman los premios?</div>
+        <div className="grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1" role="radiogroup" aria-label="Cómo se arman los premios">
+          {([["azar", "Al azar"], ["manual", "Los armo yo"]] as const).map(([id, texto]) => (
+            <button
+              key={id} type="button" role="radio" aria-checked={modo === id} onClick={() => setModo(id)}
+              className={`rounded-md px-3 py-1.5 text-sm font-semibold ${modo === id ? "bg-white text-[#004C40] shadow-sm" : "text-gray-600 hover:text-gray-900"}`}
+            >
+              {texto}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {modo === "azar" ? (
+        <div className="space-y-2 border border-gray-200 rounded-lg p-3">
+          <p className="text-xs text-gray-600">
+            El sistema sortea también el premio: <strong>sánguche, desayuno, batido o jugo</strong>, y un producto de la carta de esa familia.
+            Se reparten parejo: con 4 ganadores, cada uno se lleva algo distinto.
+          </p>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-gray-700">Premios:</span>
+            <button type="button" onClick={() => setCantidadAzar(Math.max(1, premiosAzar - 1))} disabled={premiosAzar <= 1} className="p-1.5 rounded-md border border-gray-300 hover:bg-gray-50 disabled:opacity-40" aria-label="Un premio menos"><Minus className="w-3.5 h-3.5" /></button>
+            <span className="w-6 text-center text-sm font-semibold">{premiosAzar}</span>
+            <button type="button" onClick={() => setCantidadAzar(premiosAzar + 1)} disabled={premiosAzar >= Math.min(nombresActivos.length, MAX_PREMIOS_SORTEO)} className="p-1.5 rounded-md border border-gray-300 hover:bg-gray-50 disabled:opacity-40" aria-label="Un premio más"><Plus className="w-3.5 h-3.5" /></button>
+            <span className="text-xs text-gray-500">(máximo uno por participante)</span>
+          </div>
+        </div>
+      ) : (
       <div className="space-y-3">
         <div className="text-xs font-medium text-gray-700">Premios (los productos de cada vale)</div>
         {premios.map((pr, i) => (
@@ -278,13 +338,14 @@ export function SorteoPanel({
           <button type="button" onClick={agregarPremio} className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"><Plus className="w-4 h-4" />Agregar otro premio</button>
         )}
       </div>
+      )}
 
       <div className="max-w-xs">
         <label className="text-xs font-medium text-gray-700">Los vales valen hasta</label>
         <input type="date" value={venceEl} min={hoyLima()} max={sumarDias(hoyLima(), 180)} onChange={(e) => setVenceEl(e.target.value)} className="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
       </div>
 
-      {premios.length > nombresActivos.length && (
+      {modo === "manual" && premios.length > nombresActivos.length && (
         <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
           Hay más premios ({premios.length}) que participantes ({nombresActivos.length}). Quita premios o suma participantes.
         </div>
