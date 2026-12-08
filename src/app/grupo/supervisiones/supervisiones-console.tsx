@@ -103,9 +103,9 @@ export function SupervisionesConsole({ inicial, hoy }: { inicial: ConsolaSupervi
     <div className="space-y-6 max-w-3xl">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-gray-900 flex items-center gap-2">
+          <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
             <ClipboardCheck className="w-5 h-5 text-primary" /> Supervisiones
-          </h1>
+          </h2>
           <p className="text-xs text-gray-500 mt-1">
             Crítica: 24 h para corregir · Normal: 7 días. Para el bono cuentan las críticas corregidas a tiempo.
           </p>

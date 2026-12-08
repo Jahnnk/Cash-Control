@@ -1,16 +1,9 @@
-import { getConsolaSupervision } from "@/app/actions/supervisiones";
-import { getToday } from "@/lib/utils";
-import { SupervisionesConsole } from "./supervisiones-console";
+import { redirect } from "next/navigation";
 
-export const dynamic = "force-dynamic";
-
-export default async function SupervisionesPage() {
-  const hoy = getToday();
-  const r = await getConsolaSupervision(hoy.slice(0, 7));
-  if (!r.ok) {
-    return (
-      <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">{r.error}</div>
-    );
-  }
-  return <SupervisionesConsole inicial={r.data} hoy={hoy} />;
+/**
+ * Desde el 8-dic-2026 las Supervisiones son una pestaña de Acuerdos y tareas (pedido de Jahnn: no duplicar
+ * apartados). Misma consola y mismas tablas: el requisito del bono no cambia. Los enlaces viejos llegan allá.
+ */
+export default function SupervisionesPage() {
+  redirect("/grupo/acuerdos?vista=supervisiones");
 }
