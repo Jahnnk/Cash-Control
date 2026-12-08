@@ -27,16 +27,19 @@ describe("menú lateral", () => {
       const m = segmentos(sede);
       expect(m.slice(0, 2)).toEqual(["dashboard", "panel"]);
       expect(m[m.length - 1]).toBe("configuracion");
-      for (const s of ["registro", "propinas", "reportes", "productos", "presupuesto"]) expect(m.filter((x) => x === s), `${sede} ${s}`).toHaveLength(1);
+      for (const s of ["reportes", "productos", "presupuesto"]) expect(m.filter((x) => x === s), `${sede} ${s}`).toHaveLength(1);
     }
     expect(segmentos("atelier")).toEqual(expect.arrayContaining(["clientes", "fonavi", "prestamos-socio"]));
     expect(segmentos("fonavi")).not.toContain("clientes");
-    // Registro manual, abajo del todo (antes de Configuración): desde agosto todo entra con el Excel.
-    for (const sede of ["fonavi", "centro"] as const) expect(segmentos(sede).slice(-2)).toEqual(["registro", "configuracion"]);
-    expect(segmentos("atelier").slice(-4)).toEqual(["registro", "fonavi", "prestamos-socio", "configuracion"]);
+    // 8-dic-2026: Propinas y Registro manual salen del menú (la ruta /registro sigue para los atajos de Reportes).
+    for (const sede of ["fonavi", "centro", "atelier"] as const) {
+      expect(segmentos(sede)).not.toContain("propinas");
+      expect(segmentos(sede)).not.toContain("registro");
+    }
+    expect(segmentos("atelier").slice(-3)).toEqual(["fonavi", "prestamos-socio", "configuracion"]);
     expect(MENU.atelier.map((s) => s.titulo)).not.toContain("Clientes");
-    expect(segmentos("centro")).toHaveLength(8);
-    expect(segmentos("atelier")).toHaveLength(11);
+    expect(segmentos("centro")).toHaveLength(6);
+    expect(segmentos("atelier")).toHaveLength(9);
     // Vales de consumo (Primer cliente): desde el 23-nov-2026 viven en Grupo (solo Jahnn los emite), no en las sedes.
     for (const sede of ["fonavi", "centro", "atelier"] as const) expect(segmentos(sede)).not.toContain("vales");
     expect(segmentos("grupo")).toContain("vales");

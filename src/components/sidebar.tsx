@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import { useState, useMemo, useSyncExternalStore } from "react";
 import {
   LayoutDashboard,
-  PenLine,
   Users,
   BarChart3,
   PieChart,
@@ -17,7 +16,6 @@ import {
   RefreshCcw,
   LogOut,
   User,
-  HandCoins,
   Banknote,
   Package,
   Trophy,
@@ -64,8 +62,6 @@ const I = {
   panel: { segment: "panel", label: "Panel de Sede", icon: Trophy },
   // Solo dirección y solo mirar (21-nov-2026): los administradores registran todo en Control de Caja.
   preciosCompra: { segment: "precios-compra", label: "Precios de compra", icon: Truck },
-  registro: { segment: "registro", label: "Registro manual", icon: PenLine },
-  propinas: { segment: "propinas", label: "Propinas", icon: HandCoins },
   // Primer cliente (22-nov-2026): vales de consumo digitales, solo cafeterías.
   vales: { segment: "vales", label: "Vales de consumo", icon: Ticket },
   clientes: { segment: "clientes", label: "Clientes", icon: Users },
@@ -83,13 +79,12 @@ export const CONFIGURACION: NavItem = { segment: "configuracion", label: "Config
  */
 const SEDE = (atelier: boolean): NavSeccion[] => [
   { titulo: null, items: [I.dashboard, I.panel] },
-  // Vales de consumo: desde el 23-nov-2026 en Grupo (solo Jahnn los emite); el canje sigue en el Panel de Sede.
-  { titulo: "Día a día", items: [I.propinas] },
   // Atelier: Clientes es lo de Byte (quién compra y cuánto te deben), junto a los análisis (8-oct-2026).
   { titulo: "Análisis", items: atelier ? [I.reportes, I.productos, I.clientes, I.presupuesto] : [I.reportes, I.productos, I.presupuesto] },
-  // Desde agosto todo entra con el Excel: lo de la época del registro manual queda abajo, para
-  // casos sueltos (8-oct-2026). En Atelier, también los cobros entre sedes y los préstamos del socio.
-  { titulo: "Datos", items: atelier ? [I.registro, I.porCobrar, I.prestamos] : [I.registro] },
+  // 8-dic-2026 (pedido de Jahnn: menos apartados sin uso): salen del menú Propinas (nadie asignó ni pagó
+  // una propina en la app; sus datos los siguen leyendo Reportes) y Registro manual (sin uso desde agosto,
+  // todo entra con el Excel; la pantalla sigue abierta desde el Reporte mensual y la revisión del banco).
+  ...(atelier ? [{ titulo: "Datos", items: [I.porCobrar, I.prestamos] }] : []),
 ];
 
 export const MENU: Record<ScopeKey, NavSeccion[]> = {
