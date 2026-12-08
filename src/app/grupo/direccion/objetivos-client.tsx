@@ -83,7 +83,7 @@ function referencia(datos: ObjetivosAnio, c: CeldaMetaVentas, businessId: number
   };
 }
 
-const SIN_EBITDA: EbitdaMes = { meta: null, real: null };
+const SIN_EBITDA: EbitdaMes = { meta: null, real: null, margenMeta: null, margenReal: null, utilidadMeta: null, utilidadReal: null };
 
 export function ObjetivosClient() {
   const mesActual = hoyLima().slice(0, 7);
@@ -188,10 +188,18 @@ function TarjetasDelAnio({ datos }: { datos: ObjetivosAnio }) {
   for (const f of finales) if (f.meta !== null) conteo.set(f.meta, [...(conteo.get(f.meta) ?? []), f.sede]);
   const principal = [...conteo.entries()].sort((a, b) => b[1].length - a[1].length || b[0] - a[0])[0];
   const otras = [...conteo.entries()].filter(([v]) => v !== principal?.[0]);
-  // Utilidad neta estimada: el promedio de las metas de EBITDA del año menos lo que hoy se va en impuestos.
-  const metasAnio = sedes.flatMap((s) => mesesDelAnio(datos.anio).map((m) => datos.ebitda[`${s.businessId}|${m}`]?.meta ?? null)).filter((x): x is number => x !== null);
-  const ebitdaProm = metasAnio.length > 0 ? metasAnio.reduce((t, x) => t + x, 0) / metasAnio.length : null;
-  const utilidad = ebitdaProm !== null && r.impuestosPct !== null ? ebitdaProm - r.impuestosPct : null;
+  // Margen bruto y utilidad neta: el promedio de las metas del año (todas las sedes); al pie, la meta de diciembre de cada sede.
+  // Sin metas, el estimado de siempre (margen de hoy; EBITDA objetivo − impuestos de hoy).
+  const promedio = (xs: (number | null)[]) => { const v = xs.filter((x): x is number => x !== null); return v.length > 0 ? v.reduce((t, x) => t + x, 0) / v.length : null; };
+  const delAnio = (campo: "meta" | "margenMeta" | "utilidadMeta") => sedes.flatMap((s) => mesesDelAnio(datos.anio).map((m) => datos.ebitda[`${s.businessId}|${m}`]?.[campo] ?? null));
+  const margenMeta = promedio(delAnio("margenMeta"));
+  const utilidadMeta = promedio(delAnio("utilidadMeta"));
+  const ebitdaProm = promedio(delAnio("meta"));
+  const utilidad = utilidadMeta ?? (ebitdaProm !== null && r.impuestosPct !== null ? ebitdaProm - r.impuestosPct : null);
+  const pieDic = (campo: "margenMeta" | "utilidadMeta") => {
+    const xs = sedes.map((s) => ({ sede: s.sede, v: datos.ebitda[`${s.businessId}|${dic}`]?.[campo] ?? null })).filter((x) => x.v !== null);
+    return xs.length > 0 ? `Dic: ${xs.map((x) => `${x.sede} ${pct1(x.v!)}`).join(" · ")}` : null;
+  };
   const rango = r.baseMeses.length > 0 ? `${corto(r.baseMeses[0])}–${corto(r.baseMeses.at(-1)!)}` : "";
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
@@ -204,12 +212,12 @@ function TarjetasDelAnio({ datos }: { datos: ObjetivosAnio }) {
       <Tarjeta icono={Coins} titulo="Meta EBITDA anual"
         valor={principal ? pct1(principal[0]) : "Sin meta"}
         pie={principal ? <>{principal[1].join(" y ")} · Diciembre {datos.anio}{otras.map(([v, ss]) => <span key={v}> · {ss.join(" y ")} {pct1(v)}</span>)}</> : "Escribe la escalera más abajo."} />
-      <Tarjeta icono={Target} titulo="Margen Bruto"
-        valor={r.margenBrutoPct !== null ? pct1(r.margenBrutoPct) : "—"}
-        pie={`estimado: costos de hoy (${rango})`} />
-      <Tarjeta icono={TrendingUp} titulo="Utilidad Neta estimada"
+      <Tarjeta icono={Target} titulo={margenMeta !== null ? "Meta Margen Bruto" : "Margen Bruto"}
+        valor={margenMeta !== null ? pct1(margenMeta) : r.margenBrutoPct !== null ? pct1(r.margenBrutoPct) : "—"}
+        pie={margenMeta !== null ? <>promedio del año · {pieDic("margenMeta")}</> : `estimado: costos de hoy (${rango})`} />
+      <Tarjeta icono={TrendingUp} titulo={utilidadMeta !== null ? "Meta Utilidad Neta" : "Utilidad Neta estimada"}
         valor={utilidad !== null ? pct1(utilidad) : "—"}
-        pie="promedio anual: meta de EBITDA − impuestos de hoy" />
+        pie={utilidadMeta !== null ? <>promedio del año · {pieDic("utilidadMeta")}</> : "promedio anual: meta de EBITDA − impuestos de hoy"} />
     </div>
   );
 }
@@ -334,7 +342,27 @@ function CeldaMes({ c, businessId, r, e }: { c: CeldaMetaVentas; businessId: num
           </span>
         ) : <span />}
       </div>
+      {(e.margenMeta !== null || e.utilidadMeta !== null) && (
+        <div className="mt-1.5 space-y-0.5 text-[11px] text-gray-600 tabular-nums">
+          <LineaMeta nombre="Margen bruto" real={e.margenReal} meta={e.margenMeta} />
+          <LineaMeta nombre="Utilidad neta" real={e.utilidadReal} meta={e.utilidadMeta} />
+        </div>
+      )}
     </div>
+  );
+}
+
+/** Una línea corta: «Margen bruto  real · objetivo». El real sale en verde si llega al objetivo y en rojo si no. */
+function LineaMeta({ nombre, real, meta }: { nombre: string; real: number | null; meta: number | null }) {
+  const llega = real !== null && meta !== null ? real >= meta - 0.1 : null;
+  return (
+    <p className="flex justify-between gap-2">
+      <span>{nombre}</span>
+      <span>
+        {real !== null && <b className={llega === false ? "text-red-700" : "text-emerald-700"}>{pct1(real)}</b>}
+        {real !== null && " · "}obj. <b className="text-gray-900">{meta !== null ? pct1(meta) : "—"}</b>
+      </span>
+    </p>
   );
 }
 

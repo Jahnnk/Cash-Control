@@ -35,6 +35,14 @@ export type EbitdaMes = {
   meta: number | null;
   /** EBITDA real del mes, si ya cerró (%). */
   real: number | null;
+  /** Meta de margen bruto (%), guardada junto a la de EBITDA. null = sin meta. */
+  margenMeta: number | null;
+  /** Margen bruto real del mes, si ya cerró (%). */
+  margenReal: number | null;
+  /** Meta de utilidad neta (%) = meta de EBITDA − impuestos de hoy de la sede. No se guarda: se calcula. */
+  utilidadMeta: number | null;
+  /** Utilidad neta real del mes (= ganancia de las seis cifras), si ya cerró (%). */
+  utilidadReal: number | null;
 };
 
 /** Venta de referencia de un mes: la real si el mes ya terminó; si no, su meta (marcada). */
@@ -78,12 +86,20 @@ const mesMas = (mes: string, n: number) => {
   return new Date(Date.UTC(a, m - 1 + n, 1)).toISOString().slice(0, 7);
 };
 
-/** EBITDA % real de un mes cerrado (null si no cerró o no hay Excel). */
-async function ebitdaReal(id: number, sede: string, mes: string, mesActual: string, hoy: string): Promise<number | null> {
-  if (mes >= mesActual || mes < PRIMER_MES_EBITDA) return null;
+type RealesMes = { ebitda: number | null; margen: number | null; utilidad: number | null };
+const SIN_REAL: RealesMes = { ebitda: null, margen: null, utilidad: null };
+
+/** EBITDA, margen bruto y utilidad neta % reales de un mes cerrado (null si no cerró o no hay Excel). */
+async function realesDelMes(id: number, sede: string, mes: string, mesActual: string, hoy: string): Promise<RealesMes> {
+  if (mes >= mesActual || mes < PRIMER_MES_EBITDA) return SIN_REAL;
   const c = await cifrasDeSedeEnMes(sql as never, id, sede, mes, hoy);
-  if (!(c.mesCompleto && c.conResultado && (c.ventas ?? 0) > 0)) return null;
-  return realDelMes({ ventas: c.ventas ?? 0, costos: c.costos, gastos: c.gastos })?.ebitdaPct ?? null;
+  const v = c.ventas ?? 0;
+  if (!(c.mesCompleto && c.conResultado && v > 0)) return SIN_REAL;
+  return {
+    ebitda: realDelMes({ ventas: v, costos: c.costos, gastos: c.gastos })?.ebitdaPct ?? null,
+    margen: r1(((v - c.costos) / v) * 100),
+    utilidad: c.gananciaPct,
+  };
 }
 
 export async function getObjetivosAnio(anio: number): Promise<{ ok: true; data: ObjetivosAnio } | { ok: false; error: string }> {
@@ -102,7 +118,7 @@ export async function getObjetivosAnio(anio: number): Promise<{ ok: true; data: 
     const [trimestres, metas, reales, metasVenta, manuales, cifrasBase] = await Promise.all([
       Promise.all([1, 2, 3, 4].map((q) => getMetasTrimestre(`${anio}-${q}`))),
       metasEbitda(ids, meses),
-      Promise.all(SEDES.flatMap((s) => meses.map(async (mes) => [`${s.id}|${mes}`, await ebitdaReal(s.id, s.nombre, mes, mesActual, hoy)] as const))),
+      Promise.all(SEDES.flatMap((s) => meses.map(async (mes) => [`${s.id}|${mes}`, await realesDelMes(s.id, s.nombre, mes, mesActual, hoy)] as const))),
       metasDeVentas(ids, mesesRef),
       ventasAnioPasadoManual(ids, mesesRef),
       Promise.all(SEDES.flatMap((s) => base.map((mes) => cifrasDeSedeEnMes(sql as never, s.id, s.nombre, mes, hoy)))),
@@ -142,7 +158,21 @@ export async function getObjetivosAnio(anio: number): Promise<{ ok: true; data: 
       baseMeses: [...new Set(cerrados.map((c) => c.mes))].sort(),
     };
 
-    const ebitda: Record<string, EbitdaMes> = Object.fromEntries(reales.map(([k, real]) => [k, { meta: metas.metas.get(k) ?? null, real }]));
+    // Impuestos de hoy por sede (% de la venta, mismos meses cerrados): utilidad neta objetivo = EBITDA objetivo − esto.
+    const impuestosSede = new Map(SEDES.map((s) => {
+      const cs = cerrados.filter((c) => c.businessId === s.id);
+      const v = cs.reduce((t, c) => t + (c.ventas ?? 0), 0);
+      return [s.id, v > 0 ? (cs.reduce((t, c) => t + c.impuestos, 0) / v) * 100 : null] as const;
+    }));
+    const ebitda: Record<string, EbitdaMes> = Object.fromEntries(reales.map(([k, real]) => {
+      const meta = metas.metas.get(k) ?? null;
+      const imp = impuestosSede.get(Number(k.split("|")[0])) ?? null;
+      return [k, {
+        meta, real: real.ebitda,
+        margenMeta: metas.margenes.get(k) ?? null, margenReal: real.margen,
+        utilidadMeta: meta !== null && imp !== null ? r1(meta - imp) : null, utilidadReal: real.utilidad,
+      }];
+    }));
     return {
       ok: true,
       data: {
