@@ -4,8 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Dices, Plus, Minus, X, Loader2, Gift, RotateCcw } from "lucide-react";
 import { emitirVale, type ProductoVale, type ValeVista } from "@/app/actions/vales";
 import {
-  PARTICIPANTES_SORTEO, MAX_PREMIOS_SORTEO, DIAS_VIGENCIA_DEFECTO, CATEGORIAS_PREMIO, sortear, sumarDias,
-  premiosAlAzar, nombreCategoria, type CategoriaPremio,
+  PARTICIPANTES_SORTEO, MAX_PREMIOS_SORTEO, DIAS_VIGENCIA_DEFECTO, sortear, sumarDias, premiosAlAzar,
 } from "@/lib/vales";
 import { useToast } from "@/components/toast-provider";
 import { SelectorProductos, itemsParaEmitir, resumenElegidos, type Elegido } from "./selector-productos";
@@ -20,11 +19,12 @@ import { SelectorProductos, itemsParaEmitir, resumenElegidos, type Elegido } fro
  * tiene exactamente la misma probabilidad (lib/vales.ts → sortear).
  *
  * 7-dic-2026 (pedido de Jahnn): «Premios al azar» (por defecto). El sistema
- * también sortea el premio: sánguche, desayuno, batido o jugo, y un producto
- * de esa familia (lib/vales.ts → premiosAlAzar). «Los armo yo» sigue igual.
+ * también sortea el premio: un desayuno, o un sánguche + una bebida (batido o
+ * jugo), con sabores concretos de la carta (lib/vales.ts → premiosAlAzar,
+ * corregido el 8-dic-2026). «Los armo yo» sigue igual.
  */
 
-type Premio = { id: number; elegidos: Elegido[]; categoria?: CategoriaPremio };
+type Premio = { id: number; elegidos: Elegido[]; etiqueta?: string };
 type Modo = "azar" | "manual";
 type Sede = "fonavi" | "centro";
 
@@ -83,7 +83,7 @@ export function SorteoPanel({
   useEffect(() => {
     if (!sorteando) return;
     const nombres = nombresActivos;
-    const familias = CATEGORIAS_PREMIO.map((c) => c.nombre);
+    const familias = ["Desayuno", "Sánguche + Batido", "Sánguche + Jugo"];
     const t = setInterval(() => {
       setGirando(nombres[Math.floor(Math.random() * nombres.length)] ?? "");
       setGirandoPremio(familias[Math.floor(Math.random() * familias.length)]);
@@ -113,7 +113,7 @@ export function SorteoPanel({
       // Primero el sistema elige los premios (familia + producto) y después a quién le toca cada uno.
       const pa = premiosAlAzar(deCarta, premiosAzar);
       if (!pa.ok) { showToast(pa.error, "error"); return; }
-      aSortear = pa.premios.map((x, i) => ({ id: i + 1, categoria: x.categoria, elegidos: [{ p: x.producto, cantidad: 1 }] }));
+      aSortear = pa.premios.map((x, i) => ({ id: i + 1, etiqueta: x.etiqueta, elegidos: x.productos.map((p) => ({ p, cantidad: 1 })) }));
     } else {
       const llenos = premios.filter((p) => p.elegidos.length > 0);
       if (llenos.length !== premios.length) {
@@ -189,10 +189,10 @@ export function SorteoPanel({
               <li key={g.premio.id} className={`rounded-lg border p-3 transition-all ${visible ? "border-emerald-300 bg-emerald-50" : "border-gray-200 bg-gray-50"}`}>
                 <div className="text-xs text-gray-500">
                   Premio {i + 1}:{" "}
-                  {!g.premio.categoria
+                  {!g.premio.etiqueta
                     ? resumenElegidos(g.premio.elegidos)
                     : visible
-                      ? <strong className="text-gray-800">{nombreCategoria(g.premio.categoria)} · {resumenElegidos(g.premio.elegidos)}</strong>
+                      ? <strong className="text-gray-800">{g.premio.etiqueta} · {resumenElegidos(g.premio.elegidos)}</strong>
                       : enCurso ? `🎲 ${girandoPremio || "…"}` : "sorpresa…"}
                 </div>
                 {visible ? (
@@ -306,8 +306,8 @@ export function SorteoPanel({
       {modo === "azar" ? (
         <div className="space-y-2 border border-gray-200 rounded-lg p-3">
           <p className="text-xs text-gray-600">
-            El sistema sortea también el premio: <strong>sánguche, desayuno, batido o jugo</strong>, y un producto de la carta de esa familia.
-            Se reparten parejo: con 4 ganadores, cada uno se lleva algo distinto.
+            El sistema sortea también el premio: <strong>un desayuno</strong>, o <strong>un sánguche + una bebida</strong> (batido o jugo), con sabores de la carta.
+            Se reparten parejo: la mitad desayunos y la mitad sánguche + bebida.
           </p>
           <div className="flex items-center gap-2">
             <span className="text-xs font-medium text-gray-700">Premios:</span>

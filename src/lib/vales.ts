@@ -256,7 +256,7 @@ export function sortear<P>(personas: readonly string[], premios: readonly P[], a
 // ───────────────────────── Premios al azar (7-dic-2026, pedido de Jahnn) ─────────────────────────
 
 /**
- * Las 4 familias entre las que el sistema sortea el premio. Cada una se reconoce por la sección de la carta
+ * Las 4 listas de la carta de las que sale el premio. Cada una se reconoce por la sección de la carta
  * (sin tildes ni mayúsculas): «Sánguches»/«SÁNGUCHES», «Desayunos», «Batidos con leche», «Jugos Naturales».
  * Las secciones de agregados («Desayunos · Extras», «Batidos · Adicionales») NO cuentan: no son un premio.
  */
@@ -280,35 +280,51 @@ export function categoriaDeSeccion(seccion: string): CategoriaPremio | null {
   return CATEGORIAS_PREMIO.find((c) => s.startsWith(c.prefijo))?.id ?? null;
 }
 
-export type PremioAlAzar<P> = { categoria: CategoriaPremio; producto: P };
+/**
+ * Qué se lleva cada ganador (corrección de Jahnn, 8-dic-2026): «a excepción de los desayunos, los premios
+ * consisten en un sánguche + una bebida». O sea, un premio es:
+ *   · «desayuno»: 1 desayuno, o
+ *   · «combo»: 1 sánguche + 1 bebida (batido o jugo), ej. 1 sánguche de pavo + 1 batido de fresa.
+ */
+export type TipoPremio = "desayuno" | "combo";
+export type PremioAlAzar<P> = { tipo: TipoPremio; etiqueta: string; productos: P[] };
 
 /**
- * Arma `cantidad` premios al azar: primero la familia (sánguche, desayuno, batido o jugo) y después un producto
- * de esa familia. Las familias se reparten PAREJO: cada tanda de 4 premios trae las 4 familias en un orden
- * barajado, así que con 4 ganadores cada uno se lleva algo distinto. Mismo azar de crypto que los nombres.
- * Una familia sin productos en la carta se salta.
+ * Arma `cantidad` premios al azar con el mismo azar de crypto que los nombres. Se reparte PAREJO: cada tanda de
+ * 2 premios trae un desayuno y un combo (en orden barajado), y en los combos la bebida alterna batido y jugo de
+ * la misma forma. Después se elige al azar el producto concreto de cada lista de la carta. Si falta una lista
+ * (por ejemplo, no hay desayunos), se usa solo lo que se puede armar.
  */
 export function premiosAlAzar<P extends { seccion: string }>(
   productos: readonly P[], cantidad: number, azar: () => number = uint32AlAzar,
-): { ok: true; premios: PremioAlAzar<P>[]; sinProductos: CategoriaPremio[] } | { ok: false; error: string } {
-  const porCategoria = new Map<CategoriaPremio, P[]>(CATEGORIAS_PREMIO.map((c) => [c.id, []]));
+): { ok: true; premios: PremioAlAzar<P>[] } | { ok: false; error: string } {
+  const lista = new Map<CategoriaPremio, P[]>(CATEGORIAS_PREMIO.map((c) => [c.id, []]));
   for (const p of productos) {
     const c = categoriaDeSeccion(p.seccion);
-    if (c) porCategoria.get(c)!.push(p);
+    if (c) lista.get(c)!.push(p);
   }
-  const conProductos = CATEGORIAS_PREMIO.map((c) => c.id).filter((id) => porCategoria.get(id)!.length > 0);
-  const sinProductos = CATEGORIAS_PREMIO.map((c) => c.id).filter((id) => porCategoria.get(id)!.length === 0);
-  if (conProductos.length === 0) return { ok: false, error: "No encuentro sánguches, desayunos, batidos ni jugos en la carta." };
+  const hay = (c: CategoriaPremio) => lista.get(c)!.length > 0;
+  const bebidas = (["batidos", "jugos"] as const).filter(hay);
+  const tipos: TipoPremio[] = [];
+  if (hay("desayunos")) tipos.push("desayuno");
+  if (hay("sanguches") && bebidas.length > 0) tipos.push("combo");
+  if (tipos.length === 0) return { ok: false, error: "No encuentro desayunos, ni sánguches con batidos o jugos en la carta." };
   if (!Number.isInteger(cantidad) || cantidad < 1) return { ok: false, error: "Elige cuántos premios sortear." };
   if (cantidad > MAX_PREMIOS_SORTEO) return { ok: false, error: `Máximo ${MAX_PREMIOS_SORTEO} premios por sorteo.` };
 
-  const familias: CategoriaPremio[] = [];
-  while (familias.length < cantidad) familias.push(...barajar(conProductos, azar));
-  const premios = familias.slice(0, cantidad).map((categoria) => {
-    const lista = porCategoria.get(categoria)!;
-    return { categoria, producto: lista[enteroAlAzar(lista.length, azar)] };
-  });
-  return { ok: true, premios, sinProductos };
+  const unoDe = (c: CategoriaPremio): P => { const l = lista.get(c)!; return l[enteroAlAzar(l.length, azar)]; };
+  const orden: TipoPremio[] = [];
+  while (orden.length < cantidad) orden.push(...barajar(tipos, azar));
+  const colaBebidas: ("batidos" | "jugos")[] = [];
+  return {
+    ok: true,
+    premios: orden.slice(0, cantidad).map((tipo) => {
+      if (tipo === "desayuno") return { tipo, etiqueta: "Desayuno", productos: [unoDe("desayunos")] };
+      if (colaBebidas.length === 0) colaBebidas.push(...barajar(bebidas, azar));
+      const bebida = colaBebidas.shift()!;
+      return { tipo, etiqueta: `Sánguche + ${nombreCategoria(bebida)}`, productos: [unoDe("sanguches"), unoDe(bebida)] };
+    }),
+  };
 }
 
 export function nombreCategoria(id: CategoriaPremio): string {
