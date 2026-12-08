@@ -12,7 +12,6 @@ import { CargasKelly, SubirExcelKelly } from "./cargas-kelly";
 import { BotonSubirByte, DatosCargados } from "./importables";
 import { SemaforoMes } from "./semaforo-mes";
 import { SelloClasificacionGrupo } from "@/components/sello-clasificacion";
-import { InformeGastosGrupo } from "./informe-gastos";
 import { SelectorMes } from "./selector-mes";
 import { CuadreKellySeccion } from "./cuadre-kelly-seccion";
 import type { VerificacionSedeMes } from "@/app/actions/verificacion-kelly";
@@ -299,10 +298,9 @@ export function GrupoDashboardClient({
         </div>
       )}
 
-      {/* Datos: los gastos del mes y, plegado, todo lo del Excel (antes eran las pestañas «Gastos» y «Excel»). */}
+      {/* Datos: plegado, todo lo del Excel. Los gastos del mes por categoría viven en «Gastos del mes» desde el 8-dic-2026. */}
       {pestana === "datos" && (
         <div className="space-y-6">
-          <InformeGastosGrupo mes={isCurrentMonth ? undefined : selectedMonth} />
           <SeccionDesplegable titulo="El Excel de finanzas" subtitulo="Hasta qué día llega, si cuadra con el sistema y qué se cargó.">
             <div className="space-y-6">
               {frescura && <BandaFrescura frescura={frescura} />}

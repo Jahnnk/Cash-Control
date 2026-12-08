@@ -20,7 +20,6 @@ import type { SeisCifras } from "@/app/actions/seis-cifras";
 import { SelectorMes } from "../dashboard/selector-mes";
 import { SemaforoMes } from "../dashboard/semaforo-mes";
 import { ConciliacionMes } from "./conciliacion-mes";
-import { EgresosPorTipoSeccion } from "./egresos-por-tipo";
 import { EstadoResultados } from "./estado-resultados";
 import { VentasMeses } from "./ventas-meses";
 import { VentasPorDia } from "./ventas-por-dia";
@@ -82,8 +81,7 @@ export function GrupoReportesClient({ selectedMonth, mesActual, frescura, cifras
       <div className="space-y-3">
         <EstadoResultados cifras={cifras} mes={selectedMonth} periodo={periodo} />
         <ConciliacionMes cifras={cifras} periodo={periodo} />
-        {/* La pestaña «Resumen fijo vs variable» de Jahnn: lo que salió, en cinco tipos, y su puente a las seis cifras (25-oct-2026). */}
-        <EgresosPorTipoSeccion mes={selectedMonth} periodo={periodo} />
+        {/* «Egresos por tipo» salió el 8-dic-2026: fijos y variables por categoría viven en «Gastos del mes». */}
         {/* Lo que Kelly escribe al pie de cada hoja Ing&Gtos, leído bien: el destino de «Ver cómo cuadra con el Excel» del Dashboard. */}
         <CajaExcel cifras={cifras} periodo={periodo} />
       </div>

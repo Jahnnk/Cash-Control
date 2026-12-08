@@ -2,8 +2,8 @@
 
 /**
  * Dashboard de Grupo · sección 3 «Egresos» (diseño de Jahnn, 1-nov-2026): el total de salidas de dinero, los costos
- * operativos contra lo que no es gasto, la barra de cómo se reparten, las cuatro familias con su detalle y, aparte,
- * la conciliación. Es su pestaña «Resumen fijo vs variable»: los % son «de las salidas». Lógica: lib/dashboard-egresos.ts.
+ * operativos contra lo que no es gasto y la barra de cómo se reparten. El detalle por categoría vive en «Gastos del
+ * mes» desde el 8-dic-2026. Es su pestaña «Resumen fijo vs variable»: los % son «de las salidas». Lógica: lib/dashboard-egresos.ts.
  */
 
 import { useEffect, useState } from "react";
@@ -11,7 +11,7 @@ import Link from "next/link";
 import { Info } from "lucide-react";
 import { getEgresosPorTipo } from "@/app/actions/egresos-por-tipo";
 import type { EgresosPorTipo } from "@/lib/egresos-por-tipo";
-import { COLOR_SALIDA, vistaEgresos, type ClaveSalida, type FamiliaSalida, type VistaEgresos } from "@/lib/dashboard-egresos";
+import { COLOR_SALIDA, vistaEgresos, type VistaEgresos } from "@/lib/dashboard-egresos";
 
 const soles = (n: number) => `S/ ${n.toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const pct1 = (n: number) => `${n.toLocaleString("es-PE", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
@@ -71,82 +71,16 @@ function Vista({ v, enCurso, cajaHref }: { v: VistaEgresos; enCurso: boolean; ca
         </ul>
       </div>
 
-      <DetallePorTipo detalles={v.detalles} hayPendiente={v.hayPendiente} />
+      {/* El detalle por categoría vive en «Gastos del mes» desde el 8-dic-2026: aquí solo los totales. */}
+      <Link href="/grupo/presupuesto" className="flex items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700 hover:border-primary">
+        <span><b className="font-semibold text-gray-900">Gastos por categoría</b> · variables, fijos y préstamos contra el presupuesto</span>
+        <span className="shrink-0 text-xs font-medium text-primary">Ver en Gastos del mes →</span>
+      </Link>
 
       <p className="text-[11px] leading-snug text-gray-500">
         Esto es lo que salió de la cuenta, tal cual el Excel. Los costos del EBITDA (sección 4) son lo que le toca a cada sede, con las devoluciones y las partes de otras sedes ya restadas.{" "}
         <Link href={cajaHref} className="font-medium text-primary hover:underline">Ver cómo cuadra →</Link>
       </p>
-    </div>
-  );
-}
-
-/** Un solo recuadro: arriba el selector de los seis tipos (con su monto y %), abajo el desglose del elegido. */
-function DetallePorTipo({ detalles, hayPendiente }: { detalles: FamiliaSalida[]; hayPendiente: boolean }) {
-  const [elegido, setElegido] = useState<ClaveSalida>("fijos");
-  const actual = detalles.find((d) => d.clave === elegido) ?? detalles[0];
-  return (
-    <div className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5">
-      <h3 className="text-base font-semibold text-gray-900">Detalle por tipo de egreso</h3>
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4" role="tablist" aria-label="Tipo de egreso">
-        {detalles.map((d) => {
-          const sel = d.clave === actual.clave;
-          return (
-            <button key={d.clave} type="button" role="tab" aria-selected={sel} onClick={() => setElegido(d.clave)}
-              className={`min-w-0 rounded-xl border p-3 text-left transition-colors hover:border-gray-400 focus-visible:outline-2 focus-visible:outline-primary ${sel ? "border-primary bg-gray-50 ring-1 ring-primary" : "border-gray-200 bg-white"}`}>
-              <span className="block h-1 w-6 rounded-full" style={{ background: COLOR_SALIDA[d.clave] }} aria-hidden />
-              <span className="mt-2 flex items-center gap-1.5 text-xs font-medium text-gray-900">
-                {d.etiqueta}
-                {d.clave === "pendiente" && hayPendiente && <span className="rounded-full bg-orange-50 px-1.5 py-0.5 text-[10px] font-medium text-orange-700">Revisar</span>}
-              </span>
-              <span className="mt-0.5 block text-sm font-semibold tabular-nums text-gray-900">{soles(d.monto)}</span>
-              <span className="block text-[11px] text-gray-500">{pct1(d.pct)} de salidas</span>
-            </button>
-          );
-        })}
-      </div>
-      <div className="mt-4 flex items-start justify-between gap-3 border-t border-gray-100 pt-4">
-        <div>
-          <h4 className="text-lg font-semibold text-gray-900">{actual.etiqueta}</h4>
-          <p className="text-sm text-gray-500">{pct1(actual.pct)} de las salidas</p>
-        </div>
-        <div className="text-xl font-semibold tabular-nums text-gray-900">{soles(actual.monto)}</div>
-      </div>
-      <div className="mt-3"><Detalle key={actual.clave} f={actual} revisar={actual.clave === "pendiente" && hayPendiente} /></div>
-      {(actual.clave === "noGasto" || actual.clave === "pendiente") && (
-        <p className="mt-3 text-xs text-gray-500">Salió de la cuenta pero no es costo de la operación: se ve aparte para no confundir transferencias, distribuciones y partidas pendientes con gastos.</p>
-      )}
-    </div>
-  );
-}
-
-function Detalle({ f, revisar }: { f: FamiliaSalida; revisar: boolean }) {
-  const [vista, setVista] = useState<"categorias" | "participacion">("categorias");
-  const max = Math.max(...f.categorias.map((c) => c.monto), 1);
-  return (
-    <div>
-      <div className="flex gap-1" role="tablist" aria-label="Cómo ver el desglose">
-        {([["categorias", "Categorías"], ["participacion", "Participación"]] as const).map(([k, etiqueta]) => (
-          <button key={k} type="button" role="tab" aria-selected={vista === k} onClick={() => setVista(k)}
-            className={`rounded-full px-4 py-1.5 text-sm font-medium ${vista === k ? "bg-gray-100 text-gray-900" : "text-gray-400 hover:text-gray-700"}`}>{etiqueta}</button>
-        ))}
-      </div>
-      {f.categorias.length === 0 ? <p className="mt-4 text-sm text-gray-500">Sin movimientos este mes.</p> : (
-        <ul className="mt-3 space-y-3">
-          {f.categorias.map((c) => (
-            <li key={c.nombre}>
-              <div className="flex items-baseline justify-between gap-3 text-sm">
-                <span className="min-w-0 text-gray-800">{c.nombre}</span>
-                <span className="shrink-0 tabular-nums text-gray-900">{vista === "categorias" ? soles(c.monto) : pct1(c.pctFamilia)}</span>
-              </div>
-              <div className="mt-1 h-2 overflow-hidden rounded-full bg-gray-100">
-                <div className="h-full rounded-full" style={{ width: `${Math.max(vista === "categorias" ? (c.monto / max) * 100 : c.pctFamilia, 1)}%`, background: COLOR_SALIDA[f.clave] }} />
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      {revisar && <p className="mt-3 text-xs text-orange-700">Se corrige en el Excel (la fila indicada) y el movimiento vuelve a su tipo.</p>}
     </div>
   );
 }

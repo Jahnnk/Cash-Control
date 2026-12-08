@@ -27,7 +27,6 @@ import type { EgresosPorTipo } from "@/lib/egresos-por-tipo";
 import { FlujoDeCaja } from "./flujo-de-caja";
 import { FondosMutuos } from "./fondos-mutuos";
 import { PrestamosEntreSedes } from "./prestamos-entre-sedes";
-import { Financiamientos } from "./financiamientos";
 import { ProfitFirst } from "./profit-first";
 import { PuntoEquilibrio } from "./punto-equilibrio";
 import dynamic from "next/dynamic";
@@ -365,7 +364,11 @@ function SeccionDinero({ caja, cortes, saldo, enCurso, cajaHref, flujo, periodo,
       )}
       <FondosMutuos sede={sede} />
       <PrestamosEntreSedes sede={sede} />
-      <Financiamientos sede={sede} />
+      {/* Las deudas que se pagan mes a mes viven en «Gastos del mes» desde el 8-dic-2026 (una sola pantalla). */}
+      <Link href="/grupo/presupuesto" className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700 hover:border-primary">
+        <span><b className="font-semibold text-gray-900">Préstamos que estamos pagando</b> · cuota, lo pagado y cuándo termina cada uno</span>
+        <span className="shrink-0 text-xs font-medium text-primary">Ver en Gastos del mes →</span>
+      </Link>
       {!sinExcel && <Link href={cajaHref} className="mt-3 inline-block text-xs font-medium text-primary hover:underline">Ver cómo cuadra con el Excel →</Link>}
       {/* El historial mes a mes (plegado): entró, salió y el acumulado, sin contar el ahorro. */}
       <div className="mt-4"><FlujoDeCaja flujo={flujo} periodo={periodo} /></div>
