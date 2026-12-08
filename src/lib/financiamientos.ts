@@ -26,6 +26,8 @@ export type EstadoFinanciamiento = Financiamiento & {
   cuotasAnteriores: number;
   /** Mes en que se paga la última cuota (AAAA-MM), si se sabe cuándo empezó y cuántas son. */
   terminaEn: string | null;
+  /** Lo pagado en cada mes que el sistema vio (AAAA-MM → S/), para «Gastos del mes». */
+  pagadoPorMes: Record<string, number>;
 };
 
 /** Primer mes del que el sistema ve pagos de deudas (el Excel trae pagos desde abril 2026). Lo anterior se cuenta por calendario. */
@@ -67,6 +69,8 @@ export function armarFinanciamientos(deudas: Financiamiento[], pagos: PagoDeuda[
     const mios = (porDeuda.get(d.id) ?? []).sort((a, b) => a.fecha.localeCompare(b.fecha));
     const pagado = r2(mios.reduce((t, p) => t + p.monto, 0));
     const meses = new Set(mios.map((p) => p.fecha.slice(0, 7)));
+    const pagadoPorMes: Record<string, number> = {};
+    for (const p of mios) pagadoPorMes[p.fecha.slice(0, 7)] = r2((pagadoPorMes[p.fecha.slice(0, 7)] ?? 0) + p.monto);
     // Cuotas de antes del sistema: solo si sabemos cuándo empezó, cuántas son y cuánto vale cada una.
     const calendario = d.desde !== null && d.cuotasTotal !== null && d.cuota !== null;
     const anteriores = calendario ? Math.min(d.cuotasTotal!, Math.max(0, mesIndice(INICIO_SISTEMA) - mesIndice(d.desde!.slice(0, 7)))) : 0;
@@ -84,6 +88,7 @@ export function armarFinanciamientos(deudas: Financiamiento[], pagos: PagoDeuda[
       terminaEn: d.desde !== null && d.cuotasTotal !== null ? indiceMes(mesIndice(d.desde.slice(0, 7)) + d.cuotasTotal - 1) : null,
       faltaDato,
       saldado: saldo !== null && saldo < 0.5,
+      pagadoPorMes,
     };
   });
   return { deudas: out, sinDeuda };

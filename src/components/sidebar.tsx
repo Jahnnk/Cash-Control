@@ -52,7 +52,8 @@ const I = {
   reportes: { segment: "reportes", label: "Reportes", icon: BarChart3 },
   direccion: { segment: "direccion", label: "Sistema de Dirección", icon: Compass },
   productos: { segment: "productos", label: "Productos", icon: Package },
-  presupuesto: { segment: "presupuesto", label: "Presupuesto", icon: PieChart },
+  // 8-dic-2026: «Gastos del mes» (gastos por categoría contra presupuesto + préstamos); la ruta sigue siendo /presupuesto.
+  presupuesto: { segment: "presupuesto", label: "Gastos del mes", icon: PieChart },
   acuerdos: { segment: "acuerdos", label: "Acuerdos y tareas", icon: ClipboardList },
   incentivos: { segment: "incentivos", label: "Bonos e Incentivos", icon: Medal },
   // La base de las recetas (24-nov-2026): precio, categoría y críticos de cada insumo.
