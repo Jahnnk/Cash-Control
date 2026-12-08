@@ -45,7 +45,7 @@ function limitesMes(month: string) {
 const nombreSede = (bId: number) => SEDES_SUPERVISADAS.find((s) => s.id === bId)?.nombre ?? `Sede ${bId}`;
 
 function refrescar() {
-  revalidatePath("/grupo/supervisiones");
+  revalidatePath("/grupo/acuerdos");
   revalidatePath("/[negocio]/panel", "page");
 }
 

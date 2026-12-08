@@ -160,8 +160,9 @@ export async function middleware(request: NextRequest) {
       // La puerta única (/inicio) es de todos: cada uno ve ahí solo sus botones.
       if (pathname === "/inicio" || pathname === "/api/pase") return NextResponse.next();
       // Dirección del Highlight y las supervisiones (Juani): no tiene
-      // sede propia, cubre las tres. Se le abre SOLO /grupo/highlight y
-      // /grupo/supervisiones — nada de finanzas, saldos, reportes ni
+      // sede propia, cubre las tres. Se le abre SOLO /grupo/acuerdos (ahí
+      // viven las Supervisiones desde el 8-dic-2026; /grupo/highlight y
+      // /grupo/supervisiones solo redirigen allá) — nada de finanzas, saldos, reportes ni
       // paneles de sede. El candado es acá, a nivel de servidor, así que
       // también cubre los POST de las actions.
       // Solo lectura (Muse de Meta, 18-oct-2026): SOLO el Dashboard de Grupo y Reportes. Nada de APIs ni de
@@ -173,9 +174,9 @@ export async function middleware(request: NextRequest) {
         return NextResponse.next();
       }
       if (scopedScope === "highlight") {
-        const permitido = "/grupo/highlight";
+        const permitido = "/grupo/acuerdos";
         const ok =
-          [permitido, "/grupo/supervisiones", "/grupo/acuerdos"].some((p) => pathname === p || pathname.startsWith(p + "/")) ||
+          [permitido, "/grupo/supervisiones", "/grupo/highlight"].some((p) => pathname === p || pathname.startsWith(p + "/")) ||
           esApiConAlcance(pathname); // subir/ver las fotos de indicación y de supervisión
         if (!ok) return NextResponse.redirect(new URL(permitido, request.url));
         return NextResponse.next();

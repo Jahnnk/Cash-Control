@@ -80,9 +80,8 @@ export function botonesPara(p: PerfilPuerta): BotonPuerta[] {
       return [interno("verificacion", `Verificación · ${NOMBRE_SEDE[p.sede]}`, "Tiempos de atención y segunda firma del conteo", `/${p.sede}/verificacion`)];
     case "highlight":
       return [
-        interno("supervisiones", "Supervisiones", "Visitas a las sedes y sus observaciones", "/grupo/supervisiones"),
-        interno("acuerdos", "Acuerdos y tareas", "Lo acordado en las reuniones, con responsable y fecha", "/grupo/acuerdos"),
-        interno("highlight", "Highlight", "La tarea de la semana de cada sede", "/grupo/highlight"),
+        // 8-dic-2026: Supervisiones y el archivo del Highlight viven dentro de Acuerdos y tareas.
+        interno("acuerdos", "Acuerdos y tareas", "Tareas, reuniones y supervisiones a las sedes", "/grupo/acuerdos"),
       ];
     case "equipo":
       return [interno("acuerdos", "Acuerdos y tareas", "Lo acordado en las reuniones, con responsable y fecha", "/grupo/acuerdos")];

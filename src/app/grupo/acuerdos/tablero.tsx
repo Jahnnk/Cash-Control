@@ -7,7 +7,9 @@
  *   · Monday: la Lista (grupos de color, estado de un toque, plazo) y el panel ejecutivo.
  * Estados: No iniciado, En progreso, Hecho (Jahnn, 19-nov-2026). Desde el 5-dic-2026 lo que entrega alguien
  * que no es de la dirección queda «Por revisar» hasta que la dirección lo apruebe o lo devuelva.
- * Pestañas: Mis tareas · Tablero · Lista · Reuniones · Panel ejecutivo.
+ * Pestañas: Mis tareas · Tablero · Lista · Reuniones · Panel ejecutivo · Supervisiones (solo dirección).
+ * Desde el 8-dic-2026 aquí viven también las Supervisiones de Juani y el archivo del Highlight: ya no
+ * tienen pestaña propia en el menú (pedido de Jahnn: no duplicar apartados).
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -28,20 +30,24 @@ import { PanelEjecutivo } from "./panel-ejecutivo";
 import { FormReunion } from "./form-reunion";
 import { Cronograma } from "./cronograma";
 import { GrupoMonday } from "./tabla-acuerdos";
+import { SupervisionesTab } from "./supervisiones-tab";
+import { ArchivoHighlightSeccion } from "./archivo-highlight";
 
-type Vista = "mios" | "tablero" | "cronograma" | "lista" | "reuniones" | "panel";
+type Vista = "mios" | "tablero" | "cronograma" | "lista" | "reuniones" | "panel" | "supervisiones";
 type Datos = { hoy: string; yo: YoSesion; personas: Persona[]; acuerdos: Acuerdo[]; reuniones: Reunion[] };
 type FiltroEstado = "abiertos" | "vencido" | "cerrados" | "todos";
 
 /** Enlaces viejos y del Dashboard: ?vista=vencidos|todos|indicadores|resumen siguen funcionando. */
-function deUrl(): { vista: Vista; estado: FiltroEstado; panel: "semana" | "mes"; revisar?: boolean } {
+function deUrl(): { vista: Vista; estado: FiltroEstado; panel: "semana" | "mes"; revisar?: boolean; archivo?: boolean } {
   const v = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("vista");
   if (v === "revisar") return { vista: "mios", estado: "abiertos", panel: "semana", revisar: true };
   if (v === "vencidos") return { vista: "lista", estado: "vencido", panel: "semana" };
   if (v === "todos" || v === "lista") return { vista: "lista", estado: "abiertos", panel: "semana" };
   if (v === "indicadores") return { vista: "panel", estado: "abiertos", panel: "mes" };
   if (v === "resumen" || v === "panel") return { vista: "panel", estado: "abiertos", panel: "semana" };
-  if (v === "tablero" || v === "cronograma" || v === "reuniones") return { vista: v, estado: "abiertos", panel: "semana" };
+  // Las direcciones viejas /grupo/supervisiones y /grupo/highlight llegan aquí (8-dic-2026).
+  if (v === "highlight") return { vista: "mios", estado: "abiertos", panel: "semana", archivo: true };
+  if (v === "tablero" || v === "cronograma" || v === "reuniones" || v === "supervisiones") return { vista: v, estado: "abiertos", panel: "semana" };
   return { vista: "mios", estado: "abiertos", panel: "semana" };
 }
 
@@ -112,6 +118,7 @@ export function TableroAcuerdos() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  const esDireccion = d.yo.tipo === "direccion";
   const enDetalle = abierto !== null ? d.acuerdos.find((a) => a.id === abierto) ?? null : null;
   const recargar = () => void cargar();
   const responsables = Array.from(new Map(d.acuerdos.map((a) => [a.responsableClave, a.responsableNombre])).entries()).sort((a, b) => a[1].localeCompare(b[1], "es"));
@@ -172,6 +179,7 @@ export function TableroAcuerdos() {
         { valor: "lista", etiqueta: "Lista" },
         { valor: "reuniones", etiqueta: "Reuniones" },
         { valor: "panel", etiqueta: "Panel ejecutivo" },
+        ...(esDireccion ? [{ valor: "supervisiones" as const, etiqueta: "Supervisiones" }] : []),
       ]} />
 
       {vista === "mios" && (
@@ -256,7 +264,11 @@ export function TableroAcuerdos() {
         </section>
       )}
 
+      {vista === "supervisiones" && esDireccion && <SupervisionesTab hoy={d.hoy} />}
+
       {vista === "panel" && <PanelEjecutivo acuerdos={d.acuerdos} reuniones={d.reuniones} hoy={d.hoy} inicial={inicio.panel} />}
+
+      {esDireccion && <ArchivoHighlightSeccion abiertaAlInicio={!!inicio.archivo} />}
 
       {enDetalle && (
         <DetalleAcuerdo key={enDetalle.id} a={enDetalle} yo={d.yo} hoy={d.hoy} personas={d.personas} onCambio={recargar} onCerrar={() => setAbierto(null)} />

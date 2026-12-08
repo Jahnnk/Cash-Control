@@ -746,3 +746,32 @@ export async function getControlCumplimiento(): Promise<ControlCumplimiento> {
     return vacio;
   }
 }
+
+// ─────────────────────────────────────────────────────────────────
+// Archivo (8-dic-2026)
+// ─────────────────────────────────────────────────────────────────
+
+export type ArchivoHighlight = Highlight & { sede: string };
+
+/**
+ * Todos los Highlights que hubo, para mirar. Desde el 8-dic-2026 el Highlight
+ * ya no tiene pestaña propia: su historial vive plegado dentro de Acuerdos y
+ * tareas, solo lectura. Nada se borró de la tabla `highlights`.
+ */
+export async function getArchivoHighlight(): Promise<ArchivoHighlight[]> {
+  const role = await getSessionRole();
+  if (role?.kind !== "full" && role?.kind !== "highlight") return [];
+  try {
+    const filas = (await sql`
+      SELECT id, business_id, fecha::text AS fecha, texto, por_que, asignado_por, estado,
+             reflect_ayudo, reflect_distrajo, reflect_manana
+      FROM highlights ORDER BY fecha DESC, business_id
+    `) as FilaDB[];
+    const nombre = new Map<number, string>(SEDES.map((s) => [s.id, s.nombre]));
+    return filas.map((f) => ({ ...aHighlight(f), sede: nombre.get(Number(f.business_id)) ?? "—" }));
+  } catch (e) {
+    if (faltaMigracion(e)) return [];
+    console.error("[getArchivoHighlight] failed:", e);
+    return [];
+  }
+}

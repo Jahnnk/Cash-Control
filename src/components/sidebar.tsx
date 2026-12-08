@@ -25,8 +25,6 @@ import {
   Truck,
   Medal,
   Compass,
-  Target,
-  ClipboardCheck,
   ListChecks,
   ClipboardList,
   ChefHat,
@@ -58,8 +56,6 @@ const I = {
   productos: { segment: "productos", label: "Productos", icon: Package },
   presupuesto: { segment: "presupuesto", label: "Presupuesto", icon: PieChart },
   acuerdos: { segment: "acuerdos", label: "Acuerdos y tareas", icon: ClipboardList },
-  highlight: { segment: "highlight", label: "Highlight", icon: Target },
-  supervisiones: { segment: "supervisiones", label: "Supervisiones", icon: ClipboardCheck },
   incentivos: { segment: "incentivos", label: "Bonos e Incentivos", icon: Medal },
   // La base de las recetas (24-nov-2026): precio, categoría y críticos de cada insumo.
   insumos: { segment: "insumos", label: "Insumos y packaging", icon: Wheat },
@@ -100,7 +96,8 @@ export const MENU: Record<ScopeKey, NavSeccion[]> = {
   grupo: [
     { titulo: null, items: [I.dashboard, I.reportes] },
     { titulo: "Dirección", items: [I.direccion, I.productos, I.presupuesto, I.preciosCompra, I.vales] },
-    { titulo: "Equipo", items: [I.acuerdos, I.highlight, I.supervisiones, I.incentivos] },
+    // Highlight y Supervisiones viven dentro de Acuerdos y tareas desde el 8-dic-2026 (pedido de Jahnn).
+    { titulo: "Equipo", items: [I.acuerdos, I.incentivos] },
     { titulo: "Datos", items: [I.insumos, I.recetas, I.porDefinir] },
   ],
   atelier: SEDE(true),
@@ -183,7 +180,7 @@ export function Sidebar() {
   const scope = scopeFromPathname(pathname);
   const isScopedAdmin = scopeHint?.startsWith("admin-") ?? false;
   const isScopedVerif = scopeHint?.startsWith("verif-") ?? false;
-  // Juani: el middleware solo le abre Highlight y Supervisiones.
+  // Juani: el middleware solo le abre Acuerdos y tareas (ahí están las Supervisiones).
   const isScopedHighlight = scopeHint === "highlight";
   // Solo lectura (Muse): Dashboard y Reportes de Grupo, nada más.
   const isLector = scopeHint === "lector";
@@ -194,8 +191,8 @@ export function Sidebar() {
   // useMemo SIEMPRE se llama en el mismo orden — no condicional.
   const secciones = useMemo((): NavSeccion[] => {
     if (!scope) return [];
-    // Admin de sede: solo su Panel — el resto del menú lo rebotaría. Juani: Highlight y Supervisiones.
-    const permitido = isScopedAdmin ? ["panel"] : isScopedHighlight ? ["acuerdos", "highlight", "supervisiones"] : isLector ? ["dashboard", "reportes"] : isEquipo ? ["acuerdos"] : null;
+    // Admin de sede: solo su Panel — el resto del menú lo rebotaría. Juani: Acuerdos y tareas.
+    const permitido = isScopedAdmin ? ["panel"] : isScopedHighlight ? ["acuerdos"] : isLector ? ["dashboard", "reportes"] : isEquipo ? ["acuerdos"] : null;
     if (!permitido) {
       if (!isFinanzas) return MENU[scope];
       return MENU[scope].map((sec) => ({ ...sec, items: sec.items.filter((i) => i.segment !== "direccion") })).filter((sec) => sec.items.length > 0);
