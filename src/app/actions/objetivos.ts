@@ -265,3 +265,28 @@ export async function guardarVentaAnioPasado(businessId: number, mes: string, mo
     return { ok: false, error: "No se pudo guardar la venta." };
   }
 }
+
+/**
+ * Cambia la meta de margen bruto (%) de un mes, con un clic desde Objetivos (9-dic-2026). Vive en la misma fila
+ * que la meta de EBITDA (metas_ebitda.margen_bruto_pct): si el mes no tiene EBITDA objetivo, primero va ese.
+ * Solo dirección total; solo el mes en curso o los siguientes. No toca el presupuesto.
+ */
+export async function guardarMetaMargenBruto(businessId: number, mes: string, pct: number): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!(await requireDireccionTotal())) return { ok: false, error: "Solo dirección puede cambiar las metas." };
+  if (!SEDES.some((s) => s.id === businessId)) return { ok: false, error: "Sede inválida." };
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes ?? "")) return { ok: false, error: "Mes inválido." };
+  if (mes < hoyLima().slice(0, 7)) return { ok: false, error: "Un mes que ya terminó no se cambia." };
+  if (typeof pct !== "number" || !Number.isFinite(pct) || pct < -50 || pct > 95) return { ok: false, error: "El margen bruto debe estar entre −50% y 95%." };
+  const role = await getSessionRole();
+  const quien = role?.kind === "full" ? (role.nombre ?? role.quien) : null;
+  try {
+    const filas = await sql`
+      UPDATE metas_ebitda SET margen_bruto_pct = ${r1(pct)}, actualizado_por = ${quien}, actualizado_el = now()
+      WHERE business_id = ${businessId} AND month = ${mes} RETURNING month`;
+    if (filas.length === 0) return { ok: false, error: "Ese mes todavía no tiene EBITDA objetivo: ponlo primero." };
+    return { ok: true };
+  } catch (e) {
+    console.error("[guardarMetaMargenBruto] failed:", e);
+    return { ok: false, error: "No se pudo guardar el margen bruto." };
+  }
+}
