@@ -25,7 +25,13 @@ export type CeldaMetaVentas = AvanceMeta & {
   /** Último día con venta cargada (YYYY-MM-DD). */
   hasta: string | null;
   /** El mismo mes del año pasado y lo que se vendió (null si el sistema no tiene esa venta). */
-  anioPasado: { mes: string; vendido: number | null; estimado: boolean; nota: string | null };
+  anioPasado: {
+    mes: string; vendido: number | null; estimado: boolean; nota: string | null;
+    /** true = la cifra la escribió alguien a mano (manda sobre Byte). */
+    aMano: boolean;
+    /** Lo que dice Byte de ese mes (null si Byte no lo tiene), para poder volver a Byte. */
+    byte: number | null;
+  };
   /** Cuánto sube la meta contra esa venta, en %. */
   aumentoPct: number | null;
 };
@@ -69,13 +75,15 @@ export async function getMetasTrimestre(trimestre: string): Promise<{ ok: true; 
         // El mismo mes del año pasado, con la misma venta oficial. Sin venta = sin comparación (no se inventa).
         const mesPasado = mismoMesAnioPasado(mes);
         const cp = await conciliacionVentas(s.id, `${mesPasado}-01`, `${mesPasado}-${String(diasDelMes(mesPasado)).padStart(2, "0")}`);
-        // Si Byte no tiene ese mes, la venta escrita a mano (Atelier y Fonavi antes de separarse: estimado).
-        const manual = cp && cp.totalVendido > 0 ? null : manuales.get(`${s.id}|${mesPasado}`) ?? null;
-        const vendidoPasado = cp && cp.totalVendido > 0 ? cp.totalVendido : manual?.monto ?? null;
+        // La venta escrita a mano manda sobre Byte (9-dic-2026: Jahnn la corrige con su Excel en Objetivos).
+        // Sin cifra a mano, Byte. Atelier y Fonavi antes de separarse solo tienen la cifra a mano.
+        const byte = cp && cp.totalVendido > 0 ? cp.totalVendido : null;
+        const manual = manuales.get(`${s.id}|${mesPasado}`) ?? null;
+        const vendidoPasado = manual?.monto ?? byte;
         const diaCorte = estado === "terminado" ? dm : hasta ? Number(hasta.slice(8, 10)) : 0;
         return {
           mes, estado, fuente: m?.fuente ?? null, hasta,
-          anioPasado: { mes: mesPasado, vendido: vendidoPasado, estimado: manual?.estimado ?? false, nota: manual?.nota ?? null }, aumentoPct: aumentoContra(m?.meta ?? null, vendidoPasado),
+          anioPasado: { mes: mesPasado, vendido: vendidoPasado, estimado: manual?.estimado ?? false, nota: manual?.nota ?? null, aMano: manual !== null, byte }, aumentoPct: aumentoContra(m?.meta ?? null, vendidoPasado),
           ...avanceMeta({ meta: m?.meta ?? null, vendido, diasDelMes: dm, diaCorte, estado }) };
       }));
       const metaTotal = celdas.every((c) => c.meta !== null) ? celdas.reduce((t, c) => t + (c.meta ?? 0), 0) : null;
