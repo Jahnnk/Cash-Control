@@ -26,7 +26,7 @@ import { PlanDelMesPalancas } from "./plan-del-mes";
 import { SeccionUtilidad } from "./metas-client";
 import { getUtilidadNetaMeses, type CeldaMetaVentas, type UtilidadMeses } from "@/app/actions/metas-empresa";
 import {
-  getObjetivosAnio, getPartidasEscalera, guardarMetasEbitda, guardarVentaAnioPasado,
+  getObjetivosAnio, getPartidasEscalera, guardarMetaMargenBruto, guardarMetasEbitda, guardarVentaAnioPasado,
   type EbitdaMes, type ObjetivosAnio, type PartidaEscalera,
 } from "@/app/actions/objetivos";
 import { diferenciaPuntos, escaleraEbitda, mesesDelAnio, pasoMensual } from "@/lib/escalera-ebitda";
@@ -421,6 +421,30 @@ function EbitdaEditable({ mes, businessId, meta, onGuardada }: { mes: string; bu
   );
 }
 
+/**
+ * La meta de margen bruto del mes (%), con un clic. Vive junto a la de EBITDA (metas_ebitda). No cambia el
+ * EBITDA objetivo ni el presupuesto: es la meta de cuánto queda después de los costos.
+ */
+function MargenEditable({ mes, businessId, meta, onGuardada }: { mes: string; businessId: number; meta: number | null; onGuardada: () => void }) {
+  const { showToast } = useToast();
+  return (
+    <div className="inline-block align-top">
+      <CifraEditable monto={meta} texto={meta !== null ? pct1(meta) : "—"} decimales={1}
+        acepta={(n) => n >= -50 && n <= 95}
+        ayuda={`Clic para cambiar el margen bruto objetivo de ${mes} (en %, entre −50 y 95)`}
+        claseTexto="text-[11px] font-bold text-gray-900"
+        onGuardar={async (pct) => {
+          if (pct === null) return false;
+          const res = await guardarMetaMargenBruto(businessId, mes, pct);
+          if (!res.ok) { showToast(res.error, "error"); return false; }
+          showToast("Margen bruto objetivo guardado.", "success");
+          onGuardada();
+          return true;
+        }} />
+    </div>
+  );
+}
+
 /** Un mes de una sede: arriba la venta (referencia, meta y %), abajo el EBITDA (real, objetivo y diferencia). */
 function CeldaMes({ c, businessId, r, e, editable, onVentaGuardada }: { c: CeldaMetaVentas; businessId: number; r: Referencia; e: EbitdaMes; editable: boolean; onVentaGuardada: () => void }) {
   const sube = c.meta !== null && r.monto !== null && r.monto > 0 ? ((c.meta - r.monto) / r.monto) * 100 : null;
@@ -486,7 +510,9 @@ function CeldaMes({ c, businessId, r, e, editable, onVentaGuardada }: { c: Celda
       </div>
       {(e.margenMeta !== null || e.utilidadMeta !== null) && (
         <div className="mt-1.5 space-y-0.5 text-[11px] text-gray-600 tabular-nums">
-          <LineaMeta nombre="Margen bruto" real={e.margenReal} meta={e.margenMeta} />
+          <LineaMeta nombre="Margen bruto" real={e.margenReal} meta={e.margenMeta}
+            editar={c.mes >= hoyLima().slice(0, 7) && e.meta !== null
+              ? <MargenEditable mes={c.mes} businessId={businessId} meta={e.margenMeta} onGuardada={onVentaGuardada} /> : undefined} />
           <LineaMeta nombre="Utilidad neta" real={e.utilidadReal} meta={e.utilidadMeta} />
         </div>
       )}
@@ -495,16 +521,16 @@ function CeldaMes({ c, businessId, r, e, editable, onVentaGuardada }: { c: Celda
 }
 
 /** Una línea corta: «Margen bruto  real · objetivo». El real sale en verde si llega al objetivo y en rojo si no. */
-function LineaMeta({ nombre, real, meta }: { nombre: string; real: number | null; meta: number | null }) {
+function LineaMeta({ nombre, real, meta, editar }: { nombre: string; real: number | null; meta: number | null; editar?: React.ReactNode }) {
   const llega = real !== null && meta !== null ? real >= meta - 0.1 : null;
   return (
-    <p className="flex justify-between gap-2">
+    <div className="flex justify-between gap-2">
       <span>{nombre}</span>
-      <span>
+      <div className="text-right">
         {real !== null && <b className={llega === false ? "text-red-700" : "text-emerald-700"}>{pct1(real)}</b>}
-        {real !== null && " · "}obj. <b className="text-gray-900">{meta !== null ? pct1(meta) : "—"}</b>
-      </span>
-    </p>
+        {real !== null && " · "}obj. {editar ?? <b className="text-gray-900">{meta !== null ? pct1(meta) : "—"}</b>}
+      </div>
+    </div>
   );
 }
 
