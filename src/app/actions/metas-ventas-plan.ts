@@ -126,7 +126,13 @@ export type CambioMetaPlan = { businessId: number; month: string; meta: number |
  */
 export async function guardarMetasVentasPlan(
   cambios: CambioMetaPlan[],
-): Promise<{ ok: true; guardadas: number } | { ok: false; error: string }> {
+): Promise<{
+  ok: true; guardadas: number;
+  /** Presupuestos en borrador cuya venta esperada se igualó a la nueva meta. */
+  presupuestosSincronizados: number;
+  /** «Sede mes» de presupuestos YA APROBADOS que no se tocaron: hay que volver a aprobarlos. */
+  presupuestosAprobados: string[];
+} | { ok: false; error: string }> {
   if (!(await requireDireccionTotal())) return { ok: false, error: "Solo dirección puede cambiar las metas." };
   if (!Array.isArray(cambios) || cambios.length === 0) return { ok: false, error: "No hay cambios." };
   if (cambios.length > 48) return { ok: false, error: "Demasiados cambios a la vez." };
@@ -158,7 +164,30 @@ export async function guardarMetasVentasPlan(
         `;
       }
     }
-    return { ok: true, guardadas: cambios.length };
+    // Sincronía con el presupuesto (9-dic-2026, Jahnn: «que se sincronice donde se deba»): la venta esperada
+    // de un presupuesto en BORRADOR es la meta. Uno ya aprobado no se toca (sus topes ya fueron a Control de Caja):
+    // se avisa para volver a aprobarlo. Quitar la meta no cambia el presupuesto.
+    let presupuestosSincronizados = 0;
+    const presupuestosAprobados: string[] = [];
+    for (const c of cambios) {
+      if (c.meta === null) continue;
+      const meta = Math.round(c.meta * 100) / 100;
+      const filas = (await sql`
+        SELECT venta_esperada::float AS venta, aprobado_el IS NOT NULL AS aprobado FROM presupuesto_mes
+        WHERE business_id = ${c.businessId} AND mes = ${c.month}
+      `) as { venta: number | null; aprobado: boolean }[];
+      const f = filas[0];
+      if (!f || f.venta === meta) continue;
+      if (f.aprobado) {
+        presupuestosAprobados.push(`${SEDES_META.find((x) => x.businessId === c.businessId)?.sede ?? c.businessId} ${c.month}`);
+        continue;
+      }
+      await sql`
+        UPDATE presupuesto_mes SET venta_esperada = ${meta}, actualizado_por = ${quien}, actualizado_el = now()
+        WHERE business_id = ${c.businessId} AND mes = ${c.month} AND aprobado_el IS NULL`;
+      presupuestosSincronizados++;
+    }
+    return { ok: true, guardadas: cambios.length, presupuestosSincronizados, presupuestosAprobados };
   } catch (err) {
     console.error("[guardarMetasVentasPlan] failed:", err);
     return { ok: false, error: "No se pudieron guardar las metas." };

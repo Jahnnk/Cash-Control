@@ -82,7 +82,9 @@ export function MetasVentasPlan({ soloLectura = false, onGuardado }: {
     const r = await guardarMetasVentasPlan(cambios);
     setGuardando(false);
     if (!r.ok) { setAviso(r.error); return; }
-    setAviso(`Listo: ${r.guardadas} meta(s) guardada(s).`);
+    setAviso(`Listo: ${r.guardadas} meta(s) guardada(s).`
+      + (r.presupuestosSincronizados > 0 ? ` El presupuesto en borrador de ${r.presupuestosSincronizados} mes(es) ya usa la nueva meta.` : "")
+      + (r.presupuestosAprobados.length > 0 ? ` Ojo: el presupuesto ya aprobado de ${r.presupuestosAprobados.join(", ")} sigue con la venta anterior; vuelve a aprobarlo en «Gastos del mes».` : ""));
     await cargar(year);
     onGuardado?.();
   }

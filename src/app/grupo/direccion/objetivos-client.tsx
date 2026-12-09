@@ -21,6 +21,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { SeccionDesplegable } from "@/components/productos/ui";
 import { useToast } from "@/components/toast-provider";
 import { MetasVentasPlan } from "@/app/grupo/incentivos/metas-ventas-plan";
+import { guardarMetasVentasPlan } from "@/app/actions/metas-ventas-plan";
 import { PlanDelMesPalancas } from "./plan-del-mes";
 import { SeccionUtilidad } from "./metas-client";
 import { getUtilidadNetaMeses, type CeldaMetaVentas, type UtilidadMeses } from "@/app/actions/metas-empresa";
@@ -160,7 +161,7 @@ export function ObjetivosClient() {
       <PlanDelMesPalancas key={`palancas-${version}`} onFijado={recargar} />
       {actual && <EscaleraEbitda datos={actual} onGuardado={recargar} />}
       <SeccionUtilidad utilidad={utilidad} />
-      <MetasVentasPlan onGuardado={recargar} />
+      <MetasVentasPlan key={`metas-${version}`} onGuardado={recargar} />
     </div>
   );
 }
@@ -293,48 +294,41 @@ function FilaSede({ s, datos, comparar, onVentaGuardada }: { s: ObjetivosAnio["t
 }
 
 /**
- * La venta del mismo mes del año pasado, editable con un clic (9-dic-2026). La cifra escrita a mano
- * manda sobre Byte; «Volver a Byte» la borra. No cambia la meta: solo el % de comparación.
+ * Una cifra en soles que se corrige con un clic (9-dic-2026): la venta del año pasado y la meta.
+ * onGuardar devuelve null si salió bien, o el mensaje de error.
  */
-function VentaEditable({ c, businessId, r, onGuardada }: { c: CeldaMetaVentas; businessId: number; r: Referencia; onGuardada: () => void }) {
-  const { showToast } = useToast();
+function CifraEditable({ monto, texto, ayuda, debajo, quitar, onGuardar }: {
+  monto: number | null; texto: string; ayuda: string; debajo?: React.ReactNode;
+  quitar?: { etiqueta: string; titulo: string };
+  onGuardar: (monto: number | null) => Promise<boolean>;
+}) {
   const [abierta, setAbierta] = useState(false);
-  const [texto, setTexto] = useState("");
+  const [valor, setValor] = useState("");
   const [guardando, setGuardando] = useState(false);
-  const { aMano, byte } = c.anioPasado;
-  const corregida = aMano && byte !== null && Math.abs(byte - (r.monto ?? 0)) >= 0.005;
-
-  const guardar = async (monto: number | null) => {
+  const guardar = async (m: number | null) => {
     setGuardando(true);
-    const res = await guardarVentaAnioPasado(businessId, c.anioPasado.mes, monto);
+    const bien = await onGuardar(m);
     setGuardando(false);
-    if (!res.ok) { showToast(res.error, "error"); return; }
-    showToast(monto === null ? "Volvió a la venta de Byte." : "Venta corregida.", "success");
-    setAbierta(false);
-    onGuardada();
+    if (bien) setAbierta(false);
   };
-
   if (!abierta) {
     return (
       <div>
-        <button type="button" onClick={() => { setTexto(r.monto !== null ? r.monto.toFixed(2) : ""); setAbierta(true); }}
-          title="Clic para corregir la venta de ese mes"
+        <button type="button" onClick={() => { setValor(monto !== null ? monto.toFixed(2) : ""); setAbierta(true); }} title={ayuda}
           className="group inline-flex items-center gap-1 rounded text-sm font-bold text-gray-900 tabular-nums hover:text-[#098B5F]">
-          {r.monto !== null ? `${r.estimado ? "≈ " : ""}${soles2(r.monto)}` : "—"}
+          {texto}
           <Pencil className="w-3 h-3 text-gray-300 group-hover:text-[#098B5F]" />
         </button>
-        {corregida && (
-          <p className="text-[10px] text-amber-700 leading-snug">corregida a mano · Byte: {soles2(byte!)}</p>
-        )}
+        {debajo}
       </div>
     );
   }
-  const num = Number(texto.replace(/,/g, ""));
-  const valido = texto.trim() !== "" && Number.isFinite(num) && num > 0;
+  const num = Number(valor.replace(/,/g, ""));
+  const valido = valor.trim() !== "" && Number.isFinite(num) && num > 0;
   return (
     <form className="space-y-1" onSubmit={(ev) => { ev.preventDefault(); if (valido) void guardar(num); }}>
-      <input autoFocus inputMode="decimal" value={texto} onChange={(ev) => setTexto(ev.target.value)} disabled={guardando}
-        aria-label={`Venta de ${c.anioPasado.mes}`}
+      <input autoFocus inputMode="decimal" value={valor} onChange={(ev) => setValor(ev.target.value)} disabled={guardando}
+        aria-label={ayuda}
         className="w-full rounded border border-gray-300 px-1.5 py-0.5 text-sm tabular-nums focus:border-[#098B5F] focus:outline-none" />
       <div className="flex flex-wrap gap-1">
         <button type="submit" disabled={!valido || guardando}
@@ -343,14 +337,60 @@ function VentaEditable({ c, businessId, r, onGuardada }: { c: CeldaMetaVentas; b
         </button>
         <button type="button" onClick={() => setAbierta(false)} disabled={guardando}
           className="rounded border border-gray-200 px-1.5 py-0.5 text-[11px] text-gray-600">Cancelar</button>
-        {aMano && byte !== null && (
+        {quitar && (
           <button type="button" onClick={() => void guardar(null)} disabled={guardando}
-            className="rounded border border-gray-200 px-1.5 py-0.5 text-[11px] text-gray-600" title={`Byte dice ${soles2(byte)}`}>
-            Volver a Byte
+            className="rounded border border-gray-200 px-1.5 py-0.5 text-[11px] text-gray-600" title={quitar.titulo}>
+            {quitar.etiqueta}
           </button>
         )}
       </div>
     </form>
+  );
+}
+
+/**
+ * La venta del mismo mes del año pasado. La cifra escrita a mano manda sobre Byte; «Volver a Byte» la borra.
+ * No cambia la meta: solo el % de comparación.
+ */
+function VentaEditable({ c, businessId, r, onGuardada }: { c: CeldaMetaVentas; businessId: number; r: Referencia; onGuardada: () => void }) {
+  const { showToast } = useToast();
+  const { aMano, byte } = c.anioPasado;
+  const corregida = aMano && byte !== null && Math.abs(byte - (r.monto ?? 0)) >= 0.005;
+  return (
+    <CifraEditable monto={r.monto} texto={r.monto !== null ? `${r.estimado ? "≈ " : ""}${soles2(r.monto)}` : "—"}
+      ayuda={`Clic para corregir la venta de ${c.anioPasado.mes}`}
+      debajo={corregida ? <p className="text-[10px] text-amber-700 leading-snug">corregida a mano · Byte: {soles2(byte!)}</p> : undefined}
+      quitar={aMano && byte !== null ? { etiqueta: "Volver a Byte", titulo: `Byte dice ${soles2(byte)}` } : undefined}
+      onGuardar={async (monto) => {
+        const res = await guardarVentaAnioPasado(businessId, c.anioPasado.mes, monto);
+        if (!res.ok) { showToast(res.error, "error"); return false; }
+        showToast(monto === null ? "Volvió a la venta de Byte." : "Venta corregida.", "success");
+        onGuardada();
+        return true;
+      }} />
+  );
+}
+
+/**
+ * La meta de ventas del mes. Se guarda en la MISMA meta del bono (guardarMetasVentasPlan): la leen
+ * Bonos e incentivos, el Dashboard y Metas; y el presupuesto en borrador de ese mes toma la nueva venta.
+ */
+function MetaEditable({ c, businessId, onGuardada }: { c: CeldaMetaVentas; businessId: number; onGuardada: () => void }) {
+  const { showToast } = useToast();
+  return (
+    <CifraEditable monto={c.meta} texto={c.meta !== null ? soles2(c.meta) : "sin meta"}
+      ayuda={`Clic para cambiar la meta de ${c.mes} (es la misma del bono)`}
+      onGuardar={async (monto) => {
+        if (monto === null) return false;
+        const res = await guardarMetasVentasPlan([{ businessId, month: c.mes, meta: monto }]);
+        if (!res.ok) { showToast(res.error, "error"); return false; }
+        const extra = res.presupuestosAprobados.length > 0
+          ? ` El presupuesto aprobado sigue con la venta anterior: vuelve a aprobarlo en «Gastos del mes».`
+          : res.presupuestosSincronizados > 0 ? " El presupuesto en borrador ya usa esta meta." : "";
+        showToast(`Meta guardada: también es la meta del bono.${extra}`, "success");
+        onGuardada();
+        return true;
+      }} />
   );
 }
 
@@ -374,7 +414,11 @@ function CeldaMes({ c, businessId, r, e, editable, onVentaGuardada }: { c: Celda
         </div>
         <div className="min-w-0">
           <p className="text-[11px] text-gray-600">Meta {c.mes.slice(0, 4)}</p>
-          <p className="text-sm font-bold text-gray-900 tabular-nums">{c.meta !== null ? soles2(c.meta) : "sin meta"}</p>
+          {c.mes >= hoyLima().slice(0, 7) ? (
+            <MetaEditable c={c} businessId={businessId} onGuardada={onVentaGuardada} />
+          ) : (
+            <p className="text-sm font-bold text-gray-900 tabular-nums">{c.meta !== null ? soles2(c.meta) : "sin meta"}</p>
+          )}
         </div>
         {sube !== null ? (
           <span className={`rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums ${sube >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>
