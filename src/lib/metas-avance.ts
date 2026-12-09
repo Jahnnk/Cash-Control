@@ -113,3 +113,14 @@ export function aumentoContra(meta: number | null, anioPasado: number | null): n
   if (meta === null || meta <= 0 || anioPasado === null || anioPasado <= 0) return null;
   return Math.round(((meta / anioPasado) - 1) * 10000) / 100;
 }
+
+/**
+ * El camino inverso de `aumentoContra` (9-dic-2026, pedido de Jahnn): escribe el % y el sistema calcula la meta.
+ * Ej.: vendió 39,854.07 y quiere −10% → meta 35,868.66. Se redondea al céntimo (cuentas en céntimos enteros
+ * para no arrastrar decimales de coma flotante). null si no hay venta con qué comparar o el % deja la meta en 0.
+ */
+export function metaDesdeAumento(referencia: number | null, pct: number): number | null {
+  if (referencia === null || referencia <= 0 || !Number.isFinite(pct) || pct <= -100) return null;
+  const centimos = Math.round(Math.round(referencia * 100) * (100 + pct) / 100);
+  return centimos > 0 ? centimos / 100 : null;
+}
