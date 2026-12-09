@@ -41,6 +41,8 @@ export type EbitdaMes = {
   margenReal: number | null;
   /** Meta de utilidad neta (%) = meta de EBITDA − impuestos de hoy de la sede. No se guarda: se calcula. */
   utilidadMeta: number | null;
+  /** Impuestos de hoy de la sede (% de la venta): utilidadMeta = meta − esto. Editar la utilidad mueve el EBITDA objetivo. */
+  impuestosPct: number | null;
   /** Utilidad neta real del mes (= ganancia de las seis cifras), si ya cerró (%). */
   utilidadReal: number | null;
 };
@@ -171,6 +173,7 @@ export async function getObjetivosAnio(anio: number): Promise<{ ok: true; data: 
         meta, real: real.ebitda,
         margenMeta: metas.margenes.get(k) ?? null, margenReal: real.margen,
         utilidadMeta: meta !== null && imp !== null ? r1(meta - imp) : null, utilidadReal: real.utilidad,
+        impuestosPct: imp !== null ? Math.round(imp * 100) / 100 : null,
       }];
     }));
     return {

@@ -84,7 +84,7 @@ function referencia(datos: ObjetivosAnio, c: CeldaMetaVentas, businessId: number
   };
 }
 
-const SIN_EBITDA: EbitdaMes = { meta: null, real: null, margenMeta: null, margenReal: null, utilidadMeta: null, utilidadReal: null };
+const SIN_EBITDA: EbitdaMes = { meta: null, real: null, margenMeta: null, margenReal: null, utilidadMeta: null, utilidadReal: null, impuestosPct: null };
 
 export function ObjetivosClient() {
   const mesActual = hoyLima().slice(0, 7);
@@ -445,6 +445,31 @@ function MargenEditable({ mes, businessId, meta, onGuardada }: { mes: string; bu
   );
 }
 
+/**
+ * La utilidad neta objetivo (%), con un clic. No se guarda sola: es EBITDA objetivo − impuestos de hoy de la sede.
+ * Por eso, cambiarla mueve el EBITDA objetivo (= utilidad + impuestos), que es la meta que sí se guarda (una sola dueña).
+ */
+function UtilidadEditable({ mes, businessId, meta, impuestos, onGuardada }: { mes: string; businessId: number; meta: number | null; impuestos: number; onGuardada: () => void }) {
+  const { showToast } = useToast();
+  return (
+    <div className="inline-block align-top">
+      <CifraEditable monto={meta} texto={meta !== null ? pct1(meta) : "—"} decimales={1}
+        acepta={(n) => n + impuestos >= -50 && n + impuestos <= 80}
+        ayuda={`Clic para cambiar la utilidad neta objetivo de ${mes} (mueve el EBITDA objetivo: + ${pct1(impuestos)} de impuestos)`}
+        claseTexto="text-[11px] font-bold text-gray-900"
+        onGuardar={async (u) => {
+          if (u === null) return false;
+          const ebitda = Math.round((u + impuestos) * 10) / 10;
+          const res = await guardarMetasEbitda([{ businessId, mes, pct: ebitda }]);
+          if (!res.ok) { showToast(res.error, "error"); return false; }
+          showToast(`Utilidad neta objetivo guardada. El EBITDA objetivo quedó en ${pct1(ebitda)} (utilidad + ${pct1(impuestos)} de impuestos).`, "success");
+          onGuardada();
+          return true;
+        }} />
+    </div>
+  );
+}
+
 /** Un mes de una sede: arriba la venta (referencia, meta y %), abajo el EBITDA (real, objetivo y diferencia). */
 function CeldaMes({ c, businessId, r, e, editable, onVentaGuardada }: { c: CeldaMetaVentas; businessId: number; r: Referencia; e: EbitdaMes; editable: boolean; onVentaGuardada: () => void }) {
   const sube = c.meta !== null && r.monto !== null && r.monto > 0 ? ((c.meta - r.monto) / r.monto) * 100 : null;
@@ -513,7 +538,9 @@ function CeldaMes({ c, businessId, r, e, editable, onVentaGuardada }: { c: Celda
           <LineaMeta nombre="Margen bruto" real={e.margenReal} meta={e.margenMeta}
             editar={c.mes >= hoyLima().slice(0, 7) && e.meta !== null
               ? <MargenEditable mes={c.mes} businessId={businessId} meta={e.margenMeta} onGuardada={onVentaGuardada} /> : undefined} />
-          <LineaMeta nombre="Utilidad neta" real={e.utilidadReal} meta={e.utilidadMeta} />
+          <LineaMeta nombre="Utilidad neta" real={e.utilidadReal} meta={e.utilidadMeta}
+            editar={c.mes >= hoyLima().slice(0, 7) && e.meta !== null && e.impuestosPct !== null
+              ? <UtilidadEditable mes={c.mes} businessId={businessId} meta={e.utilidadMeta} impuestos={e.impuestosPct} onGuardada={onVentaGuardada} /> : undefined} />
         </div>
       )}
     </div>
