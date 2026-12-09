@@ -67,3 +67,20 @@ describe("contra el año pasado", () => {
     expect(mismoMesAnioPasado("2031-01")).toBe("2030-01");
   });
 });
+
+describe("metaDesdeAumento (escribir el % y que salga la meta)", () => {
+  it("el caso de Centro enero: −10% sobre 39,854.07", async () => {
+    const { metaDesdeAumento, aumentoContra } = await import("@/lib/metas-avance");
+    const meta = metaDesdeAumento(39854.07, -10);
+    expect(meta).toBe(35868.66);
+    expect(aumentoContra(meta, 39854.07)).toBe(-10);
+  });
+  it("sube, se queda igual y casos sin sentido", async () => {
+    const { metaDesdeAumento } = await import("@/lib/metas-avance");
+    expect(metaDesdeAumento(1000, 15)).toBe(1150);
+    expect(metaDesdeAumento(1000, 0)).toBe(1000);
+    expect(metaDesdeAumento(1000, -100)).toBeNull();
+    expect(metaDesdeAumento(null, 5)).toBeNull();
+    expect(metaDesdeAumento(0, 5)).toBeNull();
+  });
+});

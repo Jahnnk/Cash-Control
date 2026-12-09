@@ -22,6 +22,7 @@ import { SeccionDesplegable } from "@/components/productos/ui";
 import { useToast } from "@/components/toast-provider";
 import { MetasVentasPlan } from "@/app/grupo/incentivos/metas-ventas-plan";
 import { guardarMetasVentasPlan } from "@/app/actions/metas-ventas-plan";
+import { metaDesdeAumento } from "@/lib/metas-avance";
 import { PlanDelMesPalancas } from "./plan-del-mes";
 import { SeccionUtilidad } from "./metas-client";
 import { getUtilidadNetaMeses, type CeldaMetaVentas, type UtilidadMeses } from "@/app/actions/metas-empresa";
@@ -297,8 +298,10 @@ function FilaSede({ s, datos, comparar, onVentaGuardada }: { s: ObjetivosAnio["t
  * Una cifra en soles que se corrige con un clic (9-dic-2026): la venta del año pasado y la meta.
  * onGuardar devuelve null si salió bien, o el mensaje de error.
  */
-function CifraEditable({ monto, texto, ayuda, debajo, quitar, onGuardar, decimales = 2, acepta = (n) => n > 0, claseTexto }: {
+function CifraEditable({ monto, texto, ayuda, debajo, quitar, onGuardar, decimales = 2, acepta = (n) => n > 0, claseTexto, vistaPrevia }: {
   monto: number | null; texto: string; ayuda: string; debajo?: React.ReactNode;
+  /** Mientras se escribe: qué va a pasar al guardar (ej. la meta que sale del %). */
+  vistaPrevia?: (n: number) => React.ReactNode;
   quitar?: { etiqueta: string; titulo: string };
   /** Decimales con que se abre la casilla (2 para soles, 1 para %). */
   decimales?: number;
@@ -335,6 +338,7 @@ function CifraEditable({ monto, texto, ayuda, debajo, quitar, onGuardar, decimal
       <input autoFocus inputMode="decimal" value={valor} onChange={(ev) => setValor(ev.target.value)} disabled={guardando}
         aria-label={ayuda}
         className="w-full rounded border border-gray-300 px-1.5 py-0.5 text-sm tabular-nums focus:border-[#098B5F] focus:outline-none" />
+      {vistaPrevia && valido && <div className="text-[11px] text-gray-600 tabular-nums">{vistaPrevia(num)}</div>}
       <div className="flex flex-wrap gap-1">
         <button type="submit" disabled={!valido || guardando}
           className="rounded bg-[#004C40] px-1.5 py-0.5 text-[11px] font-semibold text-white disabled:opacity-40">
@@ -393,6 +397,36 @@ function MetaEditable({ c, businessId, onGuardada }: { c: CeldaMetaVentas; busin
           ? ` El presupuesto aprobado sigue con la venta anterior: vuelve a aprobarlo en «Gastos del mes».`
           : res.presupuestosSincronizados > 0 ? " El presupuesto en borrador ya usa esta meta." : "";
         showToast(`Meta guardada: también es la meta del bono.${extra}`, "success");
+        onGuardada();
+        return true;
+      }} />
+  );
+}
+
+/**
+ * El % contra la venta de referencia, editable (9-dic-2026, pedido de Jahnn): «si no quiero −12% sino −10%, que el
+ * sistema calcule cuánto hay que vender». Escribe el % → la meta = referencia × (1 + %). Guarda la MISMA meta del
+ * bono que MetaEditable (no hay un % guardado aparte: el % siempre sale de la meta y la venta).
+ */
+function AumentoEditable({ c, businessId, r, sube, onGuardada }: { c: CeldaMetaVentas; businessId: number; r: Referencia; sube: number; onGuardada: () => void }) {
+  const { showToast } = useToast();
+  const base = r.monto;
+  return (
+    <CifraEditable monto={Math.round(sube * 10) / 10} decimales={1}
+      texto={`${sube >= 0 ? "↑" : "↓"} ${aumento(sube)}`}
+      claseTexto={`rounded-md px-1.5 py-0.5 text-xs font-semibold ${sube >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}
+      ayuda={`Clic para escribir el % contra ${r.etiqueta.toLowerCase()} y que el sistema calcule la meta de ${c.mes}`}
+      acepta={(n) => metaDesdeAumento(base, n) !== null}
+      vistaPrevia={(n) => <>Meta: <b className="text-gray-900">{soles2(metaDesdeAumento(base, n)!)}</b></>}
+      onGuardar={async (pct) => {
+        const meta = pct === null ? null : metaDesdeAumento(base, pct);
+        if (meta === null) return false;
+        const res = await guardarMetasVentasPlan([{ businessId, month: c.mes, meta }]);
+        if (!res.ok) { showToast(res.error, "error"); return false; }
+        const extra = res.presupuestosAprobados.length > 0
+          ? ` El presupuesto aprobado sigue con la venta anterior: vuelve a aprobarlo en «Gastos del mes».`
+          : res.presupuestosSincronizados > 0 ? " El presupuesto en borrador ya usa esta meta." : "";
+        showToast(`Meta de ${c.mes} en ${soles2(meta)} (${aumento(pct!)}): también es la meta del bono.${extra}`, "success");
         onGuardada();
         return true;
       }} />
@@ -496,7 +530,9 @@ function CeldaMes({ c, businessId, r, e, editable, onVentaGuardada }: { c: Celda
             <p className="text-sm font-bold text-gray-900 tabular-nums">{c.meta !== null ? soles2(c.meta) : "sin meta"}</p>
           )}
         </div>
-        {sube !== null ? (
+        {sube !== null && c.mes >= hoyLima().slice(0, 7) ? (
+          <AumentoEditable c={c} businessId={businessId} r={r} sube={sube} onGuardada={onVentaGuardada} />
+        ) : sube !== null ? (
           <span className={`rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums ${sube >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>
             {sube >= 0 ? "↑" : "↓"} {aumento(sube)}
           </span>
