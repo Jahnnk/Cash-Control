@@ -3,7 +3,8 @@
  *
  * Solo llena el hueco cuando Byte no tiene la venta de un mes: Atelier y Fonavi eran una sola
  * empresa hasta marzo 2026, así que esos meses guardan un ESTIMADO por sede (la cifra conjunta
- * y el reparto están en `nota`). Si Byte tiene venta del mes, manda Byte.
+ * y el reparto están en `nota`). Desde el 9-dic-2026 también guarda las correcciones que
+ * Jahnn escribe en Objetivos: la cifra a mano MANDA sobre Byte (borrarla = volver a Byte).
  * Tabla: scripts/migrations/2026-12-07-ventas-anio-pasado.sql.
  */
 

@@ -16,7 +16,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BarChart3, CalendarDays, Coins, Info, Loader2, Store, Target, TrendingUp, Table2 } from "lucide-react";
+import { BarChart3, CalendarDays, Coins, Info, Loader2, Pencil, Store, Target, TrendingUp, Table2 } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { SeccionDesplegable } from "@/components/productos/ui";
 import { useToast } from "@/components/toast-provider";
@@ -25,7 +25,7 @@ import { PlanDelMesPalancas } from "./plan-del-mes";
 import { SeccionUtilidad } from "./metas-client";
 import { getUtilidadNetaMeses, type CeldaMetaVentas, type UtilidadMeses } from "@/app/actions/metas-empresa";
 import {
-  getObjetivosAnio, getPartidasEscalera, guardarMetasEbitda,
+  getObjetivosAnio, getPartidasEscalera, guardarMetasEbitda, guardarVentaAnioPasado,
   type EbitdaMes, type ObjetivosAnio, type PartidaEscalera,
 } from "@/app/actions/objetivos";
 import { diferenciaPuntos, escaleraEbitda, mesesDelAnio, pasoMensual } from "@/lib/escalera-ebitda";
@@ -148,7 +148,7 @@ export function ObjetivosClient() {
           <TarjetasDelAnio datos={actual} />
           <BarraComparar valor={comparar} onCambio={setComparar} />
           <PestanasTrimestre anio={anio} activa={qActiva} onElegir={setTrimestre} />
-          <GrillaTrimestre datos={actual} q={qActiva} comparar={comparar} />
+          <GrillaTrimestre datos={actual} q={qActiva} comparar={comparar} onVentaGuardada={recargar} />
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <RutaEbitda datos={actual} />
             <ProgresionEbitda datos={actual} />
@@ -255,7 +255,7 @@ function PestanasTrimestre({ anio, activa, onElegir }: { anio: number; activa: n
   );
 }
 
-function GrillaTrimestre({ datos, q, comparar }: { datos: ObjetivosAnio; q: number; comparar: Comparar }) {
+function GrillaTrimestre({ datos, q, comparar, onVentaGuardada }: { datos: ObjetivosAnio; q: number; comparar: Comparar; onVentaGuardada: () => void }) {
   const t = datos.trimestres[q - 1];
   if (!t) return null;
   return (
@@ -268,14 +268,14 @@ function GrillaTrimestre({ datos, q, comparar }: { datos: ObjetivosAnio; q: numb
           </div>
         ))}
         {t.sedes.map((s) => (
-          <FilaSede key={s.businessId} s={s} datos={datos} comparar={comparar} />
+          <FilaSede key={s.businessId} s={s} datos={datos} comparar={comparar} onVentaGuardada={onVentaGuardada} />
         ))}
       </div>
     </div>
   );
 }
 
-function FilaSede({ s, datos, comparar }: { s: ObjetivosAnio["trimestres"][number]["sedes"][number]; datos: ObjetivosAnio; comparar: Comparar }) {
+function FilaSede({ s, datos, comparar, onVentaGuardada }: { s: ObjetivosAnio["trimestres"][number]["sedes"][number]; datos: ObjetivosAnio; comparar: Comparar; onVentaGuardada: () => void }) {
   const color = COLOR_SEDE[s.businessId] ?? COLOR_SEDE[3];
   return (
     <>
@@ -285,14 +285,77 @@ function FilaSede({ s, datos, comparar }: { s: ObjetivosAnio["trimestres"][numbe
       </div>
       {s.celdas.map((c) => (
         <CeldaMes key={c.mes} c={c} businessId={s.businessId} r={referencia(datos, c, s.businessId, comparar)}
-          e={datos.ebitda[`${s.businessId}|${c.mes}`] ?? SIN_EBITDA} />
+          e={datos.ebitda[`${s.businessId}|${c.mes}`] ?? SIN_EBITDA}
+          editable={comparar === "anio" && c.anioPasado.mes < hoyLima().slice(0, 7)} onVentaGuardada={onVentaGuardada} />
       ))}
     </>
   );
 }
 
+/**
+ * La venta del mismo mes del año pasado, editable con un clic (9-dic-2026). La cifra escrita a mano
+ * manda sobre Byte; «Volver a Byte» la borra. No cambia la meta: solo el % de comparación.
+ */
+function VentaEditable({ c, businessId, r, onGuardada }: { c: CeldaMetaVentas; businessId: number; r: Referencia; onGuardada: () => void }) {
+  const { showToast } = useToast();
+  const [abierta, setAbierta] = useState(false);
+  const [texto, setTexto] = useState("");
+  const [guardando, setGuardando] = useState(false);
+  const { aMano, byte } = c.anioPasado;
+  const corregida = aMano && byte !== null && Math.abs(byte - (r.monto ?? 0)) >= 0.005;
+
+  const guardar = async (monto: number | null) => {
+    setGuardando(true);
+    const res = await guardarVentaAnioPasado(businessId, c.anioPasado.mes, monto);
+    setGuardando(false);
+    if (!res.ok) { showToast(res.error, "error"); return; }
+    showToast(monto === null ? "Volvió a la venta de Byte." : "Venta corregida.", "success");
+    setAbierta(false);
+    onGuardada();
+  };
+
+  if (!abierta) {
+    return (
+      <div>
+        <button type="button" onClick={() => { setTexto(r.monto !== null ? r.monto.toFixed(2) : ""); setAbierta(true); }}
+          title="Clic para corregir la venta de ese mes"
+          className="group inline-flex items-center gap-1 rounded text-sm font-bold text-gray-900 tabular-nums hover:text-[#098B5F]">
+          {r.monto !== null ? `${r.estimado ? "≈ " : ""}${soles2(r.monto)}` : "—"}
+          <Pencil className="w-3 h-3 text-gray-300 group-hover:text-[#098B5F]" />
+        </button>
+        {corregida && (
+          <p className="text-[10px] text-amber-700 leading-snug">corregida a mano · Byte: {soles2(byte!)}</p>
+        )}
+      </div>
+    );
+  }
+  const num = Number(texto.replace(/,/g, ""));
+  const valido = texto.trim() !== "" && Number.isFinite(num) && num > 0;
+  return (
+    <form className="space-y-1" onSubmit={(ev) => { ev.preventDefault(); if (valido) void guardar(num); }}>
+      <input autoFocus inputMode="decimal" value={texto} onChange={(ev) => setTexto(ev.target.value)} disabled={guardando}
+        aria-label={`Venta de ${c.anioPasado.mes}`}
+        className="w-full rounded border border-gray-300 px-1.5 py-0.5 text-sm tabular-nums focus:border-[#098B5F] focus:outline-none" />
+      <div className="flex flex-wrap gap-1">
+        <button type="submit" disabled={!valido || guardando}
+          className="rounded bg-[#004C40] px-1.5 py-0.5 text-[11px] font-semibold text-white disabled:opacity-40">
+          {guardando ? "…" : "Guardar"}
+        </button>
+        <button type="button" onClick={() => setAbierta(false)} disabled={guardando}
+          className="rounded border border-gray-200 px-1.5 py-0.5 text-[11px] text-gray-600">Cancelar</button>
+        {aMano && byte !== null && (
+          <button type="button" onClick={() => void guardar(null)} disabled={guardando}
+            className="rounded border border-gray-200 px-1.5 py-0.5 text-[11px] text-gray-600" title={`Byte dice ${soles2(byte)}`}>
+            Volver a Byte
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
+
 /** Un mes de una sede: arriba la venta (referencia, meta y %), abajo el EBITDA (real, objetivo y diferencia). */
-function CeldaMes({ c, businessId, r, e }: { c: CeldaMetaVentas; businessId: number; r: Referencia; e: EbitdaMes }) {
+function CeldaMes({ c, businessId, r, e, editable, onVentaGuardada }: { c: CeldaMetaVentas; businessId: number; r: Referencia; e: EbitdaMes; editable: boolean; onVentaGuardada: () => void }) {
   const sube = c.meta !== null && r.monto !== null && r.monto > 0 ? ((c.meta - r.monto) / r.monto) * 100 : null;
   const dif = diferenciaPuntos(e.real, e.meta);
   const sinRef = r.monto === null && eranUnaSola(businessId, c.anioPasado.mes) && !r.esMeta;
@@ -301,9 +364,13 @@ function CeldaMes({ c, businessId, r, e }: { c: CeldaMetaVentas; businessId: num
       <div className="grid grid-cols-[1fr_1fr_auto] items-start gap-2">
         <div className="min-w-0">
           <p className="text-[11px] text-gray-600 truncate">{r.etiqueta}</p>
-          <p className="text-sm font-bold text-gray-900 tabular-nums" title={r.esMeta ? "Ese mes todavía no tiene venta: se compara con su meta." : undefined}>
-            {r.monto !== null ? `${r.estimado ? "≈ " : ""}${soles2(r.monto)}` : "—"}
-          </p>
+          {editable ? (
+            <VentaEditable c={c} businessId={businessId} r={r} onGuardada={onVentaGuardada} />
+          ) : (
+            <p className="text-sm font-bold text-gray-900 tabular-nums" title={r.esMeta ? "Ese mes todavía no tiene venta: se compara con su meta." : undefined}>
+              {r.monto !== null ? `${r.estimado ? "≈ " : ""}${soles2(r.monto)}` : "—"}
+            </p>
+          )}
         </div>
         <div className="min-w-0">
           <p className="text-[11px] text-gray-600">Meta {c.mes.slice(0, 4)}</p>

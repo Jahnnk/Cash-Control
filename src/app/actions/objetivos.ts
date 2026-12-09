@@ -130,14 +130,14 @@ export async function getObjetivosAnio(anio: number): Promise<{ ok: true; data: 
     const orden = SEDES.map((x) => x.id);
     for (const t of tri) t.sedes.sort((a, b) => orden.indexOf(a.businessId) - orden.indexOf(b.businessId));
 
-    // Venta de referencia: la real si el mes terminó (Byte; si no hay, la escrita a mano); si no, la meta.
+    // Venta de referencia: la real si el mes terminó (la escrita a mano manda; si no hay, Byte); si no, la meta.
     const ventasRef: Record<string, VentaRef> = Object.fromEntries(await Promise.all(SEDES.flatMap((s) => mesesRef.map(async (mes) => {
       const k = `${s.id}|${mes}`;
       if (mes < mesActual) {
-        const c = await conciliacionVentas(s.id, `${mes}-01`, `${mes}-${String(diasDelMes(mes)).padStart(2, "0")}`);
-        if (c && c.totalVendido > 0) return [k, { monto: c.totalVendido, esMeta: false, estimado: false }] as const;
         const m = manuales.get(k);
         if (m) return [k, { monto: m.monto, esMeta: false, estimado: m.estimado }] as const;
+        const c = await conciliacionVentas(s.id, `${mes}-01`, `${mes}-${String(diasDelMes(mes)).padStart(2, "0")}`);
+        if (c && c.totalVendido > 0) return [k, { monto: c.totalVendido, esMeta: false, estimado: false }] as const;
       }
       return [k, { monto: metasVenta.get(claveMeta(s.id, mes))?.meta ?? null, esMeta: true, estimado: false }] as const;
     }))));
@@ -231,5 +231,37 @@ export async function guardarMetasEbitda(filas: FilaMetaEbitda[]): Promise<{ ok:
   } catch (e) {
     console.error("[guardarMetasEbitda] failed:", e);
     return { ok: false, error: "No se pudieron guardar las metas de EBITDA." };
+  }
+}
+
+/**
+ * Corrige a mano la venta de un mes que ya terminó (9-dic-2026, pedido de Jahnn: la casilla
+ * «Ventas 2026» de Objetivos se edita con su Excel). La cifra a mano manda sobre Byte.
+ * monto = null → borra la cifra a mano y vuelve a Byte.
+ * No cambia ninguna meta: solo la venta con la que se compara.
+ */
+export async function guardarVentaAnioPasado(businessId: number, mes: string, monto: number | null): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!(await requireDireccionTotal())) return { ok: false, error: "Solo dirección puede corregir la venta." };
+  if (!SEDES.some((s) => s.id === businessId)) return { ok: false, error: "Sede inválida." };
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes ?? "")) return { ok: false, error: "Mes inválido." };
+  if (mes >= hoyLima().slice(0, 7)) return { ok: false, error: "Solo se corrige la venta de un mes que ya terminó." };
+  if (monto !== null && (!Number.isFinite(monto) || monto <= 0 || monto >= 10_000_000)) return { ok: false, error: "Escribe una venta mayor a cero." };
+  const role = await getSessionRole();
+  const quien = role?.kind === "full" ? (role.nombre ?? role.quien) : null;
+  try {
+    if (monto === null) {
+      await sql`DELETE FROM ventas_anio_pasado_manual WHERE business_id = ${businessId} AND month = ${mes}`;
+    } else {
+      const m = Math.round(monto * 100) / 100;
+      await sql`
+        INSERT INTO ventas_anio_pasado_manual (business_id, month, monto, estimado, nota, actualizado_por)
+        VALUES (${businessId}, ${mes}, ${m}, false, 'Corregida a mano en Objetivos mensuales.', ${quien})
+        ON CONFLICT (business_id, month) DO UPDATE SET monto = EXCLUDED.monto, estimado = false, nota = EXCLUDED.nota,
+          actualizado_por = EXCLUDED.actualizado_por, actualizado_el = now()`;
+    }
+    return { ok: true };
+  } catch (e) {
+    console.error("[guardarVentaAnioPasado] failed:", e);
+    return { ok: false, error: "No se pudo guardar la venta." };
   }
 }
