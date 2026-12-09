@@ -9,6 +9,8 @@
  *     referencia no tiene venta todavía, se compara contra su meta y lo dice.
  *   · Pestañas de trimestre: sede por fila, mes por columna. Cada mes: venta de referencia, meta y % de aumento;
  *     EBITDA objetivo, real y la diferencia en puntos.
+ *   · Al pie de cada mes, plegado: el presupuesto de «Gastos del mes» en tres grupos (fijos, variables, préstamos),
+ *     gastado, saldo y alerta; se edita por categoría (presupuesto-celda.tsx, 9-dic-2026).
  *   · Ruta del EBITDA (tabla), progresión (gráfico) y notas.
  *   · Debajo, plegados: palancas, escalera del EBITDA (editar), utilidad neta y metas de venta.
  * El EBITDA objetivo NO usa el EBITDA de 2026 mes a mes: parte del acumulado de los últimos meses cerrados
@@ -31,6 +33,8 @@ import {
   type EbitdaMes, type ObjetivosAnio, type PartidaEscalera,
 } from "@/app/actions/objetivos";
 import { diferenciaPuntos, escaleraEbitda, mesesDelAnio, pasoMensual } from "@/lib/escalera-ebitda";
+import { getPresupuestoCeldas, type CeldaPresupuesto } from "@/app/actions/objetivos-presupuesto";
+import { ResumenPresupuestoCelda } from "./presupuesto-celda";
 
 const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 const MESES_CORTOS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
@@ -123,6 +127,15 @@ export function ObjetivosClient() {
   const proximo = mesMas(mesActual, 1);
   const qActiva = trimestre ?? (Number(proximo.slice(0, 4)) === anio ? Math.floor((Number(proximo.slice(5, 7)) - 1) / 3) + 1 : 1);
 
+  // El presupuesto de las celdas del trimestre abierto (el mismo de «Gastos del mes»).
+  const [presupuesto, setPresupuesto] = useState<Record<string, CeldaPresupuesto>>({});
+  useEffect(() => {
+    let vivo = true;
+    const meses = [1, 2, 3].map((i) => `${anio}-${String((qActiva - 1) * 3 + i).padStart(2, "0")}`);
+    getPresupuestoCeldas(meses).then((r) => { if (vivo && r.ok) setPresupuesto((p) => ({ ...p, ...r.data })); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [anio, qActiva, version]);
+
   return (
     <div className="space-y-4">
       <header className="flex flex-wrap items-start justify-between gap-3">
@@ -150,7 +163,7 @@ export function ObjetivosClient() {
           <TarjetasDelAnio datos={actual} />
           <BarraComparar valor={comparar} onCambio={setComparar} />
           <PestanasTrimestre anio={anio} activa={qActiva} onElegir={setTrimestre} />
-          <GrillaTrimestre datos={actual} q={qActiva} comparar={comparar} onVentaGuardada={recargar} />
+          <GrillaTrimestre datos={actual} q={qActiva} comparar={comparar} presupuesto={presupuesto} onVentaGuardada={recargar} />
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <RutaEbitda datos={actual} />
             <ProgresionEbitda datos={actual} />
@@ -257,7 +270,7 @@ function PestanasTrimestre({ anio, activa, onElegir }: { anio: number; activa: n
   );
 }
 
-function GrillaTrimestre({ datos, q, comparar, onVentaGuardada }: { datos: ObjetivosAnio; q: number; comparar: Comparar; onVentaGuardada: () => void }) {
+function GrillaTrimestre({ datos, q, comparar, presupuesto, onVentaGuardada }: { datos: ObjetivosAnio; q: number; comparar: Comparar; presupuesto: Record<string, CeldaPresupuesto>; onVentaGuardada: () => void }) {
   const t = datos.trimestres[q - 1];
   if (!t) return null;
   return (
@@ -270,14 +283,14 @@ function GrillaTrimestre({ datos, q, comparar, onVentaGuardada }: { datos: Objet
           </div>
         ))}
         {t.sedes.map((s) => (
-          <FilaSede key={s.businessId} s={s} datos={datos} comparar={comparar} onVentaGuardada={onVentaGuardada} />
+          <FilaSede key={s.businessId} s={s} datos={datos} comparar={comparar} presupuesto={presupuesto} onVentaGuardada={onVentaGuardada} />
         ))}
       </div>
     </div>
   );
 }
 
-function FilaSede({ s, datos, comparar, onVentaGuardada }: { s: ObjetivosAnio["trimestres"][number]["sedes"][number]; datos: ObjetivosAnio; comparar: Comparar; onVentaGuardada: () => void }) {
+function FilaSede({ s, datos, comparar, presupuesto, onVentaGuardada }: { s: ObjetivosAnio["trimestres"][number]["sedes"][number]; datos: ObjetivosAnio; comparar: Comparar; presupuesto: Record<string, CeldaPresupuesto>; onVentaGuardada: () => void }) {
   const color = COLOR_SEDE[s.businessId] ?? COLOR_SEDE[3];
   return (
     <>
@@ -288,7 +301,8 @@ function FilaSede({ s, datos, comparar, onVentaGuardada }: { s: ObjetivosAnio["t
       {s.celdas.map((c) => (
         <CeldaMes key={c.mes} c={c} businessId={s.businessId} r={referencia(datos, c, s.businessId, comparar)}
           e={datos.ebitda[`${s.businessId}|${c.mes}`] ?? SIN_EBITDA}
-          editable={comparar === "anio" && c.anioPasado.mes < hoyLima().slice(0, 7)} onVentaGuardada={onVentaGuardada} />
+          editable={comparar === "anio" && c.anioPasado.mes < hoyLima().slice(0, 7)} onVentaGuardada={onVentaGuardada}
+          pres={presupuesto[`${s.businessId}|${c.mes}`]} />
       ))}
     </>
   );
@@ -505,7 +519,7 @@ function UtilidadEditable({ mes, businessId, meta, impuestos, onGuardada }: { me
 }
 
 /** Un mes de una sede: arriba la venta (referencia, meta y %), abajo el EBITDA (real, objetivo y diferencia). */
-function CeldaMes({ c, businessId, r, e, editable, onVentaGuardada }: { c: CeldaMetaVentas; businessId: number; r: Referencia; e: EbitdaMes; editable: boolean; onVentaGuardada: () => void }) {
+function CeldaMes({ c, businessId, r, e, editable, onVentaGuardada, pres }: { c: CeldaMetaVentas; businessId: number; r: Referencia; e: EbitdaMes; editable: boolean; onVentaGuardada: () => void; pres?: CeldaPresupuesto }) {
   const sube = c.meta !== null && r.monto !== null && r.monto > 0 ? ((c.meta - r.monto) / r.monto) * 100 : null;
   const dif = diferenciaPuntos(e.real, e.meta);
   const sinRef = r.monto === null && eranUnaSola(businessId, c.anioPasado.mes) && !r.esMeta;
@@ -579,6 +593,7 @@ function CeldaMes({ c, businessId, r, e, editable, onVentaGuardada }: { c: Celda
               ? <UtilidadEditable mes={c.mes} businessId={businessId} meta={e.utilidadMeta} impuestos={e.impuestosPct} onGuardada={onVentaGuardada} /> : undefined} />
         </div>
       )}
+      <ResumenPresupuestoCelda pres={pres} businessId={businessId} mes={c.mes} onGuardado={onVentaGuardada} />
     </div>
   );
 }
