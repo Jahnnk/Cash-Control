@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { getSessionRole, type SessionRole } from "@/lib/session-access";
 import { getNombreSaludo } from "@/app/actions/panel-vista";
 import { botonesPara, type PerfilPuerta, type Sede } from "@/lib/puerta";
+import { getMisAcuerdos } from "@/app/actions/acuerdos";
+import { pendientesParaInicio, type PendientesInicio } from "@/lib/acuerdos-inicio";
 import { PuertaVista } from "./puerta-vista";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +30,10 @@ function perfilDe(role: SessionRole): PerfilPuerta | null {
 export default async function InicioPage() {
   const perfil = perfilDe(await getSessionRole());
   if (!perfil) redirect("/login");
-  const nombre = await getNombreSaludo();
-  return <PuertaVista nombre={nombre} botones={botonesPara(perfil)} esDireccion={perfil.tipo === "direccion" || perfil.tipo === "finanzas"} />;
+  // Tareas pendientes de quien entra (9-dic-2026). Verificador y solo lectura no tienen tareas.
+  const conTareas = perfil.tipo !== "verif" && perfil.tipo !== "lector";
+  const [nombre, mis] = await Promise.all([getNombreSaludo(), conTareas ? getMisAcuerdos() : Promise.resolve(null)]);
+  const tareas: PendientesInicio | null = mis?.ok ? pendientesParaInicio(mis.acuerdos.filter((a) => !a.soyApoyo), mis.hoy) : null;
+  const hrefTareas = perfil.tipo === "admin" ? `/${perfil.sede}/panel` : "/grupo/acuerdos";
+  return <PuertaVista nombre={nombre} botones={botonesPara(perfil)} esDireccion={perfil.tipo === "direccion" || perfil.tipo === "finanzas"} tareas={tareas} hrefTareas={hrefTareas} />;
 }
