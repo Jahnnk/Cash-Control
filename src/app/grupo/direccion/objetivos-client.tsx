@@ -297,9 +297,14 @@ function FilaSede({ s, datos, comparar, onVentaGuardada }: { s: ObjetivosAnio["t
  * Una cifra en soles que se corrige con un clic (9-dic-2026): la venta del año pasado y la meta.
  * onGuardar devuelve null si salió bien, o el mensaje de error.
  */
-function CifraEditable({ monto, texto, ayuda, debajo, quitar, onGuardar }: {
+function CifraEditable({ monto, texto, ayuda, debajo, quitar, onGuardar, decimales = 2, acepta = (n) => n > 0, claseTexto }: {
   monto: number | null; texto: string; ayuda: string; debajo?: React.ReactNode;
   quitar?: { etiqueta: string; titulo: string };
+  /** Decimales con que se abre la casilla (2 para soles, 1 para %). */
+  decimales?: number;
+  /** Qué números se pueden guardar (por defecto, mayores a cero). */
+  acepta?: (n: number) => boolean;
+  claseTexto?: string;
   onGuardar: (monto: number | null) => Promise<boolean>;
 }) {
   const [abierta, setAbierta] = useState(false);
@@ -314,8 +319,8 @@ function CifraEditable({ monto, texto, ayuda, debajo, quitar, onGuardar }: {
   if (!abierta) {
     return (
       <div>
-        <button type="button" onClick={() => { setValor(monto !== null ? monto.toFixed(2) : ""); setAbierta(true); }} title={ayuda}
-          className="group inline-flex items-center gap-1 rounded text-sm font-bold text-gray-900 tabular-nums hover:text-[#098B5F]">
+        <button type="button" onClick={() => { setValor(monto !== null ? monto.toFixed(decimales) : ""); setAbierta(true); }} title={ayuda}
+          className={`group inline-flex items-center gap-1 rounded tabular-nums hover:text-[#098B5F] ${claseTexto ?? "text-sm font-bold text-gray-900"}`}>
           {texto}
           <Pencil className="w-3 h-3 text-gray-300 group-hover:text-[#098B5F]" />
         </button>
@@ -323,8 +328,8 @@ function CifraEditable({ monto, texto, ayuda, debajo, quitar, onGuardar }: {
       </div>
     );
   }
-  const num = Number(valor.replace(/,/g, ""));
-  const valido = valor.trim() !== "" && Number.isFinite(num) && num > 0;
+  const num = Number(valor.replace(/,/g, "").replace(/%/g, "").replace(/−/g, "-"));
+  const valido = valor.trim() !== "" && Number.isFinite(num) && acepta(num);
   return (
     <form className="space-y-1" onSubmit={(ev) => { ev.preventDefault(); if (valido) void guardar(num); }}>
       <input autoFocus inputMode="decimal" value={valor} onChange={(ev) => setValor(ev.target.value)} disabled={guardando}
@@ -394,6 +399,28 @@ function MetaEditable({ c, businessId, onGuardada }: { c: CeldaMetaVentas; busin
   );
 }
 
+/**
+ * La meta de EBITDA del mes (%), con un clic. Guarda en metas_ebitda (guardarMetasEbitda): la misma que usan
+ * la escalera, la ruta, el gráfico y las Palancas. La utilidad neta objetivo se recalcula sola (EBITDA − impuestos).
+ */
+function EbitdaEditable({ mes, businessId, meta, onGuardada }: { mes: string; businessId: number; meta: number | null; onGuardada: () => void }) {
+  const { showToast } = useToast();
+  return (
+    <CifraEditable monto={meta} texto={meta !== null ? pct1(meta) : "sin meta"} decimales={1}
+      acepta={(n) => n >= -50 && n <= 80}
+      ayuda={`Clic para cambiar el EBITDA objetivo de ${mes} (en %, entre −50 y 80)`}
+      claseTexto="rounded-md bg-emerald-50 px-1.5 text-base font-bold text-[#004C40]"
+      onGuardar={async (pct) => {
+        if (pct === null) return false;
+        const res = await guardarMetasEbitda([{ businessId, mes, pct }]);
+        if (!res.ok) { showToast(res.error, "error"); return false; }
+        showToast("EBITDA objetivo guardado. La utilidad neta objetivo se recalculó.", "success");
+        onGuardada();
+        return true;
+      }} />
+  );
+}
+
 /** Un mes de una sede: arriba la venta (referencia, meta y %), abajo el EBITDA (real, objetivo y diferencia). */
 function CeldaMes({ c, businessId, r, e, editable, onVentaGuardada }: { c: CeldaMetaVentas; businessId: number; r: Referencia; e: EbitdaMes; editable: boolean; onVentaGuardada: () => void }) {
   const sube = c.meta !== null && r.monto !== null && r.monto > 0 ? ((c.meta - r.monto) / r.monto) * 100 : null;
@@ -445,7 +472,11 @@ function CeldaMes({ c, businessId, r, e, editable, onVentaGuardada }: { c: Celda
         </div>
         <div>
           <p className="text-[11px] text-gray-600">EBITDA objetivo</p>
-          <p className="inline-block rounded-md bg-emerald-50 px-1.5 text-base font-bold text-[#004C40] tabular-nums">{e.meta !== null ? pct1(e.meta) : "sin meta"}</p>
+          {c.mes >= hoyLima().slice(0, 7) ? (
+            <EbitdaEditable mes={c.mes} businessId={businessId} meta={e.meta} onGuardada={onVentaGuardada} />
+          ) : (
+            <p className="inline-block rounded-md bg-emerald-50 px-1.5 text-base font-bold text-[#004C40] tabular-nums">{e.meta !== null ? pct1(e.meta) : "sin meta"}</p>
+          )}
         </div>
         {dif !== null ? (
           <span className={`rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums ${dif >= -0.1 ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`} title="Real − objetivo">
