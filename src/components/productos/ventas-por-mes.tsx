@@ -39,10 +39,11 @@ export function VentasPorMes({ historial, sede }: { historial: Historial; sede: 
   const cambio = prom != null && promAntes != null && promAntes > 0 ? (prom - promAntes) / promAntes : null;
   const filas = [...(enCurso ? [enCurso] : []), ...[...elegidos].reverse()];
   const tope = Math.max(0.1, ...filas.map((h) => delMes(h, sede)));
-  const columnas = sede === "0" ? (historial[0]?.sedes ?? []) : [];
+  // Con una sola sede que lo vende, «Juntas» ya es esa sede: no se repite la columna ni la línea.
+  const columnas = sede === "0" && (historial[0]?.sedes.length ?? 0) > 1 ? historial[0].sedes : [];
 
   // Toda la historia (desde abril) en orden; el periodo elegido va sombreado. El mes en curso, con *.
-  const nombres = sede === "0" ? (historial[0]?.sedes ?? []).map((x) => x.sede) : [];
+  const nombres = columnas.map((x) => x.sede);
   const serie = historial.map((h) => ({
     etiqueta: `${corto(h.mes)}${h.completo ? "" : "*"}`,
     total: Math.round(delMes(h, sede) * 10) / 10,
