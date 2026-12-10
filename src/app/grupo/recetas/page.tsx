@@ -1,4 +1,3 @@
-import { CartaCafeterias } from "./carta-cafeterias";
 import { BotonExcelCarta } from "./boton-excel-carta";
 import { ProduccionVsExcel } from "./produccion-vs-excel";
 import { NuevaReceta } from "./nueva-receta";
@@ -17,7 +16,7 @@ export default function RecetasPage() {
         <div>
         <h1 className="text-2xl font-bold text-gray-900">Recetas y costos</h1>
         <p className="text-sm text-gray-500 mt-1">
-          Las recetas de Atelier y de las cafeterías, y la carta. Lo que cambias aquí vale en todo el sistema.
+          Las recetas de Atelier y de las cafeterías. Lo que cambias aquí vale en todo el sistema. La carta (precios, secciones, productos nuevos) vive en Grupo → La carta.
         </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -27,7 +26,6 @@ export default function RecetasPage() {
       </div>
       {/* Insumos y packaging tiene su propia pantalla (Grupo → Insumos): ya no se enlaza aquí (26-nov-2026). */}
       <SelectorRecetas />
-      <CartaCafeterias />
       <ProduccionVsExcel />
     </div>
   );
