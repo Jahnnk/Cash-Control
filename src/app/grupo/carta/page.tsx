@@ -257,7 +257,6 @@ export default function CartaPage() {
 
       {ficha && (
         <FichaProducto cartaRef={ficha} onCerrar={() => { setFicha(null); void cargar(); }}
-          onEditarReceta={(ref) => { window.location.href = `/grupo/recetas?editar=${encodeURIComponent(ref)}`; }}
           acciones={enFicha && (
             <>
               {/* Solo lo creado con «Nuevo producto» (reventa o receta de tienda): lo hecho con «Nueva receta» se edita con «Editar receta». */}

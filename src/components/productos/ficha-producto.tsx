@@ -9,7 +9,6 @@
  */
 
 import { useEffect, useState, type ReactNode } from "react";
-import Link from "next/link";
 import { Loader2, Pencil, X } from "lucide-react";
 import { getFichaProducto, type DatosFicha } from "@/app/actions/ficha-producto";
 import { getMenuDeProducto, type MenuDeProducto } from "@/app/actions/productos-panorama";
@@ -18,6 +17,7 @@ import { guardarAlcanceVenta, guardarPrecioVenta, guardarSeccionCarta, volverCar
 import { sugeridoCafeteria, sugeridosAtelier } from "@/lib/precios-sugeridos";
 import { CUADRANTES, type Cuadrante } from "@/lib/productos/matriz-carta";
 import { Pastilla } from "@/components/productos/ui";
+import { EditorDesdeFicha } from "@/components/productos/editor-desde-ficha";
 
 const soles = (n: number) => `S/ ${n.toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const soles4 = (n: number) => `S/ ${n.toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
@@ -44,6 +44,8 @@ export function FichaProducto({ cartaRef = null, recetaRef = null, nombreByte = 
   const [errorMenu, setErrorMenu] = useState<string | null>(null);
   // Sube en 1 para volver a leer la ficha (tras «volver a lo del Excel»).
   const [vuelta, setVuelta] = useState(0);
+  /** «Editar receta» abre aquí mismo el editor de Recetas y costos (10-dic-2026). */
+  const [editando, setEditando] = useState(false);
 
   useEffect(() => {
     let vivo = true;
@@ -63,6 +65,7 @@ export function FichaProducto({ cartaRef = null, recetaRef = null, nombreByte = 
   }, [cartaRef, recetaRef, nombreByte, vuelta]);
 
   return (
+    <>
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-2 sm:p-4" onClick={onCerrar}>
       <div className="max-h-[94vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white shadow-xl" onClick={(e) => e.stopPropagation()}
         role="dialog" aria-label={ficha ? `Ficha de ${ficha.nombre}` : "Ficha del producto"}>
@@ -112,13 +115,20 @@ export function FichaProducto({ cartaRef = null, recetaRef = null, nombreByte = 
           <div className="flex flex-wrap gap-2">
             {acciones}
             <button onClick={onCerrar} className="rounded-lg px-4 py-2 text-sm text-gray-600 hover:bg-gray-50">Cerrar</button>
-            {ficha?.recetaRef && (onEditarReceta
-              ? <button onClick={() => onEditarReceta(ficha.recetaRef!)} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-light"><Pencil className="h-4 w-4" /> Editar receta</button>
-              : <Link href={`/grupo/recetas?editar=${encodeURIComponent(ficha.recetaRef)}`} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-light"><Pencil className="h-4 w-4" /> Editar receta</Link>)}
+            {ficha?.recetaRef && (
+              <button onClick={() => (onEditarReceta && ficha.recetaSede === "atelier" ? onEditarReceta(ficha.recetaRef!) : setEditando(true))}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-light"><Pencil className="h-4 w-4" /> Editar receta</button>
+            )}
           </div>
         </div>
       </div>
     </div>
+    {editando && ficha?.recetaRef && ficha.recetaSede && (
+      <EditorDesdeFicha sede={ficha.recetaSede} recetaRef={ficha.recetaRef}
+        onCerrar={() => setEditando(false)}
+        onGuardada={() => { setEditando(false); setVuelta((v) => v + 1); }} />
+    )}
+    </>
   );
 }
 

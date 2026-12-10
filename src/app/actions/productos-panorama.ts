@@ -609,7 +609,9 @@ async function calcularCandidatos(hastaMes: string): Promise<{ r: ResultadoCandi
   const lista = mesesAntes(hastaMes, Math.min(12, Math.max(6, (yh - y0) * 12 + (mh - m0) + 1)));
   const cafeterias = SEDES.filter((s) => s.id === 2 || s.id === 3);
   const [costos, vinculos, acompanamientos, archivos, decisiones, planes, lanzamientos] = await Promise.all([
-    leerCarta(sql),
+    // Con el costo de las recetas de hoy (10-dic-2026): lo creado en el sistema (tortas CF-S00x) tiene costo 0
+    // en la carta guardada y salía «deja S/ 85 por venta»; su costo real sale de su receta de cafetería.
+    leerCartaConCostos(sql).then((x) => x.costos),
     (sql`SELECT clave, ref FROM carta_vinculos` as unknown as Promise<{ clave: string; ref: string }[]>).catch(() => []),
     (sql`SELECT DISTINCT regexp_replace(name, '\\s*\\((Fonavi|Centro)\\)\\s*$', '') AS name FROM products WHERE es_acompanamiento = true` as unknown as Promise<{ name: string }[]>).catch(() => []),
     (sql`
