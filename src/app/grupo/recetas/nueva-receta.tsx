@@ -581,6 +581,7 @@ function PasoPrecios(p: {
         <span className={etiqueta}>Sección de la carta</span>
         <input list="secciones-nueva" value={p.seccion} onChange={(e) => p.setSeccion(e.target.value)} placeholder="ej. Postres" className={campo} />
         <datalist id="secciones-nueva">{p.secciones.map((x) => <option key={x} value={x} />)}</datalist>
+        <span className="mt-1 block text-[11px] text-gray-500">Elige una o escribe una nueva (ej. Bollería).</span>
       </label>
       <Precio titulo="Precio de carta" valor={p.carta} setValor={p.setCarta} sugerido={p.clase === "cafeteria" ? sugeridoCafeteria(p.costo) : s.carta}
         nota={<>
@@ -750,7 +751,8 @@ function PasoReventa({ secciones, onAtras, onCerrar, onListo }: {
           <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="ej. Agua sin gas 625 ml" className={campo} /></label>
         <label className="block"><span className={etiqueta}>Sección de la carta</span>
           <input list="secciones-reventa" value={seccion} onChange={(e) => setSeccion(e.target.value)} placeholder="ej. Bebidas" className={campo} />
-          <datalist id="secciones-reventa">{secciones.map((x) => <option key={x} value={x} />)}</datalist></label>
+          <datalist id="secciones-reventa">{secciones.map((x) => <option key={x} value={x} />)}</datalist>
+          <span className="mt-1 block text-[11px] text-gray-500">Elige una o escribe una nueva (ej. Bollería).</span></label>
         <div />
         <label className="block"><span className={etiqueta}>Precio de compra (S/)</span>
           <input inputMode="decimal" value={compra} onChange={(e) => setCompra(e.target.value)} placeholder="ej. 1.50" className={campo} /></label>
