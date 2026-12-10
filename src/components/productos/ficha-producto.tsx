@@ -12,11 +12,12 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Loader2, Pencil, X } from "lucide-react";
 import { getFichaProducto, type DatosFicha } from "@/app/actions/ficha-producto";
 import { getMenuDeProducto, type MenuDeProducto } from "@/app/actions/productos-panorama";
+import { VentasPorMes } from "@/components/productos/ventas-por-mes";
 import { RutaPreciosAtelier, RutaPreciosCafeteria, rutaB2B, type GuardarPrecio, type PrecioRuta } from "@/components/productos/ruta-precios";
 import { guardarAlcanceVenta, guardarPrecioVenta, guardarSeccionCarta, volverCartaAlExcel } from "@/app/actions/carta";
 import { sugeridoCafeteria, sugeridosAtelier } from "@/lib/precios-sugeridos";
 import { CUADRANTES, type Cuadrante } from "@/lib/productos/matriz-carta";
-import { Pastilla } from "@/components/productos/ui";
+import { Pastilla, Segmentado } from "@/components/productos/ui";
 import { EditorDesdeFicha } from "@/components/productos/editor-desde-ficha";
 
 const soles = (n: number) => `S/ ${n.toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -210,36 +211,55 @@ function EnLaCarta({ f, onSeccion, onVolverAlExcel }: { f: DatosFicha; onSeccion
   );
 }
 
+const SEDES_MATRIZ = [{ valor: "0" as const, etiqueta: "Juntas" }, { valor: "2" as const, etiqueta: "Fonavi" }, { valor: "3" as const, etiqueta: "Centro" }];
+
 function Matriz({ f, menu, error }: { f: DatosFicha; menu: MenuDeProducto | null; error: string | null }) {
+  // Por sede (10-dic-2026): Fonavi no vende igual que Centro. Cada sede se mide contra SU carta.
+  const [sede, setSede] = useState<"0" | "2" | "3">("0");
+  const [verVentas, setVerVentas] = useState(false);
+  const v = menu ? menu.vistas[sede] ?? (sede === "0" ? menu : null) : null;
   return (
     <section className="space-y-2 rounded-xl border border-gray-200/80 p-3" aria-label="En la carta">
-      <h3 className="text-[13px] font-semibold text-gray-900">En la carta (matriz de ingeniería de menú)</h3>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-[13px] font-semibold text-gray-900">En la carta (matriz de ingeniería de menú)</h3>
+        {menu?.encontrado && (
+          <Segmentado tamano="sm" valor={sede} onChange={setSede}
+            opciones={SEDES_MATRIZ.map((o) => ({ ...o, deshabilitado: o.valor !== "0" && !menu.vistas[o.valor] }))} />
+        )}
+      </div>
       {!f.cartaRef ? <p className="text-xs text-gray-500">No está en la carta de las cafeterías: no entra en la matriz.</p>
         : error ? <p className="text-xs text-red-700">{error}</p>
         : !menu ? <p className="flex items-center gap-2 text-xs text-gray-400"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Ubicando en la matriz con las ventas desde abril…</p>
         : !menu.encontrado ? <p className="text-xs text-gray-500">No aparece en las ventas de Byte de Fonavi y Centro (todavía no se vende o tiene otro nombre en Byte).</p>
+        : !v ? <p className="text-xs text-gray-500">Esta sede no lo vende.</p>
         : (
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              {menu.cuadrante ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold text-white" style={{ background: COLOR[menu.cuadrante] }}>
-                  {CUADRANTES[menu.cuadrante].nombre} · {CUADRANTES[menu.cuadrante].accion}
+              {v.cuadrante ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold text-white" style={{ background: COLOR[v.cuadrante] }}>
+                  {CUADRANTES[v.cuadrante].nombre} · {CUADRANTES[v.cuadrante].accion}
                 </span>
               ) : (
-                <Pastilla tono="gris">{menu.situacion === "prueba" ? "Producto nuevo en prueba" : menu.situacion === "sin-costo" ? "Sin costo: no se ubica" : "No se ubica"}</Pastilla>
+                <Pastilla tono="gris">{v.situacion === "prueba" ? "Producto nuevo en prueba" : v.situacion === "sin-costo" ? "Sin costo: no se ubica" : "No se ubica"}</Pastilla>
               )}
-              {menu.tendencia && <span className="text-xs text-gray-600">Tendencia: {menu.tendencia}</span>}
+              {v.tendencia && <span className="text-xs text-gray-600">Tendencia: {v.tendencia}</span>}
             </div>
             <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
-              <Dato titulo="Por semana" valor={`${un(menu.unidadesSemana)} und`} />
-              <Dato titulo="Deja por venta" valor={menu.margenUnidad != null ? soles(menu.margenUnidad) : "—"} />
-              <Dato titulo="Venta al mes" valor={menu.ventaMes != null ? soles(menu.ventaMes) : "—"} />
-              <Dato titulo="Ganancia al mes" valor={menu.gananciaMes != null ? soles(menu.gananciaMes) : "—"} />
+              <Dato titulo="Por semana" valor={`${un(v.unidadesSemana)} und`} />
+              <Dato titulo="Deja por venta" valor={v.margenUnidad != null ? soles(v.margenUnidad) : "—"} />
+              <Dato titulo="Venta al mes" valor={v.ventaMes != null ? soles(v.ventaMes) : "—"} />
+              <Dato titulo="Ganancia al mes" valor={v.gananciaMes != null ? soles(v.gananciaMes) : "—"} />
             </div>
-            {(menu.porQue || menu.motivoFuera) && <p className="text-xs text-gray-600">{menu.porQue ?? menu.motivoFuera}</p>}
-            {menu.porSede.length > 1 && (
-              <p className="text-[11px] text-gray-500">{menu.porSede.map((s) => `${s.sede}: ${un(s.unidadesSemana)} por semana`).join(" · ")}</p>
+            {(v.porQue || v.motivoFuera) && <p className="text-xs text-gray-600">{v.porQue ?? v.motivoFuera}{sede !== "0" && v.porQue ? " (frente a la carta de esta sede)" : ""}</p>}
+            {sede === "0" && menu.porSede.length > 1 && (
+              <p className="text-[11px] text-gray-500">{menu.porSede.map((x) => `${x.sede}: ${un(x.unidadesSemana)} por semana`).join(" · ")}</p>
             )}
+            {menu.historial.length > 0 && (
+              <button type="button" onClick={() => setVerVentas((x) => !x)} className="text-xs font-medium text-primary hover:underline" aria-expanded={verVentas}>
+                {verVentas ? "Ocultar ventas por mes" : "Ver ventas por mes"}
+              </button>
+            )}
+            {verVentas && <VentasPorMes historial={menu.historial} sede={sede} />}
           </div>
         )}
     </section>
