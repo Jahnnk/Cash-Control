@@ -100,7 +100,8 @@ export type Reunion = {
   abiertos: number;
 };
 
-export type Evento = { id: number; cuando: string; quien: string; tipo: string; detalle: string | null };
+/** `respuestaA` (10-dic-2026): en una respuesta, el comentario que inicia su hilo. */
+export type Evento = { id: number; cuando: string; quien: string; tipo: string; detalle: string | null; respuestaA: number | null };
 
 const SEDE_SCOPE: Record<number, string> = { 1: "admin-atelier", 2: "admin-fonavi", 3: "admin-centro" };
 const SEDE_NOMBRE: Record<string, string> = { "admin-atelier": "Atelier", "admin-fonavi": "Fonavi", "admin-centro": "Centro" };
@@ -273,7 +274,7 @@ export async function getHistorialAcuerdo(id: number): Promise<R<{ eventos: Even
     if (!a) return { ok: false, error: "No encontré ese acuerdo." };
     if (!veTodo(s.yo) && !s.mias.includes(a.responsableClave) && !a.apoyoClaves.some((c) => s.mias.includes(c)) && !(await mencionado(id, s.mias))) return SIN_ACCESO;
     const eventos = (await sql`
-      SELECT id, cuando::text AS cuando, quien, tipo, detalle FROM acuerdo_eventos
+      SELECT id, cuando::text AS cuando, quien, tipo, detalle, respuesta_a AS "respuestaA" FROM acuerdo_eventos
       WHERE acuerdo_id = ${id} ORDER BY cuando, id
     `) as Evento[];
     return { ok: true, eventos };
@@ -553,19 +554,35 @@ export async function anularAcuerdo(id: number, motivo: string): Promise<R<objec
   }
 }
 
-export async function comentarAcuerdo(id: number, texto: string): Promise<R<object>> {
+/** Comenta la tarea. Con `respuestaA` (10-dic-2026) es una respuesta: cuelga del hilo de ese comentario. */
+export async function comentarAcuerdo(id: number, texto: string, respuestaA: number | null = null): Promise<R<object>> {
   try {
     const p = await conPermiso(id, "comentar");
     if ("error" in p) return { ok: false, error: p.error };
     const t = limpio(texto, MAX_DETALLE);
     if (!t) return { ok: false, error: "Escribe el comentario." };
+    // Hilo: un solo nivel. Responder a una respuesta cuelga del mismo comentario que inició el hilo.
+    let raiz: { id: number; quien: string } | null = null;
+    if (respuestaA != null) {
+      const r = (await sql`
+        SELECT COALESCE(c.respuesta_a, c.id) AS id, COALESCE(o.quien, c.quien) AS quien
+        FROM acuerdo_eventos c LEFT JOIN acuerdo_eventos o ON o.id = c.respuesta_a
+        WHERE c.id = ${respuestaA} AND c.acuerdo_id = ${id} AND c.tipo = 'comentario'
+      `) as { id: number; quien: string }[];
+      if (!r[0]) return { ok: false, error: "Ese comentario ya no existe." };
+      raiz = r[0];
+    }
     const ev = (await sql`
-      INSERT INTO acuerdo_eventos (acuerdo_id, quien, tipo, detalle) VALUES (${id}, ${p.s.yo.nombre}, 'comentario', ${t}) RETURNING id
+      INSERT INTO acuerdo_eventos (acuerdo_id, quien, tipo, detalle, respuesta_a)
+      VALUES (${id}, ${p.s.yo.nombre}, 'comentario', ${t}, ${raiz?.id ?? null}) RETURNING id
     `) as { id: number }[];
     await sql`UPDATE acuerdos SET actualizado_el = now() WHERE id = ${id}`;
     // Menciones: cada «@[Nombre]» del equipo recibe un aviso (no a uno mismo).
     const autor = [...p.s.mias, p.s.yo.clave];
-    const mencionados = mencionesEn(t, await personas()).filter((g) => !autor.includes(g.clave));
+    const gente = await personas();
+    const mencionados = mencionesEn(t, gente).filter((g) => !autor.includes(g.clave));
+    // Una respuesta también avisa a quien escribió el comentario del hilo (se guarda por nombre visible).
+    if (raiz) for (const g of mencionesEn(`@[${raiz.quien}]`, gente)) if (!autor.includes(g.clave) && !mencionados.some((m) => m.clave === g.clave)) mencionados.push(g);
     // Comentarios nuevos (10-dic-2026): también avisa a la gente de la tarea aunque no la mencionen.
     const quienes: { clave: string; nombre: string }[] = [...mencionados];
     for (const g of avisadosPorComentario(p.a, autor)) if (!quienes.some((q) => q.clave === g.clave)) quienes.push(g);
@@ -596,7 +613,7 @@ export async function getPersonasMencion(): Promise<R<{ personas: Persona[] }>> 
 }
 
 /** Aviso de comentario nuevo. `mencion` = el comentario me nombra con «@»; si no, solo comentó en una tarea mía. */
-export type Mencion = { id: number; acuerdoId: number; por: string; cuando: string; comentario: string | null; mencion: boolean };
+export type Mencion = { id: number; acuerdoId: number; por: string; cuando: string; comentario: string | null; mencion: boolean; respuesta: boolean };
 
 /** Mis menciones sin ver, con sus tareas para abrirlas. */
 export async function getMisMenciones(): Promise<R<{ hoy: string; yo: YoSesion; menciones: Mencion[]; acuerdos: Acuerdo[] }>> {
@@ -605,7 +622,7 @@ export async function getMisMenciones(): Promise<R<{ hoy: string; yo: YoSesion; 
   try {
     if (s.mias.length === 0) return { ok: true, hoy: getToday(), yo: s.yo, menciones: [], acuerdos: [] };
     const menciones: Mencion[] = ((await sql`
-      SELECT m.id, m.acuerdo_id AS "acuerdoId", m.por, m.nombre, m.creado_el::text AS cuando, e.detalle AS comentario
+      SELECT m.id, m.acuerdo_id AS "acuerdoId", m.por, m.nombre, m.creado_el::text AS cuando, e.detalle AS comentario, (e.respuesta_a IS NOT NULL) AS respuesta
       FROM acuerdo_menciones m
       JOIN acuerdos a ON a.id = m.acuerdo_id AND a.estado <> 'anulado'
       LEFT JOIN acuerdo_eventos e ON e.id = m.evento_id

@@ -165,6 +165,26 @@ export function avisadosPorComentario(
   return out;
 }
 
+/**
+ * Hilos (10-dic-2026, como Slack): las respuestas cuelgan del comentario que inicia el hilo (`respuestaA`), en
+ * orden de llegada. El resto de la actividad queda igual y en su orden. Un solo nivel. Una respuesta cuyo
+ * comentario ya no está se muestra suelta, para no perderla.
+ */
+export function armarHilos<E extends { id: number; tipo: string; respuestaA?: number | null }>(eventos: readonly E[]): (E & { respuestas: E[] })[] {
+  const raices = new Set(eventos.filter((e) => e.tipo === "comentario" && !e.respuestaA).map((e) => e.id));
+  const out: (E & { respuestas: E[] })[] = [];
+  const porRaiz = new Map<number, E[]>();
+  for (const e of eventos) {
+    if (e.tipo === "comentario" && e.respuestaA && raices.has(e.respuestaA)) {
+      porRaiz.set(e.respuestaA, [...(porRaiz.get(e.respuestaA) ?? []), e]);
+    } else out.push({ ...e, respuestas: [] });
+  }
+  return out.map((e) => ({ ...e, respuestas: porRaiz.get(e.id) ?? [] }));
+}
+
+/** Cuántas respuestas se ven sin abrir el hilo: las 2 últimas. */
+export const RESPUESTAS_VISIBLES = 2;
+
 /** ¿El comentario menciona con «@» a esta persona? Distingue «te mencionó» de «comentó» en el aviso. */
 export function meMenciona(texto: string | null, nombre: string): boolean {
   return !!texto && mencionesEn(texto, [{ clave: "x", nombre }]).length > 0;

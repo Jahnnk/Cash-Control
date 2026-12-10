@@ -49,7 +49,7 @@ export function AvisoMenciones({ personas, onCambio, className = "" }: { persona
                 <li key={m.id}>
                   <button type="button" onClick={() => setAbierto(m.acuerdoId)}
                     className="w-full rounded-xl bg-white/80 px-3 py-2 text-left hover:bg-white focus-visible:outline-2 focus-visible:outline-primary">
-                    <div className="text-xs text-gray-500"><span className="font-medium text-gray-800">{m.por}</span> {m.mencion ? "te mencionó" : "comentó"} en «{a?.que ?? "una tarea"}» · {cuando(m.cuando)}</div>
+                    <div className="text-xs text-gray-500"><span className="font-medium text-gray-800">{m.por}</span> {m.mencion ? "te mencionó" : m.respuesta ? "respondió" : "comentó"} en «{a?.que ?? "una tarea"}» · {cuando(m.cuando)}</div>
                     {m.comentario && <div className="text-sm text-gray-800 line-clamp-2 break-words"><TextoComentario texto={m.comentario} /></div>}
                   </button>
                 </li>
