@@ -36,8 +36,12 @@ function Caja({ paso, titulo, children }: { paso: number; titulo: string; childr
   );
 }
 
-const etiquetaFormato = (f: FormatoViaje, v: ViajeProducto) =>
-  f.porciones > 1 ? `${f.nombre} · ${f.porciones} por unidad` : f.nombre === v.nombre ? "Tal cual" : f.nombre;
+/** «Entera» / «Porción · 8 por unidad» cuando hay los dos; si no, su nombre (o «Tal cual» si se vende igual). */
+const etiquetaFormato = (f: FormatoViaje, v: ViajeProducto) => {
+  if (f.porciones > 1) return `Porción · ${f.porciones} por unidad`;
+  if (v.formatos.some((o) => o.porciones > 1)) return "Entera";
+  return v.formatos.length > 1 ? f.nombre : "Tal cual";
+};
 
 function Tarjeta({ v, onAbrir }: { v: ViajeProducto; onAbrir: (ref: string) => void }) {
   // Lo que deja al Grupo cada unidad de Atelier, según cómo se venda (entera o en porciones).
