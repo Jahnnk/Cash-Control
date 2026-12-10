@@ -41,7 +41,7 @@ const SEDES: { valor: "0" | "2" | "3"; etiqueta: string }[] = [
 ];
 
 export default function CartaPage() {
-  // Lo que trae getCarta tal cual: «Retirar», «Volver a la carta» y «Corregir» lo necesitan (nombres de Byte, receta).
+  // Lo que trae getCarta tal cual: «Retirar» y «Volver a la carta» lo necesitan (nombres de Byte).
   const [crudos, setCrudos] = useState<ProductoCarta[] | null>(null);
   const [secciones, setSecciones] = useState<string[]>([]);
   const [menus, setMenus] = useState<Map<string, MenuCarta> | undefined>(undefined);
@@ -259,10 +259,8 @@ export default function CartaPage() {
         <FichaProducto cartaRef={ficha} onCerrar={() => { setFicha(null); void cargar(); }}
           acciones={enFicha && (
             <>
-              {/* Solo lo creado con «Nuevo producto» (reventa o receta de tienda): lo hecho con «Nueva receta» se edita con «Editar receta». */}
-              {enFicha.marca.nuevo && enFicha.receta && (enFicha.receta.tipo === "reventa" || (enFicha.receta.tipo === "tienda" && enFicha.receta.lineas.length > 0)) && (
-                <button type="button" onClick={() => void abrirAlta(enFicha)} className="rounded-lg px-4 py-2 text-sm text-primary hover:bg-gray-50" title="Corregir su receta o quitarlo">Corregir</button>
-              )}
+              {/* «Corregir» (formulario viejo de Nuevo producto) se quitó el 10-dic-2026: la receta se edita con
+                  «Editar receta», el mismo editor de Recetas y costos. Un solo formulario por cosa. */}
               {enFicha.byte.some((b) => !b.archivado) && (
                 <button type="button" disabled={ocupado} onClick={() => void retirar(enFicha)} className="rounded-lg px-4 py-2 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50">Retirar de la carta</button>
               )}
