@@ -63,6 +63,16 @@ export function aplicarCartaSistema(excel: CostoCarta[], cambios: CambioCarta[])
   return out;
 }
 
+/**
+ * «Dónde se vende» (10-dic-2026): la fila de donde_se_vende manda sobre lo de siempre (con sección = carta de mesa).
+ * Solo mostrador = fuera de la carta impresa aunque tenga sección (el Croissant Clásico en «Bollería»).
+ */
+export function aplicarDondeSeVende(items: CostoCarta[], filas: { ref: string; soloMostrador: boolean }[]): CostoCarta[] {
+  if (filas.length === 0) return items;
+  const m = new Map(filas.map((f) => [f.ref, f.soloMostrador]));
+  return items.map((i) => (m.has(i.ref) ? { ...i, enCarta: !m.get(i.ref) } : i));
+}
+
 export function marcaDe(c: CambioCarta | undefined): MarcaSistema {
   return { precio: c?.precio != null, costo: c?.costo != null, seccion: !!c?.seccion, nuevo: !!c?.nuevo };
 }
