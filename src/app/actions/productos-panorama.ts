@@ -27,6 +27,7 @@ import {
   type PlanSede, type ProductoEnSede, type ResultadoCandidatos, type SedeCandidatos,
 } from "@/lib/productos/candidatos";
 import { claveByte, enlazarCosto, type CostoCarta } from "@/lib/productos/costos-carta";
+import { unirPorFicha } from "@/lib/productos/unir-por-ficha";
 import { armarMatriz, fichaDeProducto, type Cuadrante, type FichaProducto, type ProductoMatriz } from "@/lib/productos/matriz-carta";
 import type { MenuCarta } from "@/lib/productos/carta-menu";
 import { TEXTO_TENDENCIA } from "@/lib/productos/tendencia";
@@ -695,7 +696,7 @@ export type MenuDeProducto = {
    */
   vistas: Record<"0" | "2" | "3", VistaMenu | null>;
   /** Unidades por semana mes a mes y por sede, desde abril (el último puede ir a medias). */
-  historial: { mes: string; completo: boolean; sedes: { businessId: number; sede: string; porSemana: number }[] }[];
+  historial: { mes: string; completo: boolean; sedes: { businessId: number; sede: string; porSemana: number; unidades: number | null }[] }[];
 };
 
 export type VistaMenu = Pick<MenuDeProducto, "situacion" | "motivoFuera" | "cuadrante" | "porQue" | "lectura" | "unidadesSemana" | "margenUnidad" | "gananciaMes" | "ventaMes" | "tendencia">;
@@ -724,15 +725,20 @@ export async function getMenuDeProducto(cartaRef: string): Promise<Res<{ menu: M
       const con = p.sedes.filter((s) => s.precio != null && s.precio > 0);
       return con.length > 0 ? con.reduce((a, s) => a + (s.precio ?? 0), 0) / con.length : null;
     };
-    const prod = r.matriz.find((p) => enlazarCosto(p.nombre, costos, vinculos, precioDe(p))?.item.ref === cartaRef);
+    // Un producto, una fila: los nombres de Byte de cada sede que caen en la misma ref van juntos (10-dic-2026).
+    const refDe = (p: ProductoMatriz) => enlazarCosto(p.nombre, costos, vinculos, precioDe(p))?.item.ref ?? null;
+    const matriz = unirPorFicha(r.matriz, refDe);
+    // Si aún quedan varios (un nombre viejo sin ventas, una promo), el que más vende.
+    const total = (p: ProductoMatriz) => p.sedes.reduce((t, x) => t + x.unidadesSemana, 0);
+    const prod = matriz.filter((p) => refDe(p) === cartaRef).reduce<ProductoMatriz | undefined>((a, b) => (!a || total(b) > total(a) ? b : a), undefined);
     const vacio: MenuDeProducto = { situacion: "fuera", motivoFuera: null, cuadrante: null, porQue: null, lectura: null, unidadesSemana: 0, margenUnidad: null, gananciaMes: null, ventaMes: null, tendencia: null, porSede: [], encontrado: false, vistas: { "0": null, "2": null, "3": null }, historial: [] };
     if (!prod) return { ok: true, menu: vacio };
-    const f = fichaDeProducto(r.matriz, r.cartas, prod.clave);
+    const f = fichaDeProducto(matriz, r.cartas, prod.clave);
     if (!f) return { ok: true, menu: vacio };
     // Una sede sola: la matriz con solo sus ventas y su carta (mismo cálculo, otra vara).
     const deSede = (id: number) => {
       if (!prod.sedes.some((x) => x.businessId === id)) return null;
-      const soloSede = r.matriz.map((p) => ({ ...p, sedes: p.sedes.filter((x) => x.businessId === id) })).filter((p) => p.sedes.length > 0);
+      const soloSede = matriz.map((p) => ({ ...p, sedes: p.sedes.filter((x) => x.businessId === id) })).filter((p) => p.sedes.length > 0);
       const fs = fichaDeProducto(soloSede, r.cartas.filter((c) => c.businessId === id), prod.clave);
       return fs ? vistaDe(fs) : null;
     };
@@ -740,7 +746,13 @@ export async function getMenuDeProducto(cartaRef: string): Promise<Res<{ menu: M
     const historial = meses.map((mes) => ({
       mes,
       completo: prod.sedes.every((x) => x.serie.find((p) => p.month === mes)?.completo ?? true),
-      sedes: prod.sedes.map((x) => ({ businessId: x.businessId, sede: x.sede, porSemana: Math.round((x.serie.find((p) => p.month === mes)?.porDia ?? 0) * 7 * 10) / 10 })),
+      sedes: prod.sedes.map((x) => {
+        const pt = x.serie.find((p) => p.month === mes);
+        const [y, m] = mes.split("-").map(Number);
+        // Unidades del mes (como las da Byte): solo en meses cerrados, por día × días del mes.
+        return { businessId: x.businessId, sede: x.sede, porSemana: Math.round((pt?.porDia ?? 0) * 7 * 10) / 10,
+          unidades: pt?.completo ? Math.round((pt.porDia ?? 0) * new Date(Date.UTC(y, m, 0)).getUTCDate()) : null };
+      }),
     }));
     return {
       ok: true,
@@ -771,13 +783,19 @@ export async function getMenuDeCarta(sedeId: number | null = null): Promise<Res<
   if (sedeId !== null && sedeId !== 2 && sedeId !== 3) return { ok: false, error: "Sede no válida." };
   try {
     const { r, costos, vinculos } = await calcularCandidatos(hoy7());
+    const precioMedio = (p: ProductoMatriz) => {
+      const con = p.sedes.filter((s) => s.precio != null && s.precio > 0);
+      return con.length > 0 ? con.reduce((a, s) => a + (s.precio ?? 0), 0) / con.length : null;
+    };
+    // Un producto, una fila (como en la ficha): los nombres de cada sede que caen en la misma ref van juntos.
+    const matriz = unirPorFicha(r.matriz, (p) => enlazarCosto(p.nombre, costos, vinculos, precioMedio(p))?.item.ref ?? null);
     // Fonavi + Centro juntas (null) o una sola: la matriz compara contra la carta de esa sede.
-    const todo = armarMatriz(r.matriz, r.cartas, { sedeId, familia: null });
+    const todo = armarMatriz(matriz, r.cartas, { sedeId, familia: null });
     const puntos = new Map(todo.puntos.map((p) => [p.clave, p]));
     const prueba = new Set(todo.enPrueba.map((p) => p.clave));
     const sinCosto = new Set(todo.sinCosto.map((p) => p.clave));
     const menus: Record<string, MenuCarta> = {};
-    for (const p of r.matriz) {
+    for (const p of matriz) {
       const con = p.sedes.filter((s) => s.precio != null && s.precio > 0);
       const precio = con.length > 0 ? con.reduce((a, s) => a + (s.precio ?? 0), 0) / con.length : null;
       const ref = enlazarCosto(p.nombre, costos, vinculos, precio)?.item.ref;
