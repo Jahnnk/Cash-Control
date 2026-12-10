@@ -42,8 +42,11 @@ async function leerRecetasCafeteria(sql: Sql): Promise<RecetaSistema[]> {
 }
 
 /** Las recetas de Atelier que no están en la carta, para la lista de las cafeterías (28-nov-2026). */
-function masAtelierDe(carta: CostoCarta[], atelier: CostoPreparacion[], internos: { ref: string; precio: number }[], arch: { ref: string }[]): ProductoAtelier[] {
+function masAtelierDe(carta: CostoCarta[], atelier: CostoPreparacion[], internos: { ref: string; precio: number }[], arch: { ref: string }[], cambios: CambioCarta[] = []): ProductoAtelier[] {
   const yaEstan = new Set(carta.filter((c) => c.ref.startsWith("AT-") && c.costo > 0).map((c) => c.ref));
+  // La receta enlazada a un producto nuevo de la carta (Croissant Clásico AT-S006 → REC:193) ya está con el
+  // precio interno de la carta: sin esto salía dos veces, una con «precio interno sugerido» (10-dic-2026).
+  for (const c of cambios) if (c.receta?.tipo === "atelier" && c.receta.recetaRef && yaEstan.has(c.ref)) yaEstan.add(c.receta.recetaRef);
   return recetasAtelierParaCafeterias(atelier, yaEstan, new Map(internos.map((x) => [x.ref, x.precio])),
     new Set(arch.map((a) => a.ref)), (costo) => precioPorMargen(costo, METAS.margenInterno));
 }
@@ -82,7 +85,7 @@ export async function leerCatalogoCafeteria(sql: Sql): Promise<CatalogoCafeteria
     leerCatalogo(sql, 1).then((c) => c.efectivo).catch(() => [] as CostoPreparacion[]),
     leerInternos(sql), leerArchAtelier(sql),
   ]);
-  const masAtelier = masAtelierDe(carta, atelier, internos, archAtelier);
+  const masAtelier = masAtelierDe(carta, atelier, internos, archAtelier, await leerCambiosCarta(sql));
   const { base, efectivo } = catalogoCafeteria(carta, vigentes, recetas, masAtelier, atelier);
   const costoExcel = new Map(excel.map((e) => [e.ref, e.costo]));
   return {
@@ -154,7 +157,7 @@ export async function leerCartaConCostos(sql: Sql): Promise<{ costos: CostoCarta
   // Recetas de las cafeterías (26-nov-2026): el producto de la carta que tiene receta cuesta lo que dice su
   // receta, con los precios de hoy (el desglose por insumo se escala al costo nuevo).
   if (recetasCafeteria.length > 0) {
-    const { efectivo } = catalogoCafeteria(costos, vigentes, recetasCafeteria, masAtelierDe(costos, catalogoAtelier, internosAt, archAt), catalogoAtelier);
+    const { efectivo } = catalogoCafeteria(costos, vigentes, recetasCafeteria, masAtelierDe(costos, catalogoAtelier, internosAt, archAt, cambios), catalogoAtelier);
     const porCarta = new Map(efectivo.filter((i) => i.origen === "sistema" && i.reemplaza).map((i) => [i.reemplaza!, i.costo]));
     for (const c of costos) {
       const nuevo = porCarta.get(c.ref);
