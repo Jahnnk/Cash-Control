@@ -8,7 +8,7 @@
  * «Editar receta» (lleva a Recetas y costos); los insumos, en Insumos y packaging.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Loader2, Pencil, X } from "lucide-react";
 import { getFichaProducto, type DatosFicha } from "@/app/actions/ficha-producto";
@@ -27,7 +27,7 @@ const COLOR: Record<Cuadrante, string> = { estrella: "#098B5F", vaca: "#4A7FB5",
 const ruta = (guardado: number | null, sugerido: number): PrecioRuta =>
   guardado && guardado > 0 ? { valor: guardado, sugerido: false } : sugerido > 0 ? { valor: sugerido, sugerido: true } : null;
 
-export function FichaProducto({ cartaRef = null, recetaRef = null, nombreByte = null, onCerrar, onEditarReceta }: {
+export function FichaProducto({ cartaRef = null, recetaRef = null, nombreByte = null, onCerrar, onEditarReceta, acciones }: {
   cartaRef?: string | null;
   recetaRef?: string | null;
   /** Nombre del producto en Byte (desde la matriz o Precios). */
@@ -35,6 +35,8 @@ export function FichaProducto({ cartaRef = null, recetaRef = null, nombreByte = 
   onCerrar: () => void;
   /** En Recetas y costos: abre el editor ahí mismo. En otras pantallas, «Editar receta» lleva a Recetas y costos. */
   onEditarReceta?: (recetaRef: string) => void;
+  /** Botones extra al pie (La carta: «Retirar de la carta», «Corregir»). */
+  acciones?: ReactNode;
 }) {
   const [ficha, setFicha] = useState<DatosFicha | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -107,7 +109,8 @@ export function FichaProducto({ cartaRef = null, recetaRef = null, nombreByte = 
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 px-4 py-4 sm:px-6">
           <p className="text-[11px] text-gray-500">Los precios de venta y la sección se cambian aquí. La receta, con «Editar receta». Los precios de insumos, en Insumos y packaging.</p>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {acciones}
             <button onClick={onCerrar} className="rounded-lg px-4 py-2 text-sm text-gray-600 hover:bg-gray-50">Cerrar</button>
             {ficha?.recetaRef && (onEditarReceta
               ? <button onClick={() => onEditarReceta(ficha.recetaRef!)} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-light"><Pencil className="h-4 w-4" /> Editar receta</button>

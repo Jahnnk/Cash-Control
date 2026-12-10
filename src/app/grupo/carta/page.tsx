@@ -7,12 +7,13 @@
  * Motor: lib/productos/carta-menu.ts. Datos: getCarta (precio y costo) + getMenuDeCarta (ventas, tarda ~7 s).
  */
 
-import { useEffect, useMemo, useState } from "react";
-import { Loader2, Search } from "lucide-react";
-import { getCarta, type ProductoCarta } from "@/app/actions/carta";
-import { getMenuDeCarta } from "@/app/actions/productos-panorama";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Loader2, Plus, Search } from "lucide-react";
+import { getCarta, getOpcionesAlta, type OpcionesAlta, type ProductoCarta } from "@/app/actions/carta";
+import { archivarProductos, getMenuDeCarta, restaurarProducto } from "@/app/actions/productos-panorama";
 import { FichaProducto } from "@/components/productos/ficha-producto";
-import { Pastilla, SeccionDesplegable } from "@/components/productos/ui";
+import { Pastilla, SeccionDesplegable, Segmentado } from "@/components/productos/ui";
+import { AltaProducto } from "./alta-producto";
 import {
   armarCarta, ORDEN_VEREDICTOS, VEREDICTOS, type ClaveVeredicto, type LineaCarta, type MenuCarta, type ProductoEnCarta,
 } from "@/lib/productos/carta-menu";
@@ -33,30 +34,84 @@ const aProducto = (p: ProductoCarta): ProductoEnCarta => ({
   vendido: p.byte.some((b) => !b.archivado), parteAtelier: p.parteAtelier ?? 0,
 });
 
+/** Fonavi + Centro juntas (null) o una sede: la carta es la misma, cambian las ventas y el veredicto. */
+const SEDES: { valor: "0" | "2" | "3"; etiqueta: string }[] = [
+  { valor: "0", etiqueta: "Fonavi + Centro" }, { valor: "2", etiqueta: "Fonavi" }, { valor: "3", etiqueta: "Centro" },
+];
+
 export default function CartaPage() {
-  const [productos, setProductos] = useState<ProductoEnCarta[] | null>(null);
+  // Lo que trae getCarta tal cual: «Retirar», «Volver a la carta» y «Corregir» lo necesitan (nombres de Byte, receta).
+  const [crudos, setCrudos] = useState<ProductoCarta[] | null>(null);
+  const [secciones, setSecciones] = useState<string[]>([]);
   const [menus, setMenus] = useState<Map<string, MenuCarta> | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [errorMenu, setErrorMenu] = useState<string | null>(null);
   const [filtro, setFiltro] = useState<ClaveVeredicto | null>(null);
   const [q, setQ] = useState("");
+  const [sede, setSede] = useState<"0" | "2" | "3">("0");
   const [ficha, setFicha] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<{ tono: "ok" | "error"; texto: string } | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  /** Formulario de producto nuevo (null = cerrado; producto = el creado en el sistema que se corrige). */
+  const [alta, setAlta] = useState<{ producto: ProductoCarta | null } | null>(null);
+  const [opciones, setOpciones] = useState<OpcionesAlta | null>(null);
 
+  const cargar = useCallback(async () => {
+    const r = await getCarta();
+    if (r.ok) { setCrudos(r.productos); setSecciones(r.secciones); } else setError(r.error);
+  }, []);
+  useEffect(() => {
+    /* eslint-disable react-hooks/set-state-in-effect -- fetch al montar */
+    void cargar();
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [cargar]);
+  // Las ventas tardan más (leen desde abril): la carta se pinta antes y los veredictos llegan después.
   useEffect(() => {
     let vivo = true;
-    void getCarta().then((r) => {
-      if (!vivo) return;
-      if (r.ok) setProductos(r.productos.map(aProducto)); else setError(r.error);
-    });
-    // Las ventas tardan más (leen desde abril): la carta se pinta antes y los veredictos llegan después.
-    void getMenuDeCarta().then((r) => {
+    /* eslint-disable react-hooks/set-state-in-effect -- vuelve a leer al cambiar de sede */
+    setMenus(undefined);
+    setErrorMenu(null);
+    /* eslint-enable react-hooks/set-state-in-effect */
+    void getMenuDeCarta(sede === "0" ? null : Number(sede)).then((r) => {
       if (!vivo) return;
       if (r.ok) setMenus(new Map(Object.entries(r.menus))); else { setErrorMenu(r.error); setMenus(new Map()); }
     });
     return () => { vivo = false; };
-  }, []);
+  }, [sede]);
 
+  const productos = useMemo(() => crudos?.map(aProducto) ?? null, [crudos]);
+  const porRef = useMemo(() => new Map((crudos ?? []).map((p) => [p.ref, p])), [crudos]);
+  const retirados = useMemo(() => (crudos ?? []).filter((p) => p.byte.length > 0 && p.byte.every((b) => b.archivado)), [crudos]);
   const carta = useMemo(() => (productos ? armarCarta(productos, menus) : null), [productos, menus]);
+
+  const abrirAlta = async (producto: ProductoCarta | null) => {
+    setAviso(null);
+    if (!opciones) {
+      const r = await getOpcionesAlta();
+      if (!r.ok) { setAviso({ tono: "error", texto: r.error }); return; }
+      setOpciones(r.data);
+    }
+    setFicha(null);
+    setAlta({ producto });
+  };
+  // «Retirar» = archivar sus nombres de Byte en Productos (mismo concepto que Candidatos a reemplazo).
+  const retirar = async (p: ProductoCarta) => {
+    if (!window.confirm(`¿Retirar «${p.nombre}» de la carta? Se archiva en Productos y deja de evaluarse. Puedes volver a ponerlo.`)) return;
+    setOcupado(true);
+    const r = await archivarProductos(p.byte.filter((x) => !x.archivado).map((x) => ({ nombre: x.nombre, motivo: "sacado-de-carta" as const })));
+    setOcupado(false);
+    setFicha(null);
+    setAviso(r.ok ? { tono: "ok", texto: `${p.nombre}: retirado de la carta.` } : { tono: "error", texto: r.error });
+    await cargar();
+  };
+  const reactivar = async (p: ProductoCarta) => {
+    setOcupado(true);
+    for (const x of p.byte.filter((y) => y.archivado)) await restaurarProducto(x.clave);
+    setOcupado(false);
+    setAviso({ tono: "ok", texto: `${p.nombre}: vuelve a la carta.` });
+    await cargar();
+  };
+  const enFicha = ficha ? porRef.get(ficha) ?? null : null;
   const busca = sinTildes(q.trim());
   const visible = (l: LineaCarta) => !busca || sinTildes(l.nombre).includes(busca);
   const resaltada = (l: LineaCarta) => filtro === null || l.veredicto === filtro;
@@ -64,12 +119,30 @@ export default function CartaPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">La carta</h1>
-        <p className="text-sm text-gray-500 mt-1">
-          Lo que ve el cliente en Fonavi y Centro, con lo que cuesta y cómo se vende cada producto. Toca un producto para ver su ficha y cambiar su precio.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">La carta</h1>
+          <p className="text-sm text-gray-500 mt-1">
+            Lo que ve el cliente en Fonavi y Centro, con lo que cuesta y cómo se vende cada producto. Toca un producto para ver su ficha y cambiar su precio.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Segmentado tamano="sm" opciones={SEDES} valor={sede} onChange={setSede} />
+          <button type="button" onClick={() => void abrirAlta(null)} disabled={!!alta || !crudos}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-white bg-primary hover:bg-primary-light rounded-xl whitespace-nowrap disabled:opacity-50">
+            <Plus className="w-4 h-4" /> Nuevo producto
+          </button>
+        </div>
       </div>
+
+      {alta && opciones && (
+        <AltaProducto key={alta.producto?.ref ?? "nuevo"} opciones={opciones} secciones={secciones} producto={alta.producto}
+          onCancelar={() => setAlta(null)}
+          onListo={(m) => { setAlta(null); setAviso({ tono: "ok", texto: m }); void cargar(); }} />
+      )}
+      {aviso && (
+        <p className={`text-sm rounded-xl px-3 py-2 border ${aviso.tono === "ok" ? "text-emerald-800 bg-emerald-50 border-emerald-200" : "text-red-800 bg-red-50 border-red-200"}`}>{aviso.texto}</p>
+      )}
 
       {error && <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
       {!carta && !error && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="w-4 h-4 animate-spin" /> Leyendo la carta…</p>}
@@ -153,17 +226,42 @@ export default function CartaPage() {
             </SeccionDesplegable>
           )}
 
+          {retirados.length > 0 && (
+            <SeccionDesplegable titulo="Retirados de la carta" subtitulo="Archivados en Productos: no se evalúan. Puedes volver a ponerlos."
+              resumen={<span className="text-xs text-gray-500">{retirados.length} productos</span>}>
+              <ul className="divide-y divide-gray-100 max-w-2xl">
+                {retirados.filter((p) => !busca || sinTildes(p.nombre).includes(busca)).map((p) => (
+                  <li key={p.ref} className="flex items-center justify-between gap-3 py-2 text-sm">
+                    <span className="text-gray-700">{p.nombre}{p.seccion ? <span className="text-xs text-gray-400"> · {p.seccion}</span> : null}</span>
+                    <button type="button" disabled={ocupado} onClick={() => void reactivar(p)} className="text-xs font-medium text-primary disabled:opacity-50">Volver a la carta</button>
+                  </li>
+                ))}
+              </ul>
+            </SeccionDesplegable>
+          )}
+
           <p className="text-xs text-gray-500 leading-relaxed">
             El % es lo que cuestan los insumos sobre el precio de carta. <span className="text-emerald-700">Verde</span> = holgado,
             <span className="text-red-700"> rojo</span> = pasa la meta: 30% si lo prepara la cafetería, 22% si lo hace Atelier y 55% si la cafetería porciona una torta de Atelier (precio interno).
-            «Por semana» suma Fonavi y Centro. El veredicto junta el costo con cómo se vende frente al resto de la carta, desde abril.
+            «Por semana» es de la sede elegida (o las dos juntas). El veredicto junta el costo con cómo se vende frente al resto de la carta de esa sede, desde abril.
           </p>
         </>
       )}
 
       {ficha && (
-        <FichaProducto cartaRef={ficha} onCerrar={() => setFicha(null)}
-          onEditarReceta={(ref) => { window.location.href = `/grupo/recetas?editar=${encodeURIComponent(ref)}`; }} />
+        <FichaProducto cartaRef={ficha} onCerrar={() => { setFicha(null); void cargar(); }}
+          onEditarReceta={(ref) => { window.location.href = `/grupo/recetas?editar=${encodeURIComponent(ref)}`; }}
+          acciones={enFicha && (
+            <>
+              {/* Solo lo creado con «Nuevo producto» (reventa o receta de tienda): lo hecho con «Nueva receta» se edita con «Editar receta». */}
+              {enFicha.marca.nuevo && enFicha.receta && (enFicha.receta.tipo === "reventa" || (enFicha.receta.tipo === "tienda" && enFicha.receta.lineas.length > 0)) && (
+                <button type="button" onClick={() => void abrirAlta(enFicha)} className="rounded-lg px-4 py-2 text-sm text-primary hover:bg-gray-50" title="Corregir su receta o quitarlo">Corregir</button>
+              )}
+              {enFicha.byte.some((b) => !b.archivado) && (
+                <button type="button" disabled={ocupado} onClick={() => void retirar(enFicha)} className="rounded-lg px-4 py-2 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50">Retirar de la carta</button>
+              )}
+            </>
+          )} />
       )}
     </div>
   );

@@ -733,12 +733,14 @@ const hoy7 = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/L
  * mismo enlace Byte → carta que getMenuDeProducto, sin repetirlo producto por producto. Si dos nombres de Byte
  * caen en el mismo producto, queda el que más se vende. Solo lee.
  */
-export async function getMenuDeCarta(): Promise<Res<{ menus: Record<string, MenuCarta> }>> {
+export async function getMenuDeCarta(sedeId: number | null = null): Promise<Res<{ menus: Record<string, MenuCarta> }>> {
   const role = await getSessionRole();
   if (!puedeLeerDireccion(role)) return { ok: false, error: "Solo dirección." };
+  if (sedeId !== null && sedeId !== 2 && sedeId !== 3) return { ok: false, error: "Sede no válida." };
   try {
     const { r, costos, vinculos } = await calcularCandidatos(hoy7());
-    const todo = armarMatriz(r.matriz, r.cartas, { sedeId: null, familia: null });
+    // Fonavi + Centro juntas (null) o una sola: la matriz compara contra la carta de esa sede.
+    const todo = armarMatriz(r.matriz, r.cartas, { sedeId, familia: null });
     const puntos = new Map(todo.puntos.map((p) => [p.clave, p]));
     const prueba = new Set(todo.enPrueba.map((p) => p.clave));
     const sinCosto = new Set(todo.sinCosto.map((p) => p.clave));
@@ -748,8 +750,10 @@ export async function getMenuDeCarta(): Promise<Res<{ menus: Record<string, Menu
       const precio = con.length > 0 ? con.reduce((a, s) => a + (s.precio ?? 0), 0) / con.length : null;
       const ref = enlazarCosto(p.nombre, costos, vinculos, precio)?.item.ref;
       if (!ref) continue;
+      const sedes = p.sedes.filter((s) => sedeId === null || s.businessId === sedeId);
+      if (sedes.length === 0) continue;
       const pt = puntos.get(p.clave);
-      const unidadesSemana = Math.round((pt?.unidadesSemana ?? p.sedes.reduce((t, s) => t + s.unidadesSemana, 0)) * 100) / 100;
+      const unidadesSemana = Math.round((pt?.unidadesSemana ?? sedes.reduce((t, s) => t + s.unidadesSemana, 0)) * 100) / 100;
       const m: MenuCarta = {
         situacion: pt ? "ubicado" : prueba.has(p.clave) ? "prueba" : sinCosto.has(p.clave) ? "sin-costo" : "fuera",
         cuadrante: pt?.cuadrante ?? null, unidadesSemana,
