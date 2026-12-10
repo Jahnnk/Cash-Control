@@ -61,7 +61,7 @@ export const VEREDICTOS: Record<ClaveVeredicto, { texto: string; tono: "verde" |
   impulsar: { texto: "Impulsar", tono: "azul", ayuda: "Deja buena plata por venta, pero se vende poco. Ofrécelo, ponlo a la vista o mejora su foto." },
   cuidar: { texto: "Cuidar", tono: "verde", ayuda: "Se vende mucho y deja buena plata. No lo toques: cuida la calidad y que nunca falte." },
   mantener: { texto: "Mantener", tono: "verde", ayuda: "Se vende mucho y sus insumos están en la meta. Deja poco por venta porque es barato: vale por el volumen." },
-  acompana: { texto: "Acompañamiento", tono: "gris", ayuda: "Se vende junto a otro plato (huevos, humita, adicionales): la matriz no lo juzga solo. Su % de costo sí vale." },
+  acompana: { texto: "No se juzga", tono: "gris", ayuda: "Se vende, pero la matriz no lo juzga: es un acompañamiento (huevos, humita, adicionales) o es muy nuevo (de temporada). Su % de costo sí vale." },
   prueba: { texto: "En prueba", tono: "violeta", ayuda: "Es nuevo (menos de 3 meses): todavía no se juzga." },
   "sin-ventas": { texto: "Sin ventas", tono: "rojo", ayuda: "Está en la carta pero no se vendió en los meses analizados. ¿Se sigue ofreciendo?" },
   "sin-receta": { texto: "Falta receta", tono: "gris", ayuda: "No tiene costo: crea o completa su receta en Recetas y costos." },
@@ -112,7 +112,7 @@ export const esDeAtelier = (p: Pick<ProductoEnCarta, "ref" | "origen">) => p.ref
 export function veredictoDe(frente: FrenteMeta | null, menu: MenuCarta | null | undefined, vendido = false): ClaveVeredicto {
   if (frente === null) return "sin-receta";
   if (menu === undefined) return "esperando";
-  // Byte lo vende pero la matriz no lo juzga (acompañamiento): no es «sin ventas».
+  // Byte lo vende pero la matriz no lo juzga (acompañamiento o muy nuevo): no es «sin ventas».
   if (menu === null) return vendido ? "acompana" : "sin-ventas";
   if (menu.situacion === "fuera") return "sin-ventas";
   if (menu.situacion === "prueba") return "prueba";
