@@ -16,7 +16,7 @@ import { FACTOR_PASO_MAXIMO, TOPE_SUBIR, precioRedondo, riesgoDe } from "./subid
 
 /** Orden de la carta impresa (Carta Yayi's Grupo, nov-2026). Lo que no está aquí va después, por nombre. */
 export const ORDEN_CARTA = [
-  "Desayunos", "Desayunos · Extras", "Postres", "Cookies", "Empanadas", "Extras", "Sánguches", "Hamburguesas",
+  "Desayunos", "Desayunos · Extras", "Postres", "Bollería", "Cookies", "Empanadas", "Extras", "Sánguches", "Hamburguesas",
   "Café Caliente", "Café Fríos", "Chocolates", "Jugos Naturales", "Infusiones", "Batidos con leche", "Batidos · Adicionales",
   "Matchas", "Otras bebidas", "Milkshakes", "Cocteles",
 ] as const;

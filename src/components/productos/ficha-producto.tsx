@@ -182,7 +182,7 @@ function EnLaCarta({ f, onSeccion, onVolverAlExcel }: { f: DatosFicha; onSeccion
         <span className="text-gray-500">Sección de la carta:</span>
         {editando ? (
           <>
-            <input autoFocus list="ficha-secciones" value={valor} onChange={(e) => setValor(e.target.value)} aria-label="Sección de la carta"
+            <input autoFocus list="ficha-secciones" value={valor} onChange={(e) => setValor(e.target.value)} aria-label="Sección de la carta" placeholder="Elige o escribe una nueva"
               onKeyDown={(e) => { if (e.key === "Enter") void guardar(); if (e.key === "Escape") setEditando(false); }}
               className="w-48 rounded-lg border border-gray-300 px-2 py-1 text-sm text-gray-900" />
             <datalist id="ficha-secciones">{f.secciones.map((s) => <option key={s} value={s} />)}</datalist>

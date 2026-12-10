@@ -364,6 +364,7 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
                         <input list="secciones-carta" value={aLaCarta.seccion} onChange={(e) => setALaCarta((a) => ({ ...a, seccion: e.target.value }))} placeholder="ej. Postres"
                           className="mt-1 w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" />
                         <datalist id="secciones-carta">{secciones.map((x) => <option key={x} value={x} />)}</datalist>
+                        <span className="mt-1 block text-[11px] text-gray-500">Elige una o escribe una nueva (ej. Bollería).</span>
                       </label>
                       <label className="block">
                         <span className="text-[11px] uppercase tracking-wide text-gray-500">Precio al público (S/)</span>
