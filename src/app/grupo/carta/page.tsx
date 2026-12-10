@@ -1,0 +1,200 @@
+"use client";
+
+/**
+ * Grupo → La carta (pedido de Jahnn, 10-dic-2026). La carta impresa de Fonavi y Centro (mismo orden y mismas
+ * secciones) con lo que cuesta y lo que deja cada producto, y UN veredicto por producto para decidir qué subir,
+ * qué impulsar y qué sacar. Solo mira: los precios y la receta se cambian en la ficha única (tocar el nombre).
+ * Motor: lib/productos/carta-menu.ts. Datos: getCarta (precio y costo) + getMenuDeCarta (ventas, tarda ~7 s).
+ */
+
+import { useEffect, useMemo, useState } from "react";
+import { Loader2, Search } from "lucide-react";
+import { getCarta, type ProductoCarta } from "@/app/actions/carta";
+import { getMenuDeCarta } from "@/app/actions/productos-panorama";
+import { FichaProducto } from "@/components/productos/ficha-producto";
+import { Pastilla, SeccionDesplegable } from "@/components/productos/ui";
+import {
+  armarCarta, ORDEN_VEREDICTOS, VEREDICTOS, type ClaveVeredicto, type LineaCarta, type MenuCarta, type ProductoEnCarta,
+} from "@/lib/productos/carta-menu";
+
+const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+/** Precio como en la carta impresa: 25, 2.5, 15.9. */
+const precioCarta = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0$/, ""));
+const soles = (n: number) => `S/ ${n.toLocaleString("es-PE", { maximumFractionDigits: 0 })}`;
+const un = (n: number) => (n >= 10 ? n.toFixed(0) : n.toFixed(1));
+
+const COLOR_COSTO = { pasa: "text-red-700", "en-meta": "text-gray-700", holgado: "text-emerald-700" } as const;
+/** Las tarjetas de arriba: lo que pide acción. */
+const TARJETAS: ClaveVeredicto[] = ["subir", "sacar", "costo", "impulsar"];
+
+const aProducto = (p: ProductoCarta): ProductoEnCarta => ({
+  ref: p.ref, nombre: p.nombre, seccion: p.seccion, origen: p.origen, enCarta: p.enCarta, precio: p.precio,
+  costoInsumos: p.costoInsumos, retirado: p.byte.length > 0 && p.byte.every((b) => b.archivado),
+  vendido: p.byte.some((b) => !b.archivado), parteAtelier: p.parteAtelier ?? 0,
+});
+
+export default function CartaPage() {
+  const [productos, setProductos] = useState<ProductoEnCarta[] | null>(null);
+  const [menus, setMenus] = useState<Map<string, MenuCarta> | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
+  const [errorMenu, setErrorMenu] = useState<string | null>(null);
+  const [filtro, setFiltro] = useState<ClaveVeredicto | null>(null);
+  const [q, setQ] = useState("");
+  const [ficha, setFicha] = useState<string | null>(null);
+
+  useEffect(() => {
+    let vivo = true;
+    void getCarta().then((r) => {
+      if (!vivo) return;
+      if (r.ok) setProductos(r.productos.map(aProducto)); else setError(r.error);
+    });
+    // Las ventas tardan más (leen desde abril): la carta se pinta antes y los veredictos llegan después.
+    void getMenuDeCarta().then((r) => {
+      if (!vivo) return;
+      if (r.ok) setMenus(new Map(Object.entries(r.menus))); else { setErrorMenu(r.error); setMenus(new Map()); }
+    });
+    return () => { vivo = false; };
+  }, []);
+
+  const carta = useMemo(() => (productos ? armarCarta(productos, menus) : null), [productos, menus]);
+  const busca = sinTildes(q.trim());
+  const visible = (l: LineaCarta) => !busca || sinTildes(l.nombre).includes(busca);
+  const resaltada = (l: LineaCarta) => filtro === null || l.veredicto === filtro;
+  const leyendo = menus === undefined;
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-gray-900">La carta</h1>
+        <p className="text-sm text-gray-500 mt-1">
+          Lo que ve el cliente en Fonavi y Centro, con lo que cuesta y cómo se vende cada producto. Toca un producto para ver su ficha y cambiar su precio.
+        </p>
+      </div>
+
+      {error && <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {!carta && !error && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="w-4 h-4 animate-spin" /> Leyendo la carta…</p>}
+
+      {carta && (
+        <>
+          {/* Lo que pide acción: cada tarjeta filtra la carta. */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {TARJETAS.map((k) => {
+              const v = VEREDICTOS[k];
+              const activo = filtro === k;
+              return (
+                <button key={k} type="button" onClick={() => setFiltro(activo ? null : k)}
+                  className={`text-left rounded-2xl border px-4 py-3 transition-colors ${activo ? "border-[#098B5F] bg-emerald-50/60 ring-1 ring-[#098B5F]" : "border-gray-200/80 bg-white hover:bg-gray-50"}`}>
+                  <div className="text-[11px] font-medium uppercase tracking-wider text-gray-500">{v.texto}</div>
+                  <div className="text-2xl font-semibold text-gray-900 tabular-nums mt-1 leading-none">
+                    {leyendo ? <Loader2 className="w-5 h-5 animate-spin text-gray-300" /> : carta.resumen.porVeredicto[k]}
+                  </div>
+                  <div className="text-xs text-gray-500 mt-1.5">
+                    {k === "subir" && !leyendo && carta.resumen.extraMes > 0 ? `+${soles(carta.resumen.extraMes)} al mes si se vende igual (subida de esta ronda)` : "productos"}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-gray-600">
+            <span><b className="text-gray-900">{carta.resumen.productos}</b> productos en la carta</span>
+            {carta.resumen.costoPctVendido !== null && (
+              <span title="Costo de insumos sobre lo que se vendió, en los últimos meses. Meta: 30% lo que prepara la cafetería, 22% lo que hace Atelier.">
+                Insumos de lo vendido: <b className="text-gray-900">{carta.resumen.costoPctVendido.toFixed(1)}%</b>
+              </span>
+            )}
+            {carta.resumen.gananciaMes > 0 && <span>Deja <b className="text-gray-900">{soles(carta.resumen.gananciaMes)}</b> al mes</span>}
+            {leyendo && <span className="inline-flex items-center gap-1 text-gray-400"><Loader2 className="w-3.5 h-3.5 animate-spin" /> leyendo las ventas…</span>}
+            {errorMenu && <span className="text-amber-700">{errorMenu} Se muestra solo el costo.</span>}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="relative">
+              <Search className="w-4 h-4 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar en la carta"
+                className="pl-8 pr-3 py-1.5 text-sm rounded-lg border border-gray-200 w-56 max-w-full" />
+            </label>
+            {ORDEN_VEREDICTOS.filter((k) => !TARJETAS.includes(k) && carta.resumen.porVeredicto[k] > 0).map((k) => (
+              <button key={k} type="button" onClick={() => setFiltro(filtro === k ? null : k)}
+                className={`rounded-full ${filtro === k ? "ring-2 ring-[#098B5F]" : ""}`}>
+                <Pastilla tono={VEREDICTOS[k].tono}>{VEREDICTOS[k].texto} · {carta.resumen.porVeredicto[k]}</Pastilla>
+              </button>
+            ))}
+            {filtro && <button type="button" onClick={() => setFiltro(null)} className="text-xs text-primary font-medium">Ver toda la carta</button>}
+          </div>
+          {filtro && <p className="rounded-xl bg-gray-50 px-3 py-2 text-sm text-gray-700"><b>{VEREDICTOS[filtro].texto}:</b> {VEREDICTOS[filtro].ayuda}</p>}
+
+          {/* La carta: dos columnas como las páginas de la carta impresa. */}
+          <div className="rounded-2xl border border-gray-200/80 bg-white px-4 py-6 sm:px-8">
+            <p className="text-center text-xs tracking-[0.3em] text-[#098B5F]/70 mb-6">YAYI&apos;S · MASA MADRE &amp; CAFÉ</p>
+            <div className="lg:columns-2 lg:gap-12">
+              {carta.secciones.map((s) => {
+                const lineas = s.lineas.filter(visible);
+                if (lineas.length === 0) return null;
+                return (
+                  <section key={s.seccion} className="break-inside-avoid mb-8">
+                    <h2 className="text-2xl text-[#004C40] border-b border-[#098B5F]/40 pb-1 mb-3">{s.titulo}</h2>
+                    <ul className="space-y-2">
+                      {lineas.map((l) => <Linea key={l.ref} l={l} tenue={!resaltada(l)} onAbrir={() => setFicha(l.ref)} />)}
+                    </ul>
+                  </section>
+                );
+              })}
+            </div>
+          </div>
+
+          {carta.fuera.length > 0 && (
+            <SeccionDesplegable titulo="Fuera de la carta"
+              subtitulo="Se venden pero no salen en la carta impresa: panes, tortas enteras, bolsas de infusión, exhibidor."
+              resumen={<span className="text-xs text-gray-500">{carta.fuera.length} productos</span>}>
+              <ul className="space-y-2 max-w-2xl">
+                {carta.fuera.filter(visible).map((l) => <Linea key={l.ref} l={l} tenue={!resaltada(l)} onAbrir={() => setFicha(l.ref)} />)}
+              </ul>
+            </SeccionDesplegable>
+          )}
+
+          <p className="text-xs text-gray-500 leading-relaxed">
+            El % es lo que cuestan los insumos sobre el precio de carta. <span className="text-emerald-700">Verde</span> = holgado,
+            <span className="text-red-700"> rojo</span> = pasa la meta: 30% si lo prepara la cafetería, 22% si lo hace Atelier y 55% si la cafetería porciona una torta de Atelier (precio interno).
+            «Por semana» suma Fonavi y Centro. El veredicto junta el costo con cómo se vende frente al resto de la carta, desde abril.
+          </p>
+        </>
+      )}
+
+      {ficha && (
+        <FichaProducto cartaRef={ficha} onCerrar={() => setFicha(null)}
+          onEditarReceta={(ref) => { window.location.href = `/grupo/recetas?editar=${encodeURIComponent(ref)}`; }} />
+      )}
+    </div>
+  );
+}
+
+function Linea({ l, tenue, onAbrir }: { l: LineaCarta; tenue: boolean; onAbrir: () => void }) {
+  const v = VEREDICTOS[l.veredicto];
+  return (
+    <li className={`transition-opacity ${tenue ? "opacity-25" : ""}`}>
+      <button type="button" onClick={onAbrir} className="w-full text-left group rounded-lg -mx-2 px-2 py-1 hover:bg-emerald-50/50">
+        <div className="flex items-baseline gap-2">
+          <span className="text-[15px] text-gray-900 group-hover:text-[#004C40]">{l.nombre}</span>
+          <span className="flex-1 border-b border-dotted border-gray-300 translate-y-[-3px]" />
+          <span className="text-[15px] font-medium text-gray-900 tabular-nums">{precioCarta(l.precio!)}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5 text-xs">
+          {l.costoPct !== null
+            ? <span className={`tabular-nums font-medium ${COLOR_COSTO[l.frente!]}`}
+                title={`Insumos S/ ${l.costoInsumos!.toFixed(2)} de S/ ${l.precio!.toFixed(2)}. Meta ${l.metaPct}%${l.viaInterno ? " (lleva un producto de Atelier a precio interno)" : ""}.`}>
+                {l.costoPct.toFixed(0)}%
+              </span>
+            : <span className="text-gray-400">sin costo</span>}
+          {l.menu && l.menu.unidadesSemana > 0 && <span className="text-gray-500 tabular-nums">{un(l.menu.unidadesSemana)} por semana</span>}
+          {l.menu?.tendencia && <span className="text-gray-400">{l.menu.tendencia}</span>}
+          {l.veredicto !== "esperando" && (
+            <span title={l.veredicto === "subir" && l.precioMeta ? `Para llegar a la meta haría falta S/ ${precioCarta(l.precioMeta)}.${l.precioSugerido ? "" : " El paso más chico ya es mucho para una ronda: mejor en la siguiente carta."}` : v.ayuda}>
+              <Pastilla tono={v.tono}>{v.texto}{l.veredicto === "subir" && l.precioSugerido ? ` → ${precioCarta(l.precioSugerido)}` : ""}</Pastilla>
+            </span>
+          )}
+        </div>
+      </button>
+    </li>
+  );
+}
