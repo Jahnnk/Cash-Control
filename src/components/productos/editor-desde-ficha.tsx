@@ -18,7 +18,8 @@ type Abierto = { borrador: Borrador; catalogo: CostoPreparacion[]; archivados: s
 
 export function EditorDesdeFicha({ sede, recetaRef, onCerrar, onGuardada }: {
   sede: "atelier" | "cafeterias";
-  recetaRef: string;
+  /** null = receta nueva de cafetería, en blanco (desde «Nuevo producto» de La carta, 10-dic-2026). */
+  recetaRef: string | null;
   onCerrar: () => void;
   /** Guardó: la ficha vuelve a leer su costo. */
   onGuardada: () => void;
@@ -34,6 +35,15 @@ export function EditorDesdeFicha({ sede, recetaRef, onCerrar, onGuardada }: {
         if (!vivo) return;
         if (!r.ok) { setError(r.error); return; }
         const cat = r.catalogo;
+        const secciones = [...new Set(cat.carta.map((x) => x.seccion).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b, "es"));
+        if (recetaRef === null) {
+          // Igual que «Nueva receta» en Recetas de las cafeterías (?nueva=1).
+          setAbierto({
+            borrador: { id: null, nombre: "", tipo: "producto", categoria: null, detalle: { rendimiento: 1, merma: 0, ingredientes: [] }, reemplaza: null },
+            catalogo: cat.efectivo, archivados: cat.archivados, secciones,
+          });
+          return;
+        }
         const rec = cat.recetas.find((x) => refDeReceta(x.id) === recetaRef);
         if (!rec) { setError("No encontré esa receta."); return; }
         // Igual que «Recetas de las cafeterías» → abrirReceta.
@@ -45,7 +55,7 @@ export function EditorDesdeFicha({ sede, recetaRef, onCerrar, onGuardada }: {
           },
           catalogo: cat.efectivo, archivados: cat.archivados,
           precios: c ? { cartaRef: c.ref, ...(c.precio ? { carta: c.precio } : {}) } : undefined,
-          secciones: [...new Set(cat.carta.map((x) => x.seccion).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b, "es")),
+          secciones,
         });
         return;
       }
