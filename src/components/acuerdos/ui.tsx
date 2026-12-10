@@ -7,6 +7,7 @@
  */
 
 import { Check, ChevronDown, ChevronsUp, CornerDownRight, Equal, ListChecks } from "lucide-react";
+import { useEffect } from "react";
 import { AREA_LABEL, ESTADO_LABEL, PRIORIDAD_LABEL, type Prioridad, diasRestantes, estaAbierto, type Area, type EstadoGuardado, type Resumen } from "@/lib/acuerdos";
 
 /** Un color fijo por persona (el mismo en el avatar, la carga del equipo y el cronograma). */
@@ -184,4 +185,22 @@ export function PrioridadIcono({ p, conTexto = false }: { p: Prioridad; conTexto
       {conTexto && <span className="text-gray-700">{PRIORIDAD_LABEL[p]}</span>}
     </span>
   );
+}
+
+/**
+ * Salto desde /inicio (10-dic-2026, caso Luis): «Ver mis tareas» abría el Panel de Sede arriba, en los KPIs, y
+ * las tareas quedaban más abajo. El enlace lleva `?ver=<que>`; cuando la sección ya cargó (`listo`), la pantalla
+ * baja hasta el elemento `#<que>` y quita el `?ver` para no volver a saltar al recargar.
+ */
+export function useSaltarAqui(que: string, listo: boolean) {
+  useEffect(() => {
+    if (!listo || typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("ver") !== que) return;
+    const el = document.getElementById(que);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    url.searchParams.delete("ver");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  }, [que, listo]);
 }

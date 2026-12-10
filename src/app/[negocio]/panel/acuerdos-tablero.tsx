@@ -23,6 +23,7 @@ import { Agrupado } from "@/app/grupo/acuerdos/tablero";
 import { TareaProxima, useMisAcuerdos, type Datos } from "./mis-acuerdos-card";
 import { AvisoMenciones } from "@/components/acuerdos/aviso-menciones";
 import { TarjetaInicio } from "./inicio-ui";
+import { useSaltarAqui } from "@/components/acuerdos/ui";
 
 type Vista = "mios" | "tablero" | "cronograma" | "lista";
 const PROXIMAS = 4;
@@ -46,6 +47,8 @@ export function AcuerdosTablero({ datos, cargado, onCambio }: { datos: Datos | n
   const hoy = datos?.hoy ?? "";
   const acuerdos = useMemo(() => datos?.acuerdos ?? [], [datos]);
   const abiertas = useMemo(() => ordenAcuerdos(acuerdos.filter((a) => estaAbierto(a.estado)), hoy), [acuerdos, hoy]);
+  // «Ver mis tareas» de /inicio llega con ?ver=tareas-del-dia: baja hasta aquí cuando ya cargó.
+  useSaltarAqui("tareas-del-dia", cargado && !!datos);
 
   if (!cargado) {
     return (
@@ -64,7 +67,8 @@ export function AcuerdosTablero({ datos, cargado, onCambio }: { datos: Datos | n
       <Cumplimiento acuerdos={acuerdos} abiertas={abiertas} hoy={hoy} />
 
       <TarjetaInicio
-        className="xl:col-span-4"
+        id="tareas-del-dia"
+        className="xl:col-span-4 scroll-mt-4"
         icono={CalendarCheck}
         titulo="Tareas del día"
         accion={acuerdos.length > 0 ? (
