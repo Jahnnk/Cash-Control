@@ -13,7 +13,13 @@ import { Avatar } from "./ui";
 
 const BTN_PRIM = "px-3 py-1.5 text-xs font-medium rounded-lg text-white bg-primary hover:bg-primary-light disabled:opacity-50";
 
-export function CajaComentario({ ocupado, onEnviar }: { ocupado: boolean; onEnviar: (texto: string) => Promise<boolean> }) {
+/**
+ * Caja para escribir. Abajo del detalle inicia un tema nuevo; dentro de un hilo (10-dic-2026) responde: entonces
+ * va sin borde arriba, con el cursor listo, botón «Responder» y Escape para cancelar.
+ */
+export function CajaComentario({ ocupado, onEnviar, respuesta = false, onCancelar }: {
+  ocupado: boolean; onEnviar: (texto: string) => Promise<boolean>; respuesta?: boolean; onCancelar?: () => void;
+}) {
   const [texto, setTexto] = useState("");
   const [gente, setGente] = useState<Persona[] | null>(null);
   const [busqueda, setBusqueda] = useState<{ desde: number; busca: string } | null>(null);
@@ -46,9 +52,9 @@ export function CajaComentario({ ocupado, onEnviar }: { ocupado: boolean; onEnvi
   }
 
   return (
-    <div className="relative border-t border-gray-100 px-5 py-3">
+    <div className={respuesta ? "relative mt-1.5" : "relative border-t border-gray-100 px-5 py-3"}>
       {abierta && (
-        <ul role="listbox" aria-label="Mencionar a" className="absolute bottom-full left-5 right-5 mb-1 max-h-56 overflow-y-auto rounded-xl border border-gray-200 bg-white py-1 shadow-lg">
+        <ul role="listbox" aria-label="Mencionar a" className={`absolute bottom-full ${respuesta ? "left-0 right-0" : "left-5 right-5"} mb-1 max-h-56 overflow-y-auto rounded-xl border border-gray-200 bg-white py-1 shadow-lg`}>
           {opciones.map((p, i) => (
             <li key={p.clave} role="option" aria-selected={i === marcado}>
               <button type="button" onMouseDown={(e) => { e.preventDefault(); elegir(p); }} onMouseEnter={() => setMarcado(i)}
@@ -62,7 +68,8 @@ export function CajaComentario({ ocupado, onEnviar }: { ocupado: boolean; onEnvi
         </ul>
       )}
       <div className="flex items-end gap-2">
-        <textarea ref={campo} value={texto} rows={1} placeholder="Escribe un comentario… usa @ para mencionar"
+        <textarea ref={campo} value={texto} rows={1} autoFocus={respuesta}
+          placeholder={respuesta ? "Responde en el hilo… usa @ para mencionar" : "Escribe un comentario… usa @ para mencionar"}
           onChange={(e) => cambiar(e.target.value, e.target.selectionStart ?? e.target.value.length)}
           onKeyDown={(e) => {
             if (abierta) {
@@ -72,9 +79,10 @@ export function CajaComentario({ ocupado, onEnviar }: { ocupado: boolean; onEnvi
               if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setBusqueda(null); return; }
             }
             if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void enviar(); }
+            if (e.key === "Escape" && onCancelar) { e.preventDefault(); e.stopPropagation(); onCancelar(); }
           }}
-          className="flex-1 resize-none border border-gray-200 rounded-lg px-3 py-2 text-sm max-h-32" aria-label="Comentario" />
-        <button type="button" className={BTN_PRIM} disabled={ocupado || !texto.trim()} onClick={() => void enviar()}>Comentar</button>
+          className="flex-1 resize-none border border-gray-200 rounded-lg px-3 py-2 text-sm max-h-32" aria-label={respuesta ? "Respuesta" : "Comentario"} />
+        <button type="button" className={BTN_PRIM} disabled={ocupado || !texto.trim()} onClick={() => void enviar()}>{respuesta ? "Responder" : "Comentar"}</button>
       </div>
     </div>
   );

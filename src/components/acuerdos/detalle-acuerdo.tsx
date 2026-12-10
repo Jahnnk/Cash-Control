@@ -12,7 +12,7 @@ import {
   anularAcuerdo, comentarAcuerdo, crearAcuerdo, editarAcuerdo, getHistorialAcuerdo, getSubtareas, marcarMencionesVistas,
   type Acuerdo, type Evento, type YoSesion,
 } from "@/app/actions/acuerdos";
-import { estaAbierto as estaAbiertoEstado, AREA_LABEL, AREAS, PRIORIDAD_LABEL, PRIORIDADES, ESTADO_LABEL, estadoVisible, puede, textoPlazo, type EstadoVisible, type Persona } from "@/lib/acuerdos";
+import { armarHilos, RESPUESTAS_VISIBLES, estaAbierto as estaAbiertoEstado, AREA_LABEL, AREAS, PRIORIDAD_LABEL, PRIORIDADES, ESTADO_LABEL, estadoVisible, puede, textoPlazo, type EstadoVisible, type Persona } from "@/lib/acuerdos";
 import { Pastilla } from "@/components/productos/ui";
 import { Avatar, EstadoCelda, FechaChip, PrioridadIcono, Responsables, diaCorto } from "./ui";
 import { useCambiarEstado, yoPara } from "./fila-acuerdo";
@@ -45,6 +45,7 @@ export function DetalleAcuerdo({ a, yo, hoy, personas, comoResponsable = false, 
   onCerrar: () => void;
 }) {
   const y = yoPara(yo, a, comoResponsable);
+  const puedeComentar = a.estado !== "anulado" && (puede(y, a, "comentar") || mencionado);
   const puedeEditar = !!personas && puede(y, a, "editar");
   const v = estadoVisible(a, hoy);
   const [historial, setHistorial] = useState<Evento[] | null>(null);
@@ -56,6 +57,9 @@ export function DetalleAcuerdo({ a, yo, hoy, personas, comoResponsable = false, 
   const [motivo, setMotivo] = useState("");
   const [pide, setPide] = useState<null | "anular">(null);
   const [texto, setTexto] = useState("");
+  // Hilos (10-dic-2026): a qué comentario estoy respondiendo y qué hilos largos abrí.
+  const [respondiendo, setRespondiendo] = useState<number | null>(null);
+  const [hilosAbiertos, setHilosAbiertos] = useState<number[]>([]);
   // Subtareas (23-nov-2026): un solo nivel; una subtarea no muestra esta sección.
   const [subtareas, setSubtareas] = useState<Acuerdo[] | null>(null);
   const [subQue, setSubQue] = useState("");
@@ -268,13 +272,33 @@ export function DetalleAcuerdo({ a, yo, hoy, personas, comoResponsable = false, 
             <div className="text-xs font-medium text-gray-500 mb-2">Actividad</div>
             <ul className="space-y-2.5">
               <li className="text-xs text-gray-500"><span className="font-medium text-gray-700">{a.creadoPor}</span> lo creó · {cuando(a.creadoEl)}</li>
-              {!historial ? <li><Loader2 className="w-4 h-4 animate-spin text-gray-300" /></li> : historial.map((e) => e.tipo === "comentario" ? (
-                <li key={e.id} className="flex gap-2">
-                  <span className="mt-0.5"><Avatar nombre={e.quien} clave={e.quien} /></span>
-                  <div className="min-w-0 flex-1 rounded-xl bg-gray-50 px-3 py-2">
-                    <div className="text-[11px] text-gray-500"><span className="font-medium text-gray-800">{e.quien}</span> · {cuando(e.cuando)}</div>
-                    <div className="text-sm text-gray-800 whitespace-pre-line break-words"><TextoComentario texto={e.detalle ?? ""} /></div>
-                  </div>
+              {!historial ? <li><Loader2 className="w-4 h-4 animate-spin text-gray-300" /></li> : armarHilos(historial).map((e) => e.tipo === "comentario" ? (
+                <li key={e.id}>
+                  <Comentario e={e} />
+                  {/* Hilo como en Slack: respuestas debajo, con sangría; las largas muestran las 2 últimas. */}
+                  {(e.respuestas.length > 0 || respondiendo === e.id) && (
+                    <div className="ml-4 mt-1.5 space-y-1.5 border-l-2 border-gray-100 pl-4">
+                      {e.respuestas.length > RESPUESTAS_VISIBLES && !hilosAbiertos.includes(e.id) && (
+                        <button type="button" onClick={() => setHilosAbiertos((l) => [...l, e.id])} className="text-xs font-medium text-sky-700 hover:underline">
+                          Ver las {e.respuestas.length} respuestas
+                        </button>
+                      )}
+                      {(hilosAbiertos.includes(e.id) ? e.respuestas : e.respuestas.slice(-RESPUESTAS_VISIBLES)).map((r) => <Comentario key={r.id} e={r} />)}
+                      {respondiendo === e.id && (
+                        <CajaComentario respuesta ocupado={ocupado} onCancelar={() => setRespondiendo(null)}
+                          onEnviar={async (t) => {
+                            const ok = await correr(() => comentarAcuerdo(a.id, t, e.id));
+                            if (ok) { setRespondiendo(null); setHilosAbiertos((l) => [...l, e.id]); }
+                            return ok;
+                          }} />
+                      )}
+                    </div>
+                  )}
+                  {puedeComentar && respondiendo !== e.id && (
+                    <button type="button" onClick={() => setRespondiendo(e.id)} className="ml-8 mt-1 text-xs font-medium text-gray-500 hover:text-sky-700 hover:underline">
+                      {e.respuestas.length > 0 ? "Responder en el hilo" : "Responder"}
+                    </button>
+                  )}
                 </li>
               ) : (
                 <li key={e.id} className="text-xs text-gray-500">
@@ -290,10 +314,23 @@ export function DetalleAcuerdo({ a, yo, hoy, personas, comoResponsable = false, 
         </div>
 
         {/* Comentar, abajo como en Asana; con @ para mencionar (23-nov-2026) */}
-        {a.estado !== "anulado" && (puede(y, a, "comentar") || mencionado) && (
+        {puedeComentar && (
           <CajaComentario ocupado={ocupado} onEnviar={(t) => correr(() => comentarAcuerdo(a.id, t))} />
         )}
       </aside>
+    </div>
+  );
+}
+
+/** Un comentario (o una respuesta del hilo): avatar, quién, cuándo y el texto con menciones resaltadas. */
+function Comentario({ e }: { e: Evento }) {
+  return (
+    <div className="flex gap-2">
+      <span className="mt-0.5"><Avatar nombre={e.quien} clave={e.quien} /></span>
+      <div className="min-w-0 flex-1 rounded-xl bg-gray-50 px-3 py-2">
+        <div className="text-[11px] text-gray-500"><span className="font-medium text-gray-800">{e.quien}</span> · {cuando(e.cuando)}</div>
+        <div className="text-sm text-gray-800 whitespace-pre-line break-words"><TextoComentario texto={e.detalle ?? ""} /></div>
+      </div>
     </div>
   );
 }

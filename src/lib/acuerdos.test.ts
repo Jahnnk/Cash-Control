@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ordenAcuerdos as orden2, avancePorEstado, cargaEquipo, resumenSemanal, alertaDe, conAlerta, cajaDe, conteos, erroresAcuerdo, indicadores, mesesHasta, periodoMes, resumir, type AcuerdoIndicador, estadoVisible, ordenAcuerdos, puede, quedaTarde, textoPlazo, limpiarApoyos, nombreConApoyos, erroresSubtarea, mencionesEn, partesComentario, avisadosPorComentario, meMenciona, buscandoMencion, sugerirMencion } from "./acuerdos";
+import { ordenAcuerdos as orden2, avancePorEstado, cargaEquipo, resumenSemanal, alertaDe, conAlerta, cajaDe, conteos, erroresAcuerdo, indicadores, mesesHasta, periodoMes, resumir, type AcuerdoIndicador, estadoVisible, ordenAcuerdos, puede, quedaTarde, textoPlazo, limpiarApoyos, nombreConApoyos, erroresSubtarea, mencionesEn, partesComentario, avisadosPorComentario, meMenciona, armarHilos, buscandoMencion, sugerirMencion } from "./acuerdos";
 
 const HOY = "2026-11-19";
 
@@ -241,6 +241,19 @@ describe("comentarios nuevos avisan a la gente de la tarea (10-dic-2026)", () =>
     expect(meMenciona("ojo @[Jahnn] con esto", "jahnn")).toBe(true);
     expect(meMenciona("no nos han enviado el batidor", "Jahnn")).toBe(false);
     expect(meMenciona(null, "Jahnn")).toBe(false);
+  });
+});
+
+describe("hilos de comentarios (10-dic-2026)", () => {
+  const ev = (id: number, tipo: string, respuestaA: number | null = null) => ({ id, tipo, respuestaA });
+  it("cuelga las respuestas de su comentario y deja la actividad en orden", () => {
+    const h = armarHilos([ev(1, "estado"), ev(2, "comentario"), ev(3, "comentario", 2), ev(4, "fecha"), ev(5, "comentario", 2), ev(6, "comentario")]);
+    expect(h.map((e) => e.id)).toEqual([1, 2, 4, 6]);
+    expect(h[1].respuestas.map((e) => e.id)).toEqual([3, 5]);
+    expect(h[3].respuestas).toEqual([]);
+  });
+  it("una respuesta sin su comentario no se pierde", () => {
+    expect(armarHilos([ev(7, "comentario", 99)]).map((e) => e.id)).toEqual([7]);
   });
 });
 
