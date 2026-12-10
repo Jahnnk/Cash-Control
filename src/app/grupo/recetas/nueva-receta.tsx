@@ -12,7 +12,7 @@
  */
 
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, CakeSlice, Check, ChevronDown, ChevronRight, Coffee, Layers, Loader2, Plus, Save, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CakeSlice, Check, ChevronDown, ChevronRight, Coffee, Layers, Loader2, Plus, Save, ShoppingBag, Trash2, X } from "lucide-react";
 import { TablaOrdenable, TbodyOrdenable } from "@/components/filas-ordenables";
 import { BuscadorCosto, soles4 } from "@/components/buscador-costo";
 import { CamposPrecio, EditarInsumo } from "./insumo-en-receta";
@@ -37,10 +37,12 @@ const pct = (n: number | null) => (n == null ? "—" : `${Math.round(n * 100)}%`
 const campo = "mt-1 block w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900";
 const etiqueta = "text-[11px] uppercase tracking-wide text-gray-500";
 
-const CLASES: { valor: Clase; titulo: string; texto: string; icono: typeof Layers }[] = [
+const CLASES: { valor: Clase | "reventa"; titulo: string; texto: string; icono: typeof Layers }[] = [
   { valor: "sub", titulo: "Sub-receta de Atelier", texto: "Frosting, masa, relleno. El costo sale por kg.", icono: Layers },
   { valor: "atelier", titulo: "Producto de Atelier", texto: "Casitas de jengibre, tortas, panes. El costo sale por unidad.", icono: CakeSlice },
   { valor: "cafeteria", titulo: "Producto o sub-receta de cafetería", texto: "Sánguche, bebida, salsa. Se abre en Recetas Cafeterías.", icono: Coffee },
+  // Reventa (10-dic-2026): lo que se compra hecho. Antes tenía su propio formulario en La carta.
+  { valor: "reventa", titulo: "Reventa", texto: "Se compra hecho: agua, gaseosa, snack. Solo precio de compra y de venta.", icono: ShoppingBag },
 ];
 
 export function NuevaReceta() {
@@ -59,7 +61,12 @@ export function NuevaReceta() {
 /** Receta de partida al duplicar (25-nov-2026: la empanada de pollo sale de la de lomito). */
 export type RecetaDePartida = { de: string; clase: Clase; detalle: DetalleReceta; categoria?: string | null };
 
-export function AsistenteReceta({ onCerrar, inicial }: { onCerrar: () => void; inicial?: RecetaDePartida }) {
+export function AsistenteReceta({ onCerrar, inicial, onCafeteria }: {
+  onCerrar: () => void; inicial?: RecetaDePartida;
+  /** Desde La carta (10-dic-2026): lo de cafetería abre el editor ahí mismo en vez de ir a Recetas Cafeterías. */
+  onCafeteria?: () => void;
+}) {
+  const [reventa, setReventa] = useState(false);
   const [opciones, setOpciones] = useState<OpcionesNuevaReceta | null>(null);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   // Al duplicar se entra directo a los ingredientes, con todo copiado.
@@ -256,13 +263,20 @@ export function AsistenteReceta({ onCerrar, inicial }: { onCerrar: () => void; i
             <p className="text-sm text-red-700">{errorCarga}</p>
           ) : !opciones ? (
             <div className="flex justify-center py-10 text-gray-400"><Loader2 className="w-5 h-5 animate-spin" /></div>
+          ) : reventa ? (
+            <PasoReventa secciones={opciones.secciones} onAtras={() => setReventa(false)} onCerrar={onCerrar}
+              onListo={(n, lineas) => { setNombre(n); setListo(lineas); }} />
           ) : paso === 1 ? (
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               {CLASES.map(({ valor, titulo, texto, icono: Icono }) => (
                 <button key={valor} type="button"
                   onClick={() => {
                     // Lo de las cafeterías se crea en Recetas Cafeterías (28-nov-2026: un solo camino, con ficha y recetario).
-                    if (valor === "cafeteria") { window.location.assign("/grupo/recetas?recetas=cafeterias&nueva=1"); return; }
+                    if (valor === "reventa") { setReventa(true); return; }
+                    if (valor === "cafeteria") {
+                      if (onCafeteria) onCafeteria(); else window.location.assign("/grupo/recetas?recetas=cafeterias&nueva=1");
+                      return;
+                    }
                     if (valor !== clase) { setFilas([filaVacia()]); setExtras([]); } setClase(valor); setPaso(2);
                   }}
                   className="text-left rounded-xl border border-gray-200 hover:border-primary hover:bg-emerald-50/40 p-4 space-y-1">
@@ -293,7 +307,7 @@ export function AsistenteReceta({ onCerrar, inicial }: { onCerrar: () => void; i
         </div>
 
         <div className="px-4 sm:px-6 py-4 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2">
-          {listo ? (
+          {reventa && !listo ? null : listo ? (
             <button onClick={() => window.location.reload()} className="ml-auto px-4 py-2 text-sm font-medium text-white bg-primary hover:bg-primary-light rounded-lg">Listo</button>
           ) : (
             <>
@@ -699,6 +713,66 @@ function DentroDeReceta({ item, porRef, origen, onPrecioCambiado, nivel = 0 }: {
           );
         })}
       </ul>
+    </div>
+  );
+}
+
+/** Reventa: nombre, sección, precio de compra y de venta. Guarda con guardarProductoNuevo (tipo reventa). */
+function PasoReventa({ secciones, onAtras, onCerrar, onListo }: {
+  secciones: string[]; onAtras: () => void; onCerrar: () => void; onListo: (nombre: string, lineas: string[]) => void;
+}) {
+  const [nombre, setNombre] = useState("");
+  const [seccion, setSeccion] = useState("");
+  const [compra, setCompra] = useState("");
+  const [venta, setVenta] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const c = num(compra);
+  const v = num(venta);
+  const fc = c > 0 && v > 0 ? foodCost(c, v) : null;
+
+  async function guardar() {
+    if (!nombre.trim()) { setError("Escribe el nombre."); return; }
+    if (!(c > 0)) { setError("Escribe el precio de compra."); return; }
+    if (!(v > 0)) { setError("Escribe el precio de venta."); return; }
+    setOcupado(true);
+    setError(null);
+    const r = await guardarProductoNuevo({ ref: null, nombre: nombre.trim(), seccion: seccion.trim() || null, precio: v, costo: c, receta: { tipo: "reventa" } });
+    setOcupado(false);
+    if (!r.ok) { setError(r.error); return; }
+    onListo(nombre.trim(), [`Precio de compra: ${soles(c)}.`, `Precio de venta: ${soles(v)} (costo ${pct(fc)} de la venta).`, "Ya aparece en La carta."]);
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block sm:col-span-2"><span className={etiqueta}>Nombre (como en Byte)</span>
+          <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="ej. Agua sin gas 625 ml" className={campo} /></label>
+        <label className="block"><span className={etiqueta}>Sección de la carta</span>
+          <input list="secciones-reventa" value={seccion} onChange={(e) => setSeccion(e.target.value)} placeholder="ej. Bebidas" className={campo} />
+          <datalist id="secciones-reventa">{secciones.map((x) => <option key={x} value={x} />)}</datalist></label>
+        <div />
+        <label className="block"><span className={etiqueta}>Precio de compra (S/)</span>
+          <input inputMode="decimal" value={compra} onChange={(e) => setCompra(e.target.value)} placeholder="ej. 1.50" className={campo} /></label>
+        <label className="block"><span className={etiqueta}>Precio de venta (S/)</span>
+          <input inputMode="decimal" value={venta} onChange={(e) => setVenta(e.target.value)} placeholder="ej. 3.50" className={campo} /></label>
+      </div>
+      {fc !== null && (
+        <p className="text-sm text-gray-700">Gana <span className="font-semibold">{soles(v - c)}</span> por venta · costo <span className="font-semibold">{pct(fc)}</span> de la venta.</p>
+      )}
+      {error && <p className="text-xs text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-4">
+        <button onClick={onAtras} disabled={ocupado} className="inline-flex items-center gap-1.5 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 rounded-lg disabled:opacity-50">
+          <ArrowLeft className="w-4 h-4" /> Atrás
+        </button>
+        <div className="flex gap-2">
+          <button onClick={onCerrar} disabled={ocupado} className="px-4 py-2 text-sm text-gray-600 hover:bg-gray-50 rounded-lg disabled:opacity-50">Cancelar</button>
+          <button onClick={() => void guardar()} disabled={ocupado}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-primary hover:bg-primary-light rounded-lg disabled:opacity-50">
+            {ocupado ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Guardar
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

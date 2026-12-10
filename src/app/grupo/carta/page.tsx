@@ -9,12 +9,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, Plus, Search } from "lucide-react";
-import { getCarta, getOpcionesAlta, type OpcionesAlta, type ProductoCarta } from "@/app/actions/carta";
+import { getCarta, type ProductoCarta } from "@/app/actions/carta";
 import { archivarProductos, getMenuDeCarta, restaurarProducto } from "@/app/actions/productos-panorama";
 import { FichaProducto } from "@/components/productos/ficha-producto";
 import { Pastilla, SeccionDesplegable, Segmentado } from "@/components/productos/ui";
-import { AltaProducto } from "./alta-producto";
+import { AsistenteReceta } from "@/app/grupo/recetas/nueva-receta";
+import { EditorDesdeFicha } from "@/components/productos/editor-desde-ficha";
 import { ViajeProductos } from "./viaje";
+import { CartaAtelier } from "./carta-atelier";
 import {
   armarCarta, ORDEN_VEREDICTOS, VEREDICTOS, type ClaveVeredicto, type LineaCarta, type MenuCarta, type ProductoEnCarta,
 } from "@/lib/productos/carta-menu";
@@ -43,7 +45,6 @@ const SEDES: { valor: "0" | "2" | "3"; etiqueta: string }[] = [
 export default function CartaPage() {
   // Lo que trae getCarta tal cual: «Retirar» y «Volver a la carta» lo necesitan (nombres de Byte).
   const [crudos, setCrudos] = useState<ProductoCarta[] | null>(null);
-  const [secciones, setSecciones] = useState<string[]>([]);
   const [menus, setMenus] = useState<Map<string, MenuCarta> | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [errorMenu, setErrorMenu] = useState<string | null>(null);
@@ -51,17 +52,17 @@ export default function CartaPage() {
   const [q, setQ] = useState("");
   const [sede, setSede] = useState<"0" | "2" | "3">("0");
   /** La carta con su veredicto, o el viaje de lo que hace Atelier (10-dic-2026). */
-  const [vista, setVista] = useState<"carta" | "viaje">("carta");
+  const [vista, setVista] = useState<"carta" | "atelier" | "viaje">("carta");
   const [ficha, setFicha] = useState<string | null>(null);
   const [aviso, setAviso] = useState<{ tono: "ok" | "error"; texto: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
   /** Formulario de producto nuevo (null = cerrado; producto = el creado en el sistema que se corrige). */
-  const [alta, setAlta] = useState<{ producto: ProductoCarta | null } | null>(null);
-  const [opciones, setOpciones] = useState<OpcionesAlta | null>(null);
+  // «Nuevo producto» (10-dic-2026) = el mismo asistente de «Nueva receta»; lo de cafetería abre su editor aquí mismo.
+  const [alta, setAlta] = useState<"asistente" | "cafeteria" | null>(null);
 
   const cargar = useCallback(async () => {
     const r = await getCarta();
-    if (r.ok) { setCrudos(r.productos); setSecciones(r.secciones); } else setError(r.error);
+    if (r.ok) setCrudos(r.productos); else setError(r.error);
   }, []);
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect -- fetch al montar */
@@ -87,15 +88,10 @@ export default function CartaPage() {
   const retirados = useMemo(() => (crudos ?? []).filter((p) => p.byte.length > 0 && p.byte.every((b) => b.archivado)), [crudos]);
   const carta = useMemo(() => (productos ? armarCarta(productos, menus) : null), [productos, menus]);
 
-  const abrirAlta = async (producto: ProductoCarta | null) => {
+  const abrirAlta = () => {
     setAviso(null);
-    if (!opciones) {
-      const r = await getOpcionesAlta();
-      if (!r.ok) { setAviso({ tono: "error", texto: r.error }); return; }
-      setOpciones(r.data);
-    }
     setFicha(null);
-    setAlta({ producto });
+    setAlta("asistente");
   };
   // «Retirar» = archivar sus nombres de Byte en Productos (mismo concepto que Candidatos a reemplazo).
   const retirar = async (p: ProductoCarta) => {
@@ -131,25 +127,26 @@ export default function CartaPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {vista === "carta" && <Segmentado tamano="sm" opciones={SEDES} valor={sede} onChange={setSede} />}
-          <button type="button" onClick={() => void abrirAlta(null)} disabled={!!alta || !crudos}
+          <button type="button" onClick={abrirAlta} disabled={!!alta || !crudos}
             className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-white bg-primary hover:bg-primary-light rounded-xl whitespace-nowrap disabled:opacity-50">
             <Plus className="w-4 h-4" /> Nuevo producto
           </button>
         </div>
       </div>
 
-      <Segmentado opciones={[{ valor: "carta" as const, etiqueta: "La carta" }, { valor: "viaje" as const, etiqueta: "Viaje del producto" }]} valor={vista} onChange={setVista} />
+      <Segmentado opciones={[{ valor: "carta" as const, etiqueta: "Cafeterías" }, { valor: "atelier" as const, etiqueta: "Atelier" }, { valor: "viaje" as const, etiqueta: "Viaje del producto" }]} valor={vista} onChange={setVista} />
 
-      {alta && opciones && (
-        <AltaProducto key={alta.producto?.ref ?? "nuevo"} opciones={opciones} secciones={secciones} producto={alta.producto}
-          onCancelar={() => setAlta(null)}
-          onListo={(m) => { setAlta(null); setAviso({ tono: "ok", texto: m }); void cargar(); }} />
+      {alta === "asistente" && <AsistenteReceta onCerrar={() => setAlta(null)} onCafeteria={() => setAlta("cafeteria")} />}
+      {alta === "cafeteria" && (
+        <EditorDesdeFicha sede="cafeterias" recetaRef={null} onCerrar={() => setAlta(null)}
+          onGuardada={() => { setAlta(null); setAviso({ tono: "ok", texto: "Receta guardada. Si marcaste «va a la carta», ya aparece aquí." }); void cargar(); }} />
       )}
       {aviso && (
         <p className={`text-sm rounded-xl px-3 py-2 border ${aviso.tono === "ok" ? "text-emerald-800 bg-emerald-50 border-emerald-200" : "text-red-800 bg-red-50 border-red-200"}`}>{aviso.texto}</p>
       )}
 
       {vista === "viaje" && <ViajeProductos onAbrir={setFicha} />}
+      {vista === "atelier" && <CartaAtelier />}
 
       {vista === "carta" && error && <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
       {vista === "carta" && !carta && !error && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="w-4 h-4 animate-spin" /> Leyendo la carta…</p>}
