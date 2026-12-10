@@ -12,8 +12,8 @@
 import { neon } from "@neondatabase/serverless";
 import { getSessionRole, puedeLeerDireccion } from "@/lib/session-access";
 import { leerCatalogo } from "@/lib/catalogo-costos-sql";
-import { leerCambiosCarta, leerCartaConCostos } from "@/lib/carta-sql";
-import { costoIngrediente } from "@/lib/recetas";
+import { leerCambiosCarta, leerCartaConCostos, leerCatalogoCafeteria } from "@/lib/carta-sql";
+import { costoIngrediente, refDeReceta } from "@/lib/recetas";
 import type { CostoPreparacion } from "@/lib/costos-preparaciones";
 import { enlazarCosto, type CostoCarta } from "@/lib/productos/costos-carta";
 import { leerPreciosB2BByte } from "@/lib/productos/precio-b2b-byte-sql";
@@ -31,8 +31,10 @@ export type DatosFicha = {
   seccion: string | null;
   /** Ref en la carta de las cafeterías (null = no está en la carta). */
   cartaRef: string | null;
-  /** Ref de la receta en la lista de costos de Atelier (para «Editar receta»). */
+  /** Ref de la receta (para «Editar receta»): en la lista de costos de Atelier, o REC:<id> de las cafeterías. */
   recetaRef: string | null;
+  /** De quién es la receta que abre «Editar receta» (10-dic-2026: la ficha abre el mismo editor de Recetas y costos). */
+  recetaSede: "atelier" | "cafeterias" | null;
   /** Costo por unidad: en Atelier, sus insumos; en la cafetería, su receta. null = sin costo. */
   costo: number | null;
   /** b2b = el que cobra Byte si se vende ahí (b2bByte); si no, el guardado en el sistema. */
@@ -71,13 +73,14 @@ export async function getFichaProducto(pedido: Pedido): Promise<{ ok: true; fich
   if (!puedeLeerDireccion(role)) return { ok: false, error: "Solo dirección." };
   if (!pedido?.cartaRef && !pedido?.recetaRef && !pedido?.nombreByte) return { ok: false, error: "Falta el producto." };
   try {
-    const [catalogo, { costos, vinculos }, cambios, b2b, excelCarta, alcances] = await Promise.all([
+    const [catalogo, { costos, vinculos }, cambios, b2b, excelCarta, alcances, cafe] = await Promise.all([
       leerCatalogo(sql, ATELIER),
       leerCartaConCostos(sql),
       leerCambiosCarta(sql),
       (sql`SELECT ref, precio::float AS precio FROM precios_b2b` as unknown as Promise<{ ref: string; precio: number }[]>).catch(() => []),
       (sql`SELECT ref, precio::float AS precio, costo::float AS costo, seccion FROM costos_carta` as unknown as Promise<{ ref: string; precio: number | null; costo: number; seccion: string | null }[]>).catch(() => []),
       (sql`SELECT ref, publico, b2b FROM alcance_venta` as unknown as Promise<{ ref: string; publico: boolean; b2b: boolean }[]>).catch(() => []),
+      leerCatalogoCafeteria(sql).catch(() => null),
     ]);
     const efectivo = catalogo.efectivo;
     const b2bByte = await leerPreciosB2BByte(sql, efectivo).catch(() => new Map<string, PrecioB2BByte>());
@@ -122,7 +125,18 @@ export async function getFichaProducto(pedido: Pedido): Promise<{ ok: true; fich
     // 3) La receta, con el costo de cada línea.
     let ingredientes: LineaFicha[] = [];
     let sinReceta: string | null = null;
-    if (receta) {
+    // Lo que se prepara en la cafetería: su receta de «Recetas de las cafeterías» (la misma que costea la carta).
+    const recetaCafe = !deAtelier && carta && cafe ? cafe.recetas.find((r) => r.reemplaza === carta!.ref) ?? null : null;
+    const itemCafe = recetaCafe && cafe ? cafe.efectivo.find((i) => i.ref === refDeReceta(recetaCafe.id)) ?? null : null;
+    if (recetaCafe && cafe) {
+      const porRefCafe = new Map<string, CostoPreparacion>();
+      for (const i of cafe.efectivo) { porRefCafe.set(i.ref, i); if (i.reemplaza) porRefCafe.set(i.reemplaza, i); }
+      ingredientes = recetaCafe.detalle.ingredientes.map((g) => {
+        const item = g.ref ? porRefCafe.get(g.ref) ?? null : null;
+        return { nombre: item?.nombre ?? g.nombre, cantidad: g.cantidad, unidad: g.unidad, costo: item ? costoIngrediente(item, g.cantidad, g.unidad) : null, tipo: item?.tipo ?? null };
+      });
+      if (ingredientes.length === 0) sinReceta = "Su receta todavía no tiene ingredientes.";
+    } else if (receta) {
       const d = receta.detalle;
       if (d && d.ingredientes.length > 0) {
         ingredientes = d.ingredientes.map((g) => {
@@ -135,7 +149,7 @@ export async function getFichaProducto(pedido: Pedido): Promise<{ ok: true; fich
       ingredientes = carta.desglose.map((a) => ({ nombre: a.nombre, cantidad: null, unidad: null, costo: a.costo, tipo: "insumo" as const }));
     } else sinReceta = deAtelier ? "Todavía no tiene receta en el sistema." : "El Excel no trae el detalle de su receta.";
 
-    const costo = receta ? (receta.costo > 0 ? receta.costo : null) : carta ? (carta.costoInsumos ?? (carta.costo > 0 ? carta.costo : null)) : null;
+    const costo = receta ? (receta.costo > 0 ? receta.costo : null) : itemCafe && itemCafe.costo > 0 ? itemCafe.costo : carta ? (carta.costoInsumos ?? (carta.costo > 0 ? carta.costo : null)) : null;
     const cambio = carta ? cambios.find((c) => c.ref === carta!.ref) : undefined;
     const ex = carta && !cambio?.nuevo ? excelCarta.find((e) => e.ref === carta!.ref) ?? null : null;
     const b2bRef = deAtelier ? (receta ? receta.reemplaza ?? receta.ref : carta?.ref ?? null) : null;
@@ -151,12 +165,13 @@ export async function getFichaProducto(pedido: Pedido): Promise<{ ok: true; fich
         b2bRef,
         alcance: alc ? { publico: alc.publico, b2b: alc.b2b } : null,
         puedeEditar: role?.kind === "full",
-        recetaRef: receta?.ref ?? null,
+        recetaRef: receta?.ref ?? (recetaCafe ? refDeReceta(recetaCafe.id) : null),
+        recetaSede: receta ? "atelier" : recetaCafe ? "cafeterias" : null,
         costo,
         precios,
         b2bByte: deByte,
-        rendimiento: receta?.detalle?.rendimiento ?? null,
-        merma: receta?.detalle?.merma ?? 0,
+        rendimiento: (recetaCafe ?? receta)?.detalle?.rendimiento ?? null,
+        merma: (recetaCafe ?? receta)?.detalle?.merma ?? 0,
         ingredientes,
         sinReceta,
         secciones: [...new Set(costos.map((c) => c.seccion).filter((s): s is string => !!s))].sort((a, b) => a.localeCompare(b, "es")),
