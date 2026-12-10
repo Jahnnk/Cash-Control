@@ -7,7 +7,7 @@
 
 import type { NeonQueryFunction } from "@neondatabase/serverless";
 import type { CostoCarta } from "@/lib/productos/costos-carta";
-import { aplicarCartaSistema, type CambioCarta } from "@/lib/productos/carta-sistema";
+import { aplicarCartaSistema, aplicarDondeSeVende, type CambioCarta } from "@/lib/productos/carta-sistema";
 import { ajustarDesglose } from "@/lib/productos/precios-vigentes";
 import { claveInsumo, leerArchivados, leerCatalogo, leerPreciosVigentes } from "@/lib/catalogo-costos-sql";
 import { costoTienda } from "@/lib/productos/receta-carta";
@@ -104,7 +104,16 @@ export async function leerCarta(sql: Sql): Promise<CostoCarta[]> {
       .catch(() => [] as CostoCarta[]),
     leerCambiosCarta(sql),
   ]);
-  return aplicarCartaSistema(excel, cambios);
+  return aplicarDondeSeVende(aplicarCartaSistema(excel, cambios), await leerDondeSeVende(sql));
+}
+
+/** «Dónde se vende» (10-dic-2026). Antes de la migración: sin la tabla, nada. */
+export async function leerDondeSeVende(sql: Sql): Promise<{ ref: string; soloMostrador: boolean }[]> {
+  try {
+    return (await sql`SELECT ref, solo_mostrador AS "soloMostrador" FROM donde_se_vende`) as { ref: string; soloMostrador: boolean }[];
+  } catch {
+    return [];
+  }
 }
 
 /**

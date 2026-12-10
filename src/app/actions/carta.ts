@@ -251,6 +251,24 @@ export async function guardarSeccionCarta(input: { cartaRef: string; seccion: st
   });
 }
 
+/** «Dónde se vende» (10-dic-2026): mesa y mostrador, o solo mostrador (fuera de la carta impresa). */
+export async function guardarDondeSeVende(input: { cartaRef: string; soloMostrador: boolean }): Promise<{ ok: true } | { ok: false; error: string }> {
+  const role = await getSessionRole();
+  if (role?.kind !== "full") return { ok: false, error: "Solo dirección." };
+  const ref = typeof input?.cartaRef === "string" ? input.cartaRef.trim() : "";
+  if (!ref) return { ok: false, error: "No está en la carta." };
+  const solo = input.soloMostrador === true;
+  try {
+    await sql`INSERT INTO donde_se_vende (ref, solo_mostrador, actualizado_por) VALUES (${ref}, ${solo}, ${role.quien ?? null})
+      ON CONFLICT (ref) DO UPDATE SET solo_mostrador = EXCLUDED.solo_mostrador, actualizado_por = EXCLUDED.actualizado_por, actualizado_el = NOW()`;
+  } catch (e) {
+    console.error("[guardarDondeSeVende] failed:", e);
+    return { ok: false, error: "No se pudo guardar dónde se vende." };
+  }
+  revalidatePath("/grupo/carta");
+  return { ok: true };
+}
+
 /** Quita los cambios hechos en el sistema a un producto del Excel: vuelve su precio, precio interno y sección del Excel. */
 export async function volverCartaAlExcel(cartaRef: string): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!(await requireFullSession())) return { ok: false, error: "Solo dirección." };

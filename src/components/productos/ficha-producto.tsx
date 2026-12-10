@@ -14,7 +14,7 @@ import { getFichaProducto, type DatosFicha } from "@/app/actions/ficha-producto"
 import { getMenuDeProducto, type MenuDeProducto } from "@/app/actions/productos-panorama";
 import { VentasPorMes } from "@/components/productos/ventas-por-mes";
 import { RutaPreciosAtelier, RutaPreciosCafeteria, rutaB2B, type GuardarPrecio, type PrecioRuta } from "@/components/productos/ruta-precios";
-import { guardarAlcanceVenta, guardarPrecioVenta, guardarSeccionCarta, volverCartaAlExcel } from "@/app/actions/carta";
+import { guardarAlcanceVenta, guardarDondeSeVende, guardarPrecioVenta, guardarSeccionCarta, volverCartaAlExcel } from "@/app/actions/carta";
 import { sugeridoCafeteria, sugeridosAtelier } from "@/lib/precios-sugeridos";
 import { CUADRANTES, type Cuadrante } from "@/lib/productos/matriz-carta";
 import { Pastilla, Segmentado } from "@/components/productos/ui";
@@ -165,6 +165,16 @@ function EnLaCarta({ f, onSeccion, onVolverAlExcel }: { f: DatosFicha; onSeccion
     onSeccion(s);
   }
 
+  const [solo, setSolo] = useState(f.soloMostrador);
+  async function cambiarDonde(v: boolean) {
+    if (v === solo) return;
+    setOcupado(true); setError(null);
+    const r = await guardarDondeSeVende({ cartaRef: f.cartaRef!, soloMostrador: v });
+    setOcupado(false);
+    if (!r.ok) { setError(r.error); return; }
+    setSolo(v);
+  }
+
   async function volver() {
     const ex = f.excel;
     const partes = ex ? [ex.precio != null ? `carta ${soles(ex.precio)}` : null, f.origen === "Atelier" ? `interno ${soles(ex.costo)}` : null, ex.seccion ? `sección «${ex.seccion}»` : null].filter(Boolean).join(", ") : "";
@@ -200,6 +210,16 @@ function EnLaCarta({ f, onSeccion, onVolverAlExcel }: { f: DatosFicha; onSeccion
         {f.cambiadoAqui && !editando && (
           <button type="button" disabled={ocupado} onClick={() => void volver()} className="ml-auto text-gray-600 underline decoration-dotted disabled:opacity-50">Volver a lo del Excel</button>
         )}
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span className="text-gray-500">Dónde se vende:</span>
+        <span className="inline-flex rounded-lg bg-gray-100 p-0.5">
+          {([[false, "Mesa y mostrador"], [true, "Solo mostrador"]] as const).map(([v, t]) => (
+            <button key={t} type="button" disabled={ocupado} onClick={() => void cambiarDonde(v)} aria-pressed={solo === v}
+              className={`rounded-md px-2.5 py-1 font-medium disabled:opacity-50 ${solo === v ? "bg-white text-gray-900 shadow-sm" : "text-gray-500"}`}>{t}</button>
+          ))}
+        </span>
+        {!solo && !f.seccion && <span className="text-amber-700">Para salir en la carta de mesa necesita sección.</span>}
       </div>
       {f.cambiadoAqui && f.excel && (
         <p className="mt-1 text-[11px] text-gray-500">

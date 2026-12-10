@@ -221,12 +221,20 @@ export default function CartaPage() {
           </div>
 
           {carta.fuera.length > 0 && (
-            <SeccionDesplegable titulo="Fuera de la carta"
-              subtitulo="Se venden pero no salen en la carta impresa: panes, tortas enteras, bolsas de infusión, exhibidor."
+            <SeccionDesplegable titulo="Solo mostrador"
+              subtitulo="Se venden en el mostrador pero no salen en la carta de mesa: panes, bollería, tortas enteras, bolsas de infusión. Se cambia en la ficha: «Dónde se vende»."
               resumen={<span className="text-xs text-gray-500">{carta.fuera.length} productos</span>}>
-              <ul className="space-y-2 max-w-2xl">
-                {carta.fuera.filter(visible).map((l) => <Linea key={l.ref} l={l} tenue={!resaltada(l)} onAbrir={() => setFicha(l.ref)} />)}
-              </ul>
+              {/* Agrupado por sección (Bollería, Panadería…); lo que no tiene sección, al final. */}
+              <div className="space-y-4 max-w-2xl">
+                {[...Map.groupBy(carta.fuera.filter(visible), (l) => l.seccion ?? "Sin sección").entries()]
+                  .sort(([a], [b]) => (a === "Sin sección" ? 1 : b === "Sin sección" ? -1 : a.localeCompare(b, "es")))
+                  .map(([sec, ls]) => (
+                    <div key={sec}>
+                      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-[#004C40]">{sec}</p>
+                      <ul className="space-y-2">{ls.map((l) => <Linea key={l.ref} l={l} tenue={!resaltada(l)} onAbrir={() => setFicha(l.ref)} />)}</ul>
+                    </div>
+                  ))}
+              </div>
             </SeccionDesplegable>
           )}
 
