@@ -689,7 +689,25 @@ export type MenuDeProducto = {
   porSede: { sede: string; unidadesSemana: number; ventaMes: number }[];
   /** null = no se encontró en las ventas de las cafeterías. */
   encontrado: boolean;
+  /**
+   * Lo mismo, mirado por sede (10-dic-2026: Fonavi no vende igual que Centro). "0" = las dos juntas; "2" Fonavi;
+   * "3" Centro. Cada sede se compara contra SU carta. null = esa sede no lo vende.
+   */
+  vistas: Record<"0" | "2" | "3", VistaMenu | null>;
+  /** Unidades por semana mes a mes y por sede, desde abril (el último puede ir a medias). */
+  historial: { mes: string; completo: boolean; sedes: { businessId: number; sede: string; porSemana: number }[] }[];
 };
+
+export type VistaMenu = Pick<MenuDeProducto, "situacion" | "motivoFuera" | "cuadrante" | "porQue" | "lectura" | "unidadesSemana" | "margenUnidad" | "gananciaMes" | "ventaMes" | "tendencia">;
+
+function vistaDe(f: FichaProducto): VistaMenu {
+  return {
+    situacion: f.situacion, motivoFuera: f.motivoFuera, cuadrante: f.punto?.cuadrante ?? null, porQue: f.porQue, lectura: f.punto?.lectura ?? null,
+    unidadesSemana: f.punto?.unidadesSemana ?? f.unidadesSemana, margenUnidad: f.punto?.margenUnidad ?? null,
+    gananciaMes: f.punto?.gananciaMes ?? null, ventaMes: f.punto?.ventaMes ?? null,
+    tendencia: f.punto ? TEXTO_TENDENCIA[f.punto.tendencia.clase].corto : null,
+  };
+}
 
 /**
  * El lugar de un producto de la carta en la matriz (estrella, vaca, interrogante, perro), con el mismo cálculo
@@ -707,19 +725,31 @@ export async function getMenuDeProducto(cartaRef: string): Promise<Res<{ menu: M
       return con.length > 0 ? con.reduce((a, s) => a + (s.precio ?? 0), 0) / con.length : null;
     };
     const prod = r.matriz.find((p) => enlazarCosto(p.nombre, costos, vinculos, precioDe(p))?.item.ref === cartaRef);
-    const vacio: MenuDeProducto = { situacion: "fuera", motivoFuera: null, cuadrante: null, porQue: null, lectura: null, unidadesSemana: 0, margenUnidad: null, gananciaMes: null, ventaMes: null, tendencia: null, porSede: [], encontrado: false };
+    const vacio: MenuDeProducto = { situacion: "fuera", motivoFuera: null, cuadrante: null, porQue: null, lectura: null, unidadesSemana: 0, margenUnidad: null, gananciaMes: null, ventaMes: null, tendencia: null, porSede: [], encontrado: false, vistas: { "0": null, "2": null, "3": null }, historial: [] };
     if (!prod) return { ok: true, menu: vacio };
     const f = fichaDeProducto(r.matriz, r.cartas, prod.clave);
     if (!f) return { ok: true, menu: vacio };
+    // Una sede sola: la matriz con solo sus ventas y su carta (mismo cálculo, otra vara).
+    const deSede = (id: number) => {
+      if (!prod.sedes.some((x) => x.businessId === id)) return null;
+      const soloSede = r.matriz.map((p) => ({ ...p, sedes: p.sedes.filter((x) => x.businessId === id) })).filter((p) => p.sedes.length > 0);
+      const fs = fichaDeProducto(soloSede, r.cartas.filter((c) => c.businessId === id), prod.clave);
+      return fs ? vistaDe(fs) : null;
+    };
+    const meses = [...new Set(prod.sedes.flatMap((x) => x.serie.map((p) => p.month)))].sort();
+    const historial = meses.map((mes) => ({
+      mes,
+      completo: prod.sedes.every((x) => x.serie.find((p) => p.month === mes)?.completo ?? true),
+      sedes: prod.sedes.map((x) => ({ businessId: x.businessId, sede: x.sede, porSemana: Math.round((x.serie.find((p) => p.month === mes)?.porDia ?? 0) * 7 * 10) / 10 })),
+    }));
     return {
       ok: true,
       menu: {
-        situacion: f.situacion, motivoFuera: f.motivoFuera, cuadrante: f.punto?.cuadrante ?? null, porQue: f.porQue, lectura: f.punto?.lectura ?? null,
-        unidadesSemana: f.punto?.unidadesSemana ?? f.unidadesSemana, margenUnidad: f.punto?.margenUnidad ?? null,
-        gananciaMes: f.punto?.gananciaMes ?? null, ventaMes: f.punto?.ventaMes ?? null,
-        tendencia: f.punto ? TEXTO_TENDENCIA[f.punto.tendencia.clase].corto : null,
+        ...vistaDe(f),
         porSede: f.porSede.map((s) => ({ sede: s.sede, unidadesSemana: s.unidadesSemana, ventaMes: s.ventaMes })),
         encontrado: true,
+        vistas: { "0": vistaDe(f), "2": deSede(2), "3": deSede(3) },
+        historial,
       },
     };
   } catch (e) {
