@@ -14,6 +14,7 @@ import { archivarProductos, getMenuDeCarta, restaurarProducto } from "@/app/acti
 import { FichaProducto } from "@/components/productos/ficha-producto";
 import { Pastilla, SeccionDesplegable, Segmentado } from "@/components/productos/ui";
 import { AltaProducto } from "./alta-producto";
+import { ViajeProductos } from "./viaje";
 import {
   armarCarta, ORDEN_VEREDICTOS, VEREDICTOS, type ClaveVeredicto, type LineaCarta, type MenuCarta, type ProductoEnCarta,
 } from "@/lib/productos/carta-menu";
@@ -49,6 +50,8 @@ export default function CartaPage() {
   const [filtro, setFiltro] = useState<ClaveVeredicto | null>(null);
   const [q, setQ] = useState("");
   const [sede, setSede] = useState<"0" | "2" | "3">("0");
+  /** La carta con su veredicto, o el viaje de lo que hace Atelier (10-dic-2026). */
+  const [vista, setVista] = useState<"carta" | "viaje">("carta");
   const [ficha, setFicha] = useState<string | null>(null);
   const [aviso, setAviso] = useState<{ tono: "ok" | "error"; texto: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -127,13 +130,15 @@ export default function CartaPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Segmentado tamano="sm" opciones={SEDES} valor={sede} onChange={setSede} />
+          {vista === "carta" && <Segmentado tamano="sm" opciones={SEDES} valor={sede} onChange={setSede} />}
           <button type="button" onClick={() => void abrirAlta(null)} disabled={!!alta || !crudos}
             className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-white bg-primary hover:bg-primary-light rounded-xl whitespace-nowrap disabled:opacity-50">
             <Plus className="w-4 h-4" /> Nuevo producto
           </button>
         </div>
       </div>
+
+      <Segmentado opciones={[{ valor: "carta" as const, etiqueta: "La carta" }, { valor: "viaje" as const, etiqueta: "Viaje del producto" }]} valor={vista} onChange={setVista} />
 
       {alta && opciones && (
         <AltaProducto key={alta.producto?.ref ?? "nuevo"} opciones={opciones} secciones={secciones} producto={alta.producto}
@@ -144,10 +149,12 @@ export default function CartaPage() {
         <p className={`text-sm rounded-xl px-3 py-2 border ${aviso.tono === "ok" ? "text-emerald-800 bg-emerald-50 border-emerald-200" : "text-red-800 bg-red-50 border-red-200"}`}>{aviso.texto}</p>
       )}
 
-      {error && <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
-      {!carta && !error && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="w-4 h-4 animate-spin" /> Leyendo la carta…</p>}
+      {vista === "viaje" && <ViajeProductos onAbrir={setFicha} />}
 
-      {carta && (
+      {vista === "carta" && error && <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {vista === "carta" && !carta && !error && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="w-4 h-4 animate-spin" /> Leyendo la carta…</p>}
+
+      {vista === "carta" && carta && (
         <>
           {/* Lo que pide acción: cada tarjeta filtra la carta. */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
