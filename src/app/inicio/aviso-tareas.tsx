@@ -42,7 +42,7 @@ export function AvisoTareas({ p, href }: { p: PendientesInicio; href: string }) 
           )}
         </div>
       </div>
-      <Link href={href}
+      <Link href={`${href}${href.includes("?") ? "&" : "?"}ver=${p.total > 0 ? "tareas-del-dia" : "comentarios-nuevos"}`}
         className={`mt-3 inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-semibold text-white ${urgente ? "bg-red-600 hover:bg-red-700" : "bg-primary hover:bg-primary-dark"}`}>
         {p.total > 0 ? "Ver mis tareas" : "Ver los comentarios"}<ChevronRight className="h-4 w-4" aria-hidden />
       </Link>

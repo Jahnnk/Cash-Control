@@ -49,11 +49,11 @@ function ticketDelDia(d: DashboardDaily): number | null {
 
 /* ─────────── Piezas comunes ─────────── */
 
-export function TarjetaInicio({ icono: Icono, titulo, nota, accion, className = "", children }: {
-  icono: ComponentType<{ className?: string }>; titulo: string; nota?: ReactNode; accion?: ReactNode; className?: string; children: ReactNode;
+export function TarjetaInicio({ icono: Icono, titulo, nota, accion, className = "", id, children }: {
+  icono: ComponentType<{ className?: string }>; titulo: string; nota?: ReactNode; accion?: ReactNode; className?: string; id?: string; children: ReactNode;
 }) {
   return (
-    <section className={`flex flex-col rounded-2xl border border-gray-200/80 bg-white p-4 sm:p-5 shadow-sm ${className}`}>
+    <section id={id} className={`flex flex-col rounded-2xl border border-gray-200/80 bg-white p-4 sm:p-5 shadow-sm ${className}`}>
       <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary-50 text-primary-light">

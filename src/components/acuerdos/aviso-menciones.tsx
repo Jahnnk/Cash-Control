@@ -13,6 +13,7 @@ import { getMisMenciones, type Acuerdo, type Mencion, type YoSesion } from "@/ap
 import type { Persona } from "@/lib/acuerdos";
 import { DetalleAcuerdo } from "./detalle-acuerdo";
 import { TextoComentario } from "./caja-comentario";
+import { useSaltarAqui } from "./ui";
 
 const cuando = (ts: string) => new Date(ts).toLocaleString("es-PE", { timeZone: "America/Lima", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
@@ -29,6 +30,9 @@ export function AvisoMenciones({ personas, onCambio, className = "" }: { persona
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [cargar]);
 
+  // «Ver los comentarios» de /inicio llega con ?ver=comentarios-nuevos.
+  useSaltarAqui("comentarios-nuevos", !!d && d.menciones.length > 0);
+
   const enDetalle = abierto !== null ? d?.acuerdos.find((a) => a.id === abierto) ?? null : null;
   if (!d || (d.menciones.length === 0 && !enDetalle)) return null;
   // Una línea por tarea: el comentario más reciente.
@@ -37,7 +41,7 @@ export function AvisoMenciones({ personas, onCambio, className = "" }: { persona
   return (
     <>
       {porTarea.length > 0 && (
-        <section className={`rounded-2xl border border-sky-200 bg-sky-50/60 px-4 py-3 ${className}`} aria-label="Comentarios nuevos">
+        <section id="comentarios-nuevos" className={`scroll-mt-4 rounded-2xl border border-sky-200 bg-sky-50/60 px-4 py-3 ${className}`} aria-label="Comentarios nuevos">
           <div className="flex items-center gap-2 text-sm font-semibold text-sky-900">
             <MessageCircle className="w-4 h-4" aria-hidden />
             Comentarios nuevos <span className="font-normal text-sky-700">{porTarea.length}</span>
