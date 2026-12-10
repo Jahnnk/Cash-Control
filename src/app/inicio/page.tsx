@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { getSessionRole, type SessionRole } from "@/lib/session-access";
 import { getNombreSaludo } from "@/app/actions/panel-vista";
 import { botonesPara, type PerfilPuerta, type Sede } from "@/lib/puerta";
-import { getMisAcuerdos } from "@/app/actions/acuerdos";
+import { getMisAcuerdos, getMisMenciones } from "@/app/actions/acuerdos";
 import { pendientesParaInicio, type PendientesInicio } from "@/lib/acuerdos-inicio";
 import { PuertaVista } from "./puerta-vista";
 
@@ -32,8 +32,14 @@ export default async function InicioPage() {
   if (!perfil) redirect("/login");
   // Tareas pendientes de quien entra (9-dic-2026). Verificador y solo lectura no tienen tareas.
   const conTareas = perfil.tipo !== "verif" && perfil.tipo !== "lector";
-  const [nombre, mis] = await Promise.all([getNombreSaludo(), conTareas ? getMisAcuerdos() : Promise.resolve(null)]);
-  const tareas: PendientesInicio | null = mis?.ok ? pendientesParaInicio(mis.acuerdos.filter((a) => !a.soyApoyo), mis.hoy) : null;
+  const [nombre, mis, coment] = await Promise.all([
+    getNombreSaludo(),
+    conTareas ? getMisAcuerdos() : Promise.resolve(null),
+    conTareas ? getMisMenciones() : Promise.resolve(null),
+  ]);
+  // Comentarios nuevos (10-dic-2026): en cuántas tareas hay algo sin leer.
+  const conComentarios = coment?.ok ? new Set(coment.menciones.map((m) => m.acuerdoId)).size : 0;
+  const tareas: PendientesInicio | null = mis?.ok ? pendientesParaInicio(mis.acuerdos.filter((a) => !a.soyApoyo), mis.hoy, conComentarios) : null;
   const hrefTareas = perfil.tipo === "admin" ? `/${perfil.sede}/panel` : "/grupo/acuerdos";
   return <PuertaVista nombre={nombre} botones={botonesPara(perfil)} esDireccion={perfil.tipo === "direccion" || perfil.tipo === "finanzas"} tareas={tareas} hrefTareas={hrefTareas} />;
 }

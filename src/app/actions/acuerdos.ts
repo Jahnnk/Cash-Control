@@ -21,6 +21,8 @@ import {
   responsablesDeCopias,
   erroresSubtarea,
   mencionesEn,
+  avisadosPorComentario,
+  meMenciona,
   PRIORIDAD_LABEL,
   estaAbierto,
   puede,
@@ -562,7 +564,11 @@ export async function comentarAcuerdo(id: number, texto: string): Promise<R<obje
     `) as { id: number }[];
     await sql`UPDATE acuerdos SET actualizado_el = now() WHERE id = ${id}`;
     // Menciones: cada «@[Nombre]» del equipo recibe un aviso (no a uno mismo).
-    const quienes = mencionesEn(t, await personas()).filter((g) => !p.s.mias.includes(g.clave) && g.clave !== p.s.yo.clave);
+    const autor = [...p.s.mias, p.s.yo.clave];
+    const mencionados = mencionesEn(t, await personas()).filter((g) => !autor.includes(g.clave));
+    // Comentarios nuevos (10-dic-2026): también avisa a la gente de la tarea aunque no la mencionen.
+    const quienes: { clave: string; nombre: string }[] = [...mencionados];
+    for (const g of avisadosPorComentario(p.a, autor)) if (!quienes.some((q) => q.clave === g.clave)) quienes.push(g);
     if (quienes.length) {
       await sql`
         INSERT INTO acuerdo_menciones (acuerdo_id, evento_id, clave, nombre, por)
@@ -589,7 +595,8 @@ export async function getPersonasMencion(): Promise<R<{ personas: Persona[] }>> 
   }
 }
 
-export type Mencion = { id: number; acuerdoId: number; por: string; cuando: string; comentario: string | null };
+/** Aviso de comentario nuevo. `mencion` = el comentario me nombra con «@»; si no, solo comentó en una tarea mía. */
+export type Mencion = { id: number; acuerdoId: number; por: string; cuando: string; comentario: string | null; mencion: boolean };
 
 /** Mis menciones sin ver, con sus tareas para abrirlas. */
 export async function getMisMenciones(): Promise<R<{ hoy: string; yo: YoSesion; menciones: Mencion[]; acuerdos: Acuerdo[] }>> {
@@ -597,14 +604,14 @@ export async function getMisMenciones(): Promise<R<{ hoy: string; yo: YoSesion; 
   if (!s) return SIN_ACCESO;
   try {
     if (s.mias.length === 0) return { ok: true, hoy: getToday(), yo: s.yo, menciones: [], acuerdos: [] };
-    const menciones = (await sql`
-      SELECT m.id, m.acuerdo_id AS "acuerdoId", m.por, m.creado_el::text AS cuando, e.detalle AS comentario
+    const menciones: Mencion[] = ((await sql`
+      SELECT m.id, m.acuerdo_id AS "acuerdoId", m.por, m.nombre, m.creado_el::text AS cuando, e.detalle AS comentario
       FROM acuerdo_menciones m
       JOIN acuerdos a ON a.id = m.acuerdo_id AND a.estado <> 'anulado'
       LEFT JOIN acuerdo_eventos e ON e.id = m.evento_id
       WHERE m.clave = ANY(${s.mias}) AND m.visto_el IS NULL
       ORDER BY m.creado_el DESC LIMIT 20
-    `) as Mencion[];
+    `) as (Omit<Mencion, "mencion"> & { nombre: string })[]).map(({ nombre, ...m }) => ({ ...m, mencion: meMenciona(m.comentario, nombre) }));
     const ids = [...new Set(menciones.map((m) => m.acuerdoId))];
     const acuerdos = ids.length === 0 ? [] : ((await sql`
       SELECT ${COLUMNAS} FROM acuerdos a LEFT JOIN reuniones r ON r.id = a.reunion_id WHERE a.id = ANY(${ids})

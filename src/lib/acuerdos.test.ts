@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ordenAcuerdos as orden2, avancePorEstado, cargaEquipo, resumenSemanal, alertaDe, conAlerta, cajaDe, conteos, erroresAcuerdo, indicadores, mesesHasta, periodoMes, resumir, type AcuerdoIndicador, estadoVisible, ordenAcuerdos, puede, quedaTarde, textoPlazo, limpiarApoyos, nombreConApoyos, erroresSubtarea, mencionesEn, partesComentario, buscandoMencion, sugerirMencion } from "./acuerdos";
+import { ordenAcuerdos as orden2, avancePorEstado, cargaEquipo, resumenSemanal, alertaDe, conAlerta, cajaDe, conteos, erroresAcuerdo, indicadores, mesesHasta, periodoMes, resumir, type AcuerdoIndicador, estadoVisible, ordenAcuerdos, puede, quedaTarde, textoPlazo, limpiarApoyos, nombreConApoyos, erroresSubtarea, mencionesEn, partesComentario, avisadosPorComentario, meMenciona, buscandoMencion, sugerirMencion } from "./acuerdos";
 
 const HOY = "2026-11-19";
 
@@ -225,6 +225,22 @@ describe("subtareas (23-nov-2026)", () => {
   it("un solo nivel y solo en tareas abiertas", () => {
     expect(erroresSubtarea({ ...madre, padreId: 7 }, "2026-11-25")).toMatch(/sus propias subtareas/);
     expect(erroresSubtarea({ ...madre, estado: "cumplido" }, "2026-11-25")).toMatch(/cerrada/);
+  });
+});
+
+describe("comentarios nuevos avisan a la gente de la tarea (10-dic-2026)", () => {
+  const a = { creadoPorClave: "jahnn", creadoPor: "Jahnn", responsableClave: "u:5", responsableNombre: "Ana Centro", apoyoClaves: ["u:7", "jahnn"], apoyoNombres: ["Beto", "Jahnn"] };
+  it("avisa a quien creó, al responsable y a los apoyos, sin repetir", () => {
+    expect(avisadosPorComentario(a, ["kelly"]).map((g) => g.clave)).toEqual(["jahnn", "u:5", "u:7"]);
+  });
+  it("nunca avisa a quien escribió el comentario", () => {
+    expect(avisadosPorComentario(a, ["u:5"]).map((g) => g.clave)).toEqual(["jahnn", "u:7"]);
+    expect(avisadosPorComentario(a, ["jahnn"]).map((g) => g.clave)).toEqual(["u:5", "u:7"]);
+  });
+  it("distingue mención de comentario", () => {
+    expect(meMenciona("ojo @[Jahnn] con esto", "jahnn")).toBe(true);
+    expect(meMenciona("no nos han enviado el batidor", "Jahnn")).toBe(false);
+    expect(meMenciona(null, "Jahnn")).toBe(false);
   });
 });
 
