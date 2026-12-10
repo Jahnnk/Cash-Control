@@ -27,7 +27,8 @@ import {
   type PlanSede, type ProductoEnSede, type ResultadoCandidatos, type SedeCandidatos,
 } from "@/lib/productos/candidatos";
 import { claveByte, enlazarCosto, type CostoCarta } from "@/lib/productos/costos-carta";
-import { fichaDeProducto, type Cuadrante, type FichaProducto, type ProductoMatriz } from "@/lib/productos/matriz-carta";
+import { armarMatriz, fichaDeProducto, type Cuadrante, type FichaProducto, type ProductoMatriz } from "@/lib/productos/matriz-carta";
+import type { MenuCarta } from "@/lib/productos/carta-menu";
 import { TEXTO_TENDENCIA } from "@/lib/productos/tendencia";
 import { medirPruebas, type ResultadoPrueba, type SemanaSede } from "@/lib/productos/prueba-precios";
 import type { MesCostos } from "@/lib/productos/cuando-subir";
@@ -726,6 +727,46 @@ export async function getMenuDeProducto(cartaRef: string): Promise<Res<{ menu: M
 }
 
 const hoy7 = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" }).slice(0, 7);
+
+/**
+ * La matriz de TODA la carta de una vez, por ref de la carta (pantalla «La carta», 10-dic-2026). Mismo cálculo y
+ * mismo enlace Byte → carta que getMenuDeProducto, sin repetirlo producto por producto. Si dos nombres de Byte
+ * caen en el mismo producto, queda el que más se vende. Solo lee.
+ */
+export async function getMenuDeCarta(): Promise<Res<{ menus: Record<string, MenuCarta> }>> {
+  const role = await getSessionRole();
+  if (!puedeLeerDireccion(role)) return { ok: false, error: "Solo dirección." };
+  try {
+    const { r, costos, vinculos } = await calcularCandidatos(hoy7());
+    const todo = armarMatriz(r.matriz, r.cartas, { sedeId: null, familia: null });
+    const puntos = new Map(todo.puntos.map((p) => [p.clave, p]));
+    const prueba = new Set(todo.enPrueba.map((p) => p.clave));
+    const sinCosto = new Set(todo.sinCosto.map((p) => p.clave));
+    const menus: Record<string, MenuCarta> = {};
+    for (const p of r.matriz) {
+      const con = p.sedes.filter((s) => s.precio != null && s.precio > 0);
+      const precio = con.length > 0 ? con.reduce((a, s) => a + (s.precio ?? 0), 0) / con.length : null;
+      const ref = enlazarCosto(p.nombre, costos, vinculos, precio)?.item.ref;
+      if (!ref) continue;
+      const pt = puntos.get(p.clave);
+      const unidadesSemana = Math.round((pt?.unidadesSemana ?? p.sedes.reduce((t, s) => t + s.unidadesSemana, 0)) * 100) / 100;
+      const m: MenuCarta = {
+        situacion: pt ? "ubicado" : prueba.has(p.clave) ? "prueba" : sinCosto.has(p.clave) ? "sin-costo" : "fuera",
+        cuadrante: pt?.cuadrante ?? null, unidadesSemana,
+        gananciaMes: pt ? pt.gananciaMes : null, ventaMes: pt ? pt.ventaMes : null,
+        tendencia: pt ? TEXTO_TENDENCIA[pt.tendencia.clase].corto : null,
+      };
+      const ya = menus[ref];
+      // Lo que se juzga gana a lo que no; entre iguales, el que más se vende.
+      const peso = (x: MenuCarta) => (x.situacion === "fuera" ? 0 : 1) * 1e6 + x.unidadesSemana;
+      if (!ya || peso(m) > peso(ya)) menus[ref] = m;
+    }
+    return { ok: true, menus };
+  } catch (e) {
+    console.error("[getMenuDeCarta]", e);
+    return { ok: false, error: "No se pudieron leer las ventas de la carta." };
+  }
+}
 
 export async function getCandidatosReemplazo(hastaMes: string): Promise<Res<{ data: CandidatosReemplazo }>> {
   if (!mesValido(hastaMes)) return { ok: false, error: "Mes inválido." };

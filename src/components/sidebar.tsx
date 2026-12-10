@@ -28,6 +28,7 @@ import {
   ChefHat,
   Ticket,
   Wheat,
+  BookOpen,
 } from "lucide-react";
 import { BUSINESS_THEMES, type ScopeCode } from "@/lib/business-theme";
 import { clearRole } from "@/app/actions/role";
@@ -52,6 +53,8 @@ const I = {
   reportes: { segment: "reportes", label: "Reportes", icon: BarChart3 },
   direccion: { segment: "direccion", label: "Sistema de Dirección", icon: Compass },
   productos: { segment: "productos", label: "Productos", icon: Package },
+  // La carta impresa con costo y veredicto por producto (10-dic-2026): ingeniería de menú de las cafeterías.
+  carta: { segment: "carta", label: "La carta", icon: BookOpen },
   // 8-dic-2026: «Gastos del mes» (gastos por categoría contra presupuesto + préstamos); la ruta sigue siendo /presupuesto.
   presupuesto: { segment: "presupuesto", label: "Gastos del mes", icon: PieChart },
   acuerdos: { segment: "acuerdos", label: "Acuerdos y tareas", icon: ClipboardList },
@@ -91,7 +94,7 @@ const SEDE = (atelier: boolean): NavSeccion[] => [
 export const MENU: Record<ScopeKey, NavSeccion[]> = {
   grupo: [
     { titulo: null, items: [I.dashboard, I.reportes] },
-    { titulo: "Dirección", items: [I.direccion, I.productos, I.presupuesto, I.preciosCompra, I.vales] },
+    { titulo: "Dirección", items: [I.direccion, I.productos, I.carta, I.presupuesto, I.preciosCompra, I.vales] },
     // Highlight y Supervisiones viven dentro de Acuerdos y tareas desde el 8-dic-2026 (pedido de Jahnn).
     { titulo: "Equipo", items: [I.acuerdos, I.incentivos] },
     { titulo: "Datos", items: [I.insumos, I.recetas, I.porDefinir] },

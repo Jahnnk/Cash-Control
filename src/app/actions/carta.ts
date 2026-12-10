@@ -42,6 +42,8 @@ export type ProductoCarta = {
   receta: RecetaCarta | null;
   /** Nombres con que Byte lo vendió en los últimos 3 meses, y si están archivados en Productos. */
   byte: { nombre: string; clave: string; archivado: boolean }[];
+  /** Parte del costo que son productos de Atelier (AT-) a precio interno, según su desglose (0–1). */
+  parteAtelier?: number;
 };
 
 const mesLima = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" }).slice(0, 7);
@@ -51,6 +53,13 @@ function mesesAtras(n: number): string[] {
     const d = new Date(Date.UTC(y, m - 1 - i, 1));
     return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
   });
+}
+
+/** Parte del costo que viene de productos de Atelier en el desglose (torta entera que la cafetería porciona). */
+function parteAtelierDe(desglose: { sku: string | null; costo: number }[] | null | undefined): number {
+  const total = (desglose ?? []).reduce((t, x) => t + x.costo, 0);
+  if (!desglose || total <= 0) return 0;
+  return desglose.filter((x) => x.sku && /^AT[-R]/i.test(x.sku)).reduce((t, x) => t + x.costo, 0) / total;
 }
 
 export async function getCarta(): Promise<{ ok: true; productos: ProductoCarta[]; secciones: string[] } | { ok: false; error: string }> {
@@ -88,6 +97,7 @@ export async function getCarta(): Promise<{ ok: true; productos: ProductoCarta[]
           excel: ex ? { precio: ex.precio, costo: ex.costo, seccion: ex.seccion } : null,
           marca: marcaDe(cambio), actualizadoEl: cambio?.actualizadoEl ?? null, receta: cambio?.nuevo ? cambio.receta ?? null : null,
           byte: (byte.get(c.ref) ?? []).sort((a, b) => a.nombre.localeCompare(b.nombre, "es")),
+          parteAtelier: parteAtelierDe(c.desglose),
         };
       })
       // Lo que está fuera de la carta (exhibidor) va al final.
