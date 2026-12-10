@@ -1,13 +1,14 @@
 "use client";
 
 /**
- * «Te mencionaron» (23-nov-2026): las menciones con «@» que todavía no viste. Tocar una abre la tarea (aunque no
- * sea tuya, para que puedas responder) y el aviso desaparece. Sin menciones, no aparece nada.
+ * «Comentarios nuevos» (antes «Te mencionaron», 23-nov-2026; ampliado el 10-dic-2026): los comentarios que todavía
+ * no viste en tus tareas (las que creaste, de las que eres responsable o apoyo) y las menciones con «@». Tocar uno
+ * abre la tarea (aunque no sea tuya, para que puedas responder) y el aviso desaparece. Sin nada nuevo, no aparece.
  * Se usa en el Panel de Sede y en Grupo → Acuerdos y tareas.
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { AtSign } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import { getMisMenciones, type Acuerdo, type Mencion, type YoSesion } from "@/app/actions/acuerdos";
 import type { Persona } from "@/lib/acuerdos";
 import { DetalleAcuerdo } from "./detalle-acuerdo";
@@ -30,16 +31,16 @@ export function AvisoMenciones({ personas, onCambio, className = "" }: { persona
 
   const enDetalle = abierto !== null ? d?.acuerdos.find((a) => a.id === abierto) ?? null : null;
   if (!d || (d.menciones.length === 0 && !enDetalle)) return null;
-  // Una línea por tarea: la mención más reciente.
+  // Una línea por tarea: el comentario más reciente.
   const porTarea = d.menciones.filter((m, i, l) => l.findIndex((x) => x.acuerdoId === m.acuerdoId) === i);
 
   return (
     <>
       {porTarea.length > 0 && (
-        <section className={`rounded-2xl border border-sky-200 bg-sky-50/60 px-4 py-3 ${className}`} aria-label="Te mencionaron">
+        <section className={`rounded-2xl border border-sky-200 bg-sky-50/60 px-4 py-3 ${className}`} aria-label="Comentarios nuevos">
           <div className="flex items-center gap-2 text-sm font-semibold text-sky-900">
-            <AtSign className="w-4 h-4" aria-hidden />
-            Te mencionaron <span className="font-normal text-sky-700">{porTarea.length}</span>
+            <MessageCircle className="w-4 h-4" aria-hidden />
+            Comentarios nuevos <span className="font-normal text-sky-700">{porTarea.length}</span>
           </div>
           <ul className="mt-2 space-y-1.5">
             {porTarea.map((m) => {
@@ -48,7 +49,7 @@ export function AvisoMenciones({ personas, onCambio, className = "" }: { persona
                 <li key={m.id}>
                   <button type="button" onClick={() => setAbierto(m.acuerdoId)}
                     className="w-full rounded-xl bg-white/80 px-3 py-2 text-left hover:bg-white focus-visible:outline-2 focus-visible:outline-primary">
-                    <div className="text-xs text-gray-500"><span className="font-medium text-gray-800">{m.por}</span> en «{a?.que ?? "una tarea"}» · {cuando(m.cuando)}</div>
+                    <div className="text-xs text-gray-500"><span className="font-medium text-gray-800">{m.por}</span> {m.mencion ? "te mencionó" : "comentó"} en «{a?.que ?? "una tarea"}» · {cuando(m.cuando)}</div>
                     {m.comentario && <div className="text-sm text-gray-800 line-clamp-2 break-words"><TextoComentario texto={m.comentario} /></div>}
                   </button>
                 </li>

@@ -144,6 +144,33 @@ export function erroresSubtarea(madre: { padreId: number | null; estado: EstadoG
 }
 
 /**
+ * Comentarios nuevos (10-dic-2026, pedido de Jahnn): cada comentario avisa a la gente de la tarea —quien la
+ * creó, el responsable y los apoyos— aunque no los mencione. Nunca a quien escribió el comentario (`autor` =
+ * todas sus claves). Sin repetir. Kelly y Juani NO reciben los de todas las tareas: solo los de las suyas.
+ */
+export function avisadosPorComentario(
+  a: { creadoPorClave: string; creadoPor: string; responsableClave: string; responsableNombre: string; apoyoClaves: readonly string[]; apoyoNombres: readonly string[] },
+  autor: readonly string[],
+): { clave: string; nombre: string }[] {
+  const gente = [
+    { clave: a.creadoPorClave, nombre: a.creadoPor },
+    { clave: a.responsableClave, nombre: a.responsableNombre },
+    ...a.apoyoClaves.map((clave, i) => ({ clave, nombre: a.apoyoNombres[i] ?? clave })),
+  ];
+  const out: { clave: string; nombre: string }[] = [];
+  for (const g of gente) {
+    if (!g.clave || autor.includes(g.clave) || out.some((o) => o.clave === g.clave)) continue;
+    out.push(g);
+  }
+  return out;
+}
+
+/** ¿El comentario menciona con «@» a esta persona? Distingue «te mencionó» de «comentó» en el aviso. */
+export function meMenciona(texto: string | null, nombre: string): boolean {
+  return !!texto && mencionesEn(texto, [{ clave: "x", nombre }]).length > 0;
+}
+
+/**
  * Menciones en comentarios (23-nov-2026): el texto guarda «@[Nombre]». Al publicar, cada nombre que coincide
  * con una persona del equipo genera un aviso «Te mencionaron».
  */

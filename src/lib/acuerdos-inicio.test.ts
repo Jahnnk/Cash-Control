@@ -22,6 +22,8 @@ describe("aviso de tareas en /inicio", () => {
     const muchas = [1, 2, 3, 4, 5].map((i) => t(i, "pendiente", `2026-12-1${i}`));
     expect(pendientesParaInicio(muchas, HOY).primeras).toHaveLength(3);
     expect(pendientesParaInicio(muchas, HOY).total).toBe(5);
-    expect(pendientesParaInicio([], HOY)).toEqual({ total: 0, vencidas: 0, primeras: [] });
+    expect(pendientesParaInicio([], HOY)).toEqual({ total: 0, vencidas: 0, primeras: [], comentarios: 0 });
+    // 10-dic-2026: los comentarios nuevos viajan aparte, aunque no haya tareas abiertas.
+    expect(pendientesParaInicio([], HOY, 2).comentarios).toBe(2);
   });
 });
