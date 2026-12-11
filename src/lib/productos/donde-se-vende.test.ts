@@ -21,3 +21,17 @@ describe("aplicarDondeSeVende", () => {
     expect(r.secciones.flatMap((s) => s.lineas.map((l) => l.ref))).toEqual(["B"]);
   });
 });
+
+describe("De temporada", () => {
+  it("con meses queda fuera de la carta impresa y en su propio bloque; fuera de temporada no se juzga", () => {
+    const [c] = aplicarDondeSeVende([item("T", "Postres", true)], [{ ref: "T", soloMostrador: false, temporada: [12] }]);
+    expect(c).toMatchObject({ enCarta: false, temporada: [12] });
+    const p = { ref: "T", nombre: "T", seccion: "Postres", origen: "Cafetería", enCarta: false, precio: 9, costoInsumos: 3, retirado: false, vendido: false, parteAtelier: 0, temporada: [12] };
+    const enMes = armarCarta([{ ...p, fueraDeTemporada: false }], new Map());
+    const fuera = armarCarta([{ ...p, fueraDeTemporada: true }], new Map());
+    expect(enMes.temporada.map((l) => l.ref)).toEqual(["T"]);
+    expect(enMes.fuera).toEqual([]);
+    expect(enMes.secciones).toEqual([]);
+    expect(fuera.temporada[0].veredicto).toBe("temporada");
+  });
+});

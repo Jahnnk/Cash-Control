@@ -111,11 +111,13 @@ export async function leerCarta(sql: Sql): Promise<CostoCarta[]> {
 }
 
 /** «Dónde se vende» (10-dic-2026). Antes de la migración: sin la tabla, nada. */
-export async function leerDondeSeVende(sql: Sql): Promise<{ ref: string; soloMostrador: boolean }[]> {
+export async function leerDondeSeVende(sql: Sql): Promise<{ ref: string; soloMostrador: boolean; temporada: number[] | null }[]> {
+  type Fila = { ref: string; soloMostrador: boolean; temporada: number[] | null };
   try {
-    return (await sql`SELECT ref, solo_mostrador AS "soloMostrador" FROM donde_se_vende`) as { ref: string; soloMostrador: boolean }[];
+    return (await sql`SELECT ref, solo_mostrador AS "soloMostrador", temporada FROM donde_se_vende`) as Fila[];
   } catch {
-    return [];
+    // Antes de la columna de temporada (11-dic-2026).
+    return ((await sql`SELECT ref, solo_mostrador AS "soloMostrador" FROM donde_se_vende`.catch(() => [])) as Fila[]).map((f) => ({ ...f, temporada: null }));
   }
 }
 

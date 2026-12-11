@@ -31,6 +31,8 @@ export type DatosFicha = {
   seccion: string | null;
   /** «Dónde se vende» (10-dic-2026): true = solo mostrador (fuera de la carta impresa). */
   soloMostrador: boolean;
+  /** De temporada (11-dic-2026): meses 1–12; null = todo el año. */
+  temporada: number[] | null;
   /** Ref en la carta de las cafeterías (null = no está en la carta). */
   cartaRef: string | null;
   /** Ref de la receta (para «Editar receta»): en la lista de costos de Atelier, o REC:<id> de las cafeterías. */
@@ -164,6 +166,7 @@ export async function getFichaProducto(pedido: Pedido): Promise<{ ok: true; fich
         origen: deAtelier ? "Atelier" : "Cafetería",
         seccion: carta?.seccion ?? null,
         soloMostrador: !!carta && (carta.enCarta === false || !carta.seccion),
+        temporada: carta?.temporada ?? null,
         cartaRef: carta?.ref ?? null,
         b2bRef,
         alcance: alc ? { publico: alc.publico, b2b: alc.b2b } : null,

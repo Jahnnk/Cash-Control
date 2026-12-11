@@ -28,6 +28,8 @@ export type ProductoCarta = {
   seccion: string | null;
   origen: string | null;
   enCarta: boolean | null;
+  /** De temporada: meses en que se vende (1–12); null = todo el año. */
+  temporada?: number[] | null;
   /** Precio de carta (S/). */
   precio: number | null;
   /** Lo que le cuesta a la cafetería: su receta, o el precio interno de Atelier / de compra. */
@@ -93,6 +95,7 @@ export async function getCarta(): Promise<{ ok: true; productos: ProductoCarta[]
         const ex = porRefExcel.get(c.ref);
         return {
           ref: c.ref, nombre: c.nombreCarta ?? c.nombre, seccion: c.seccion ?? null, origen: c.origen ?? null, enCarta: c.enCarta ?? null,
+          temporada: c.temporada ?? null,
           precio: c.precio, costo: c.costo, costoInsumos: c.costoInsumos ?? null,
           excel: ex ? { precio: ex.precio, costo: ex.costo, seccion: ex.seccion } : null,
           marca: marcaDe(cambio), actualizadoEl: cambio?.actualizadoEl ?? null, receta: cambio?.nuevo ? cambio.receta ?? null : null,
@@ -252,15 +255,19 @@ export async function guardarSeccionCarta(input: { cartaRef: string; seccion: st
 }
 
 /** «Dónde se vende» (10-dic-2026): mesa y mostrador, o solo mostrador (fuera de la carta impresa). */
-export async function guardarDondeSeVende(input: { cartaRef: string; soloMostrador: boolean }): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function guardarDondeSeVende(input: { cartaRef: string; soloMostrador: boolean; temporada?: number[] | null }): Promise<{ ok: true } | { ok: false; error: string }> {
   const role = await getSessionRole();
   if (role?.kind !== "full") return { ok: false, error: "Solo dirección." };
   const ref = typeof input?.cartaRef === "string" ? input.cartaRef.trim() : "";
   if (!ref) return { ok: false, error: "No está en la carta." };
-  const solo = input.soloMostrador === true;
+  // De temporada (11-dic-2026): meses 1–12, sin repetir; con meses = solo mostrador.
+  const meses = Array.isArray(input.temporada) ? [...new Set(input.temporada.map(Number).filter((m) => Number.isInteger(m) && m >= 1 && m <= 12))].sort((a, b) => a - b) : [];
+  if (Array.isArray(input.temporada) && meses.length === 0) return { ok: false, error: "Elige al menos un mes." };
+  const temporada = meses.length > 0 ? meses : null;
+  const solo = temporada ? true : input.soloMostrador === true;
   try {
-    await sql`INSERT INTO donde_se_vende (ref, solo_mostrador, actualizado_por) VALUES (${ref}, ${solo}, ${role.quien ?? null})
-      ON CONFLICT (ref) DO UPDATE SET solo_mostrador = EXCLUDED.solo_mostrador, actualizado_por = EXCLUDED.actualizado_por, actualizado_el = NOW()`;
+    await sql`INSERT INTO donde_se_vende (ref, solo_mostrador, temporada, actualizado_por) VALUES (${ref}, ${solo}, ${temporada}, ${role.quien ?? null})
+      ON CONFLICT (ref) DO UPDATE SET solo_mostrador = EXCLUDED.solo_mostrador, temporada = EXCLUDED.temporada, actualizado_por = EXCLUDED.actualizado_por, actualizado_el = NOW()`;
   } catch (e) {
     console.error("[guardarDondeSeVende] failed:", e);
     return { ok: false, error: "No se pudo guardar dónde se vende." };

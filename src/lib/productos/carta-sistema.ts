@@ -67,11 +67,20 @@ export function aplicarCartaSistema(excel: CostoCarta[], cambios: CambioCarta[])
  * «Dónde se vende» (10-dic-2026): la fila de donde_se_vende manda sobre lo de siempre (con sección = carta de mesa).
  * Solo mostrador = fuera de la carta impresa aunque tenga sección (el Croissant Clásico en «Bollería»).
  */
-export function aplicarDondeSeVende(items: CostoCarta[], filas: { ref: string; soloMostrador: boolean }[]): CostoCarta[] {
+export function aplicarDondeSeVende(items: CostoCarta[], filas: { ref: string; soloMostrador: boolean; temporada?: number[] | null }[]): CostoCarta[] {
   if (filas.length === 0) return items;
-  const m = new Map(filas.map((f) => [f.ref, f.soloMostrador]));
-  return items.map((i) => (m.has(i.ref) ? { ...i, enCarta: !m.get(i.ref) } : i));
+  const m = new Map(filas.map((f) => [f.ref, f]));
+  return items.map((i) => {
+    const f = m.get(i.ref);
+    if (!f) return i;
+    // De temporada = fuera de la carta impresa siempre (11-dic-2026).
+    const temporada = f.temporada && f.temporada.length > 0 ? f.temporada : null;
+    return { ...i, enCarta: temporada ? false : !f.soloMostrador, temporada };
+  });
 }
+
+/** Mes de Lima (1–12) de hoy. */
+export const mesLima = (d = new Date()) => Number(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima", month: "numeric" }).format(d));
 
 export function marcaDe(c: CambioCarta | undefined): MarcaSistema {
   return { precio: c?.precio != null, costo: c?.costo != null, seccion: !!c?.seccion, nuevo: !!c?.nuevo };

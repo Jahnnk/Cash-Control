@@ -17,6 +17,7 @@ import { AsistenteReceta } from "@/app/grupo/recetas/nueva-receta";
 import { EditorDesdeFicha } from "@/components/productos/editor-desde-ficha";
 import { ViajeProductos } from "./viaje";
 import { CartaAtelier } from "./carta-atelier";
+import { mesLima } from "@/lib/productos/carta-sistema";
 import {
   armarCarta, ORDEN_VEREDICTOS, VEREDICTOS, type ClaveVeredicto, type LineaCarta, type MenuCarta, type ProductoEnCarta,
 } from "@/lib/productos/carta-menu";
@@ -31,10 +32,13 @@ const COLOR_COSTO = { pasa: "text-red-700", "en-meta": "text-gray-700", holgado:
 /** Las tarjetas de arriba: lo que pide acción. */
 const TARJETAS: ClaveVeredicto[] = ["subir", "sacar", "costo", "impulsar"];
 
+const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic"];
+
 const aProducto = (p: ProductoCarta): ProductoEnCarta => ({
   ref: p.ref, nombre: p.nombre, seccion: p.seccion, origen: p.origen, enCarta: p.enCarta, precio: p.precio,
   costoInsumos: p.costoInsumos, retirado: p.byte.length > 0 && p.byte.every((b) => b.archivado),
   vendido: p.byte.some((b) => !b.archivado), parteAtelier: p.parteAtelier ?? 0,
+  temporada: p.temporada ?? null, fueraDeTemporada: !!p.temporada?.length && !p.temporada.includes(mesLima()),
 });
 
 /** Fonavi + Centro juntas (null) o una sede: la carta es la misma, cambian las ventas y el veredicto. */
@@ -219,6 +223,21 @@ export default function CartaPage() {
               })}
             </div>
           </div>
+
+          {carta.temporada.length > 0 && (
+            <SeccionDesplegable titulo="De temporada"
+              subtitulo="Se venden solo en sus meses y no salen en la carta impresa. Fuera de temporada no se juzgan. Se cambia en la ficha: «Dónde se vende»."
+              resumen={<span className="text-xs text-gray-500">{carta.temporada.filter((l) => !l.fueraDeTemporada).length} activos este mes · {carta.temporada.length} en total</span>}>
+              <ul className="space-y-2 max-w-2xl">
+                {carta.temporada.filter(visible).map((l) => (
+                  <div key={l.ref}>
+                    <p className="text-[11px] text-gray-500">{(l.temporada ?? []).map((m) => MESES_CORTOS[m - 1]).join(", ")}{l.fueraDeTemporada ? "" : " · activo ahora"}</p>
+                    <Linea l={l} tenue={!resaltada(l)} onAbrir={() => setFicha(l.ref)} />
+                  </div>
+                ))}
+              </ul>
+            </SeccionDesplegable>
+          )}
 
           {carta.fuera.length > 0 && (
             <SeccionDesplegable titulo="Solo mostrador"

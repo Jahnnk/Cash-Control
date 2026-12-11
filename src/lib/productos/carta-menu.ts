@@ -50,9 +50,12 @@ export type ProductoEnCarta = {
   vendido: boolean;
   /** Parte del costo que viene de productos de Atelier a precio interno (0–1): torta entera que la cafetería porciona. */
   parteAtelier: number;
+  /** De temporada (11-dic-2026): sus meses (1–12) y si hoy está fuera de ellos (no se juzga). */
+  temporada?: number[] | null;
+  fueraDeTemporada?: boolean;
 };
 
-export type ClaveVeredicto = "subir" | "sacar" | "impulsar" | "cuidar" | "mantener" | "costo" | "prueba" | "acompana" | "sin-ventas" | "sin-receta" | "esperando";
+export type ClaveVeredicto = "temporada" | "subir" | "sacar" | "impulsar" | "cuidar" | "mantener" | "costo" | "prueba" | "acompana" | "sin-ventas" | "sin-receta" | "esperando";
 
 export const VEREDICTOS: Record<ClaveVeredicto, { texto: string; tono: "verde" | "rojo" | "ambar" | "azul" | "gris" | "violeta"; ayuda: string }> = {
   subir: { texto: "Subir precio", tono: "ambar", ayuda: "Se vende bien, pero sus insumos pasan la meta. El cliente ya lo pide: aguanta una subida." },
@@ -63,6 +66,7 @@ export const VEREDICTOS: Record<ClaveVeredicto, { texto: string; tono: "verde" |
   mantener: { texto: "Mantener", tono: "verde", ayuda: "Se vende mucho y sus insumos están en la meta. Deja poco por venta porque es barato: vale por el volumen." },
   acompana: { texto: "No se juzga", tono: "gris", ayuda: "Se vende, pero la matriz no lo juzga: es un acompañamiento (huevos, humita, adicionales) o es muy nuevo (de temporada). Su % de costo sí vale." },
   prueba: { texto: "En prueba", tono: "violeta", ayuda: "Es nuevo (menos de 3 meses): todavía no se juzga." },
+  temporada: { texto: "Fuera de temporada", tono: "gris", ayuda: "Se vende solo en sus meses. Fuera de ellos no se juzga: no es «sin ventas» ni «sacar»." },
   "sin-ventas": { texto: "Sin ventas", tono: "rojo", ayuda: "Está en la carta pero no se vendió en los meses analizados. ¿Se sigue ofreciendo?" },
   "sin-receta": { texto: "Falta receta", tono: "gris", ayuda: "No tiene costo: crea o completa su receta en Recetas y costos." },
   esperando: { texto: "…", tono: "gris", ayuda: "Leyendo las ventas." },
@@ -139,7 +143,7 @@ export function armarLinea(p: ProductoEnCarta, menu: MenuCarta | null | undefine
   const sugerido = !p.costoInsumos || p.costoInsumos <= 0 ? 0
     : viaInterno ? precioPorFoodCost(p.costoInsumos, METAS.foodCostAtelierEnCarta) : cartaPorMeta(p.costoInsumos, deAtelier);
   const precioMeta = p.precio && sugerido > p.precio ? sugerido : null;
-  const veredicto = veredictoDe(frente, menu, p.vendido);
+  const veredicto = p.fueraDeTemporada ? "temporada" : veredictoDe(frente, menu, p.vendido);
   let precioSugerido: number | null = null;
   if (veredicto === "subir" && precioMeta && p.precio) {
     const riesgo = riesgoDe(p.nombre);
@@ -159,11 +163,14 @@ const pos = (s: string) => { const i = (ORDEN_CARTA as readonly string[]).indexO
  * panes, tortas enteras, bolsas de infusión) va aparte en `fuera`.
  * `menus` = undefined mientras la matriz no llega.
  */
-export function armarCarta(productos: ProductoEnCarta[], menus: Map<string, MenuCarta> | undefined): { secciones: SeccionCarta[]; fuera: LineaCarta[]; resumen: ResumenCarta } {
+export function armarCarta(productos: ProductoEnCarta[], menus: Map<string, MenuCarta> | undefined): { secciones: SeccionCarta[]; fuera: LineaCarta[]; temporada: LineaCarta[]; resumen: ResumenCarta } {
   const lineas = productos.filter((p) => !p.retirado && p.precio !== null && p.precio > 0)
     .map((p) => armarLinea(p, menus === undefined ? undefined : menus.get(p.ref) ?? null));
-  const enCarta = lineas.filter((l) => l.seccion && l.enCarta !== false);
-  const fuera = lineas.filter((l) => !(l.seccion && l.enCarta !== false)).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  // De temporada (11-dic-2026): bloque propio, fuera de la carta impresa y del mostrador de todo el año.
+  const deTemporada = (l: LineaCarta) => !!l.temporada && l.temporada.length > 0;
+  const temporada = lineas.filter(deTemporada).sort((a, b) => Number(!!a.fueraDeTemporada) - Number(!!b.fueraDeTemporada) || a.nombre.localeCompare(b.nombre, "es"));
+  const enCarta = lineas.filter((l) => !deTemporada(l) && l.seccion && l.enCarta !== false);
+  const fuera = lineas.filter((l) => !deTemporada(l) && !(l.seccion && l.enCarta !== false)).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
 
   const grupos = new Map<string, LineaCarta[]>();
   for (const l of enCarta) grupos.set(l.seccion!, [...(grupos.get(l.seccion!) ?? []), l]);
@@ -179,7 +186,7 @@ export function armarCarta(productos: ProductoEnCarta[], menus: Map<string, Menu
     costo += (l.menu.ventaMes * l.costoPct) / 100;
   }
   return {
-    secciones, fuera,
+    secciones, fuera, temporada,
     resumen: {
       productos: enCarta.length,
       costoPctVendido: venta > 0 ? r1((costo / venta) * 100) : null,
