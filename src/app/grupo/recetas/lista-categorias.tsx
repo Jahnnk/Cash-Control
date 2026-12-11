@@ -25,7 +25,7 @@ export type FilaLista = {
 export const ARCHIVADOS = "Archivados";
 /** Categorías de las recetas, tal como se guardan (las de Atelier vienen del Excel, en mayúsculas). */
 export const CATEGORIAS_ATELIER = ["PANADERÍA", "PASTELERÍA", "EMPANADAS", "Sub-recetas", "INSUMOS / SUBRECETAS", "NUEVOS / PENDIENTES"];
-export const CATEGORIAS_CAFETERIA = ["Sánguches", "Bebidas", "Desayunos", "Postres", "Adicionales", "Adicional GRAND", "Sub-recetas"];
+export const CATEGORIAS_CAFETERIA = ["Sánguches", "Bebidas", "Desayunos", "Postres", "Bollería", "Adicionales", "Adicional GRAND", "Sub-recetas"];
 const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 /** «PANADERÍA» y «Panadería» son la misma; sin categoría = «Sin categoría». */
