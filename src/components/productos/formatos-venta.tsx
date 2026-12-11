@@ -7,8 +7,7 @@
  * Datos: el viaje del producto (lib/productos/viaje-producto.ts).
  */
 
-import { useEffect, useState } from "react";
-import { getViajesProducto } from "@/app/actions/viaje-producto";
+import { useState } from "react";
 import { simularFormato, type FormatoViaje, type ViajeProducto } from "@/lib/productos/viaje-producto";
 
 const s2 = (n: number) => `S/ ${n.toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -18,24 +17,9 @@ const num = (s: string) => Number(s.replace(",", "."));
 const titulo = (f: FormatoViaje, v: ViajeProducto) =>
   f.porciones > 1 ? `Venta por porciones (${f.porciones})` : v.formatos.some((o) => o.porciones > 1) ? "Venta entera" : f.nombre;
 
-export function FormatosVenta({ refs }: { refs: (string | null)[] }) {
-  const [viaje, setViaje] = useState<ViajeProducto | null>(null);
-  const [precios, setPrecios] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    let vivo = true;
-    const buscar = new Set(refs.filter((r): r is string => !!r));
-    if (buscar.size === 0) return;
-    void getViajesProducto().then((r) => {
-      if (!vivo || !r.ok) return;
-      const v = r.viajes.find((x) => buscar.has(x.atRef) || x.formatos.some((f) => buscar.has(f.ref)));
-      if (!v) return;
-      setViaje(v);
-      setPrecios(Object.fromEntries(v.formatos.map((f) => [f.ref, String(f.cafeteria.precio)])));
-    }).catch(() => {});
-    return () => { vivo = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- se busca una vez por ficha
-  }, [refs.join("|")]);
+export function FormatosVenta({ viaje }: { viaje: ViajeProducto | null }) {
+  const [precios, setPrecios] = useState<Record<string, string>>(() =>
+    Object.fromEntries((viaje?.formatos ?? []).map((f) => [f.ref, String(f.cafeteria.precio)])));
 
   if (!viaje || viaje.formatos.length === 0) return null;
   const filas = viaje.formatos.map((f) => {

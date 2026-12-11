@@ -107,7 +107,7 @@ export function FichaProducto({ cartaRef = null, recetaRef = null, nombreByte = 
                     onVolverAlExcel={() => setVuelta((v) => v + 1)} />
                 )}
                 {/* Entera o por porciones, con simulador (11-dic-2026). Solo si el producto viaja de Atelier a la cafetería. */}
-                <FormatosVenta refs={[ficha.cartaRef, ficha.b2bRef]} />
+                <FormatosVenta key={ficha.viaje?.atRef ?? "-"} viaje={ficha.viaje} />
                 {ficha.alcance?.publico !== false && <Matriz f={ficha} menu={menu} error={errorMenu} />}
                 <Receta f={ficha} />
               </>

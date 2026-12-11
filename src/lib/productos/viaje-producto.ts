@@ -158,3 +158,24 @@ export function simularFormato(f: FormatoViaje, precio: number): ResultadoFormat
   const fc = venta > 0 ? costo / venta : 0;
   return { venta, costo, gana: r2(venta - costo), margen: 1 - fc, foodCost: fc, ganaGrupo: r2(venta - f.grupo.costo * f.porciones) };
 }
+
+/**
+ * Los viajes a partir de lo que ya se leyó (11-dic-2026): la ficha lee lo mismo y arma el suyo sin otra consulta.
+ * insumos de Atelier = el de la carta (también lo creado en el sistema, AT-S00x) o el de su receta.
+ */
+export function viajesDesdeCatalogos(carta: CostoCarta[], cafe: { recetas: RecetaSistema[]; efectivo: CostoPreparacion[] }, atelier: CostoPreparacion[]): ViajeProducto[] {
+  const insCarta = new Map(carta.filter((c) => c.ref.startsWith("AT-") && (c.costoInsumos ?? 0) > 0).map((c) => [c.ref, c.costoInsumos!]));
+  const insReceta = new Map<string, number>();
+  const nombres = new Map<string, string>();
+  for (const i of atelier) {
+    if (i.tipo === "insumo") continue;
+    const ref = i.reemplaza ?? i.ref;
+    if (i.costo > 0) insReceta.set(ref, i.costo);
+    nombres.set(ref, i.nombre);
+  }
+  return armarViajes({
+    carta, recetas: cafe.recetas, cafeteria: cafe.efectivo,
+    insumosAtelier: (ref) => insCarta.get(ref) ?? insReceta.get(ref) ?? null,
+    nombreAtelier: (ref) => nombres.get(ref) ?? null,
+  });
+}
