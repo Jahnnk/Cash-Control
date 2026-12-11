@@ -3,11 +3,13 @@
 /**
  * Ficha → «¿Entera o por porciones?» (pedido de Jahnn, 11-dic-2026). Lo que deja UNA unidad de Atelier en la
  * cafetería según cómo se venda (entera a S/ 85 o en 8 porciones a S/ 12), con ganancia bruta, margen y food cost.
- * Se puede escribir otro precio para simular (no se guarda: el precio se cambia en la ruta de precios).
+ * Dos usos (11-dic-2026): simular (escribir otro precio: no se guarda) y, si se decide, «Fijar en la carta»
+ * (cambia el precio de carta de ese formato, con confirmación).
  * Datos: el viaje del producto (lib/productos/viaje-producto.ts).
  */
 
 import { useState } from "react";
+import { guardarPrecioVenta } from "@/app/actions/carta";
 import { simularFormato, type FormatoViaje, type ViajeProducto } from "@/lib/productos/viaje-producto";
 
 const s2 = (n: number) => `S/ ${n.toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -17,15 +19,40 @@ const num = (s: string) => Number(s.replace(",", "."));
 const titulo = (f: FormatoViaje, v: ViajeProducto) =>
   f.porciones > 1 ? `Venta por porciones (${f.porciones})` : v.formatos.some((o) => o.porciones > 1) ? "Venta entera" : f.nombre;
 
-export function FormatosVenta({ viaje }: { viaje: ViajeProducto | null }) {
+export function FormatosVenta({ viaje, puedeGuardar = false, onGuardado }: {
+  viaje: ViajeProducto | null;
+  /** Solo dirección puede fijar el precio. */
+  puedeGuardar?: boolean;
+  /** Se fijó un precio de carta (la ficha actualiza su ruta si es el mismo producto). */
+  onGuardado?: (ref: string, precio: number) => void;
+}) {
   const [precios, setPrecios] = useState<Record<string, string>>(() =>
     Object.fromEntries((viaje?.formatos ?? []).map((f) => [f.ref, String(f.cafeteria.precio)])));
+  // El precio que está en la carta (cambia al fijar uno nuevo).
+  const [base, setBase] = useState<Record<string, number>>(() =>
+    Object.fromEntries((viaje?.formatos ?? []).map((f) => [f.ref, f.cafeteria.precio])));
+  const [ocupado, setOcupado] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<{ ref: string; texto: string; ok: boolean } | null>(null);
+
+  async function fijar(f: FormatoViaje, nombre: string, precio: number) {
+    const antes = base[f.ref] ?? f.cafeteria.precio;
+    if (!window.confirm(`¿Cambiar el precio de carta de «${nombre}» de ${s2(antes)} a ${s2(precio)}? Se guarda y reemplaza el precio en la carta.`)) return;
+    setOcupado(f.ref); setAviso(null);
+    const r = await guardarPrecioVenta({ campo: "carta", cartaRef: f.ref, precio });
+    setOcupado(null);
+    if (!r.ok) { setAviso({ ref: f.ref, texto: r.error, ok: false }); return; }
+    setBase((b) => ({ ...b, [f.ref]: precio }));
+    setPrecios((x) => ({ ...x, [f.ref]: String(precio) }));
+    setAviso({ ref: f.ref, texto: `Guardado: ahora ${s2(precio)} en la carta.`, ok: true });
+    onGuardado?.(f.ref, precio);
+  }
 
   if (!viaje || viaje.formatos.length === 0) return null;
   const filas = viaje.formatos.map((f) => {
     const p = num(precios[f.ref] ?? "");
-    const precio = p > 0 ? p : f.cafeteria.precio;
-    return { f, precio, simulado: precio !== f.cafeteria.precio, hoy: simularFormato(f, f.cafeteria.precio), r: simularFormato(f, precio) };
+    const actual = base[f.ref] ?? f.cafeteria.precio;
+    const precio = p > 0 ? p : actual;
+    return { f, precio, actual, simulado: Math.abs(precio - actual) > 1e-9, hoy: simularFormato(f, actual), r: simularFormato(f, precio) };
   });
   const mejor = filas.length > 1 ? filas.reduce((a, b) => (b.r.gana > a.r.gana ? b : a)) : null;
 
@@ -35,11 +62,11 @@ export function FormatosVenta({ viaje }: { viaje: ViajeProducto | null }) {
         <h3 className="text-sm font-semibold text-gray-900">¿Cómo deja más? Una unidad de Atelier en la cafetería</h3>
         <p className="text-xs text-gray-500">
           {viaje.atelier ? <>Atelier la vende a <b className="text-gray-700">{s2(viaje.atelier.precio)}</b>. </> : null}
-          Costo = lo que paga la cafetería más lo que le agrega. Escribe otro precio para simular: no se guarda.
+          Costo = lo que paga la cafetería más lo que le agrega. Escribe otro precio para simular: no se guarda hasta que tocas «Fijar en la carta».
         </p>
       </div>
       <div className={`grid gap-3 ${filas.length > 1 ? "sm:grid-cols-2" : ""}`}>
-        {filas.map(({ f, precio, simulado, hoy, r }) => {
+        {filas.map(({ f, precio, actual, simulado, hoy, r }) => {
           const pasa = r.foodCost > f.metaCafeteria + 1e-9;
           const dif = (a: number, b: number, fmt: (n: number) => string) => (simulado && Math.abs(a - b) > 1e-9 ? <span className={`ml-1 text-xs ${a > b ? "text-emerald-700" : "text-red-700"}`}>({a > b ? "+" : "−"}{fmt(Math.abs(a - b))})</span> : null);
           return (
@@ -53,8 +80,11 @@ export function FormatosVenta({ viaje }: { viaje: ViajeProducto | null }) {
                 <input inputMode="decimal" value={precios[f.ref] ?? ""} onChange={(e) => setPrecios((x) => ({ ...x, [f.ref]: e.target.value }))}
                   aria-label={`Simular precio de ${titulo(f, viaje)}`}
                   className={`w-20 rounded-lg border px-2 py-1 text-sm tabular-nums ${simulado ? "border-amber-400 bg-amber-50" : "border-gray-300"}`} />
-                {simulado && <button type="button" onClick={() => setPrecios((x) => ({ ...x, [f.ref]: String(f.cafeteria.precio) }))} className="text-primary underline decoration-dotted">volver a {s2(f.cafeteria.precio)}</button>}
+                {simulado && <button type="button" onClick={() => setPrecios((x) => ({ ...x, [f.ref]: String(actual) }))} className="text-primary underline decoration-dotted">volver a {s2(actual)}</button>}
               </label>
+              {simulado && (
+                <p className="text-[11px] text-amber-700">Simulación: en la carta sigue a {s2(actual)}.</p>
+              )}
               <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-sm">
                 <dt className="text-gray-500">Venta{f.porciones > 1 ? ` (${f.porciones} × ${s2(precio)})` : ""}</dt>
                 <dd className="text-right font-semibold tabular-nums text-gray-900">{s2(r.venta)}{dif(r.venta, hoy.venta, s2)}</dd>
@@ -69,6 +99,13 @@ export function FormatosVenta({ viaje }: { viaje: ViajeProducto | null }) {
                 <dt className="text-gray-500">Grupo (Atelier + cafetería)</dt>
                 <dd className="text-right tabular-nums text-gray-700">{s2(r.ganaGrupo)}{dif(r.ganaGrupo, hoy.ganaGrupo, s2)}</dd>
               </dl>
+              {simulado && puedeGuardar && (
+                <button type="button" disabled={ocupado !== null} onClick={() => void fijar(f, titulo(f, viaje), precio)}
+                  className="w-full rounded-lg bg-primary px-3 py-2 text-sm font-medium text-white hover:bg-primary-light disabled:opacity-50">
+                  {ocupado === f.ref ? "Guardando…" : `Fijar ${s2(precio)} en la carta`}
+                </button>
+              )}
+              {aviso?.ref === f.ref && <p className={`text-xs ${aviso.ok ? "text-emerald-700" : "text-red-700"}`}>{aviso.texto}</p>}
             </div>
           );
         })}
