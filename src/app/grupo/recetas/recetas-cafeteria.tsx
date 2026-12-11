@@ -113,6 +113,8 @@ export function RecetasCafeteria({ abiertaDesdeInicio = false }: { abiertaDesdeI
             <div className="text-sm text-gray-900 flex flex-wrap items-center gap-x-2 gap-y-1">
               <button type="button" onClick={() => abrir(i)} title="Abrir" className="text-left hover:text-primary hover:underline">{i.nombre}</button>
               {carta && <Pastilla tono="marca">en la carta{carta.nombre !== i.nombre ? `: ${carta.nombre}` : ""}</Pastilla>}
+              {/* Producto sin carta = en prueba (11-dic-2026): se ajusta la receta y, cuando sale, «Va a la carta». */}
+              {!carta && i.tipo === "producto" && !/^(sub-recetas|adicional grand|adicionales)$/i.test(i.categoria ?? "") && <Pastilla>en prueba · aún no en la carta</Pastilla>}
               {revisar.length > 0 && <Pastilla tono="ambar">revisar</Pastilla>}
             </div>
             <div className="text-[11px] text-gray-500">

@@ -195,12 +195,14 @@ export async function guardarReceta(input: RecetaInput): Promise<{ ok: true; ref
   }
   const reemplaza = input.reemplaza && reemplazables.has(input.reemplaza) ? input.reemplaza : null;
   const nombre = input.nombre.trim();
+  // Categoría escrita a mano (11-dic-2026: se puede crear una nueva, como «Bollería»).
+  const categoria = typeof input.categoria === "string" && input.categoria.trim() ? input.categoria.replace(/\s+/g, " ").trim().slice(0, 60) : null;
   const json = JSON.stringify(detalle);
   try {
     if (input.id === null) {
       const rows = (await sql`
         INSERT INTO recetas_sistema (business_id, nombre, tipo, categoria, detalle, reemplaza_ref, actualizado_por)
-        VALUES (${bId}, ${nombre}, ${input.tipo}, ${input.categoria}, ${json}::jsonb, ${reemplaza}, ${autor})
+        VALUES (${bId}, ${nombre}, ${input.tipo}, ${categoria}, ${json}::jsonb, ${reemplaza}, ${autor})
         RETURNING id
       `) as { id: number }[];
       revalidatePath("/grupo/recetas");
@@ -208,7 +210,7 @@ export async function guardarReceta(input: RecetaInput): Promise<{ ok: true; ref
     }
     const rows = (await sql`
       UPDATE recetas_sistema
-      SET nombre = ${nombre}, tipo = ${input.tipo}, categoria = ${input.categoria}, detalle = ${json}::jsonb,
+      SET nombre = ${nombre}, tipo = ${input.tipo}, categoria = ${categoria}, detalle = ${json}::jsonb,
           -- Una receta de cafetería sin producto en la carta puede ponerse en la carta después (29-nov-2026); un enlace
           -- que ya existe no se cambia.
           reemplaza_ref = COALESCE(reemplaza_ref, ${bId === CAFETERIAS ? reemplaza : null}),

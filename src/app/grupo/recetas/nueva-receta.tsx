@@ -385,12 +385,10 @@ function PasoIngredientes(p: {
         {p.clase === "atelier" && (
           <label className="block">
             <span className={etiqueta}>Categoría</span>
-            <select value={p.categoria} onChange={(e) => p.setCategoria(e.target.value)} className={`${campo} bg-white`}>
-              <option value="">Elige…</option>
-              {[...new Set([...CATEGORIAS_ATELIER.filter((c) => c !== "Sub-recetas"), ...(p.categoria ? [p.categoria] : [])])].map((c) => (
-                <option key={c} value={c}>{etiquetaCategoria(c)}</option>
-              ))}
-            </select>
+            <input list="categorias-atelier" value={p.categoria} onChange={(e) => p.setCategoria(e.target.value)} placeholder="Elige o escribe una nueva" className={`${campo} bg-white`} />
+            <datalist id="categorias-atelier">
+              {CATEGORIAS_ATELIER.filter((c) => c !== "Sub-recetas").map((c) => <option key={c} value={c}>{etiquetaCategoria(c)}</option>)}
+            </datalist>
           </label>
         )}
         {p.clase !== "sub" && (

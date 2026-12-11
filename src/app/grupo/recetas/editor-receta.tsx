@@ -337,13 +337,12 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
           {/* Categoría en la lista de recetas: se puede elegir o cambiar en toda receta (30-nov-2026). */}
           <label className="block max-w-xs">
             <span className="text-[11px] uppercase tracking-wide text-gray-500">Categoría de la receta</span>
-            <select value={categoriaNueva} onChange={(e) => setCategoriaNueva(e.target.value)}
-              className="mt-1 w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white">
-              <option value="">Elige…</option>
-              {[...new Set([...(sede === "cafeterias" ? CATEGORIAS_CAFETERIA : CATEGORIAS_ATELIER), ...(categoriaNueva ? [categoriaNueva] : [])])].map((c) => (
-                <option key={c} value={c}>{etiquetaCategoria(c)}</option>
-              ))}
-            </select>
+            {/* Elegir de la lista o escribir una nueva (11-dic-2026: «Bollería» para los croissants). */}
+            <input list="categorias-receta" value={categoriaNueva} onChange={(e) => setCategoriaNueva(e.target.value)} placeholder="Elige o escribe una nueva"
+              className="mt-1 w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white" />
+            <datalist id="categorias-receta">
+              {(sede === "cafeterias" ? CATEGORIAS_CAFETERIA : CATEGORIAS_ATELIER).map((c) => <option key={c} value={c}>{etiquetaCategoria(c)}</option>)}
+            </datalist>
           </label>
 
           {sinCarta && tipo === "producto" && (
