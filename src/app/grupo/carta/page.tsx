@@ -18,6 +18,7 @@ import { EditorDesdeFicha } from "@/components/productos/editor-desde-ficha";
 import { ViajeProductos } from "./viaje";
 import { CartaAtelier } from "./carta-atelier";
 import { BuscadorProducto } from "@/app/grupo/productos/buscador-producto";
+import { VentasDeLaCarta } from "@/app/grupo/productos/grupo-productos-client";
 import { mesLima } from "@/lib/productos/carta-sistema";
 import {
   armarCarta, ORDEN_VEREDICTOS, VEREDICTOS, type ClaveVeredicto, type LineaCarta, type MenuCarta, type ProductoEnCarta,
@@ -281,6 +282,15 @@ export default function CartaPage() {
             «Por semana» es de la sede elegida (o las dos juntas). El veredicto junta el costo con cómo se vende frente al resto de la carta de esa sede, desde abril.
           </p>
         </>
+      )}
+
+      {/* Fase 2 (11-dic-2026): las ventas de cada carta, plegadas. Las mismas de Grupo → Productos. */}
+      {(vista === "carta" || vista === "atelier") && (
+        <SeccionDesplegable key={vista} titulo={vista === "atelier" ? "Ventas de Atelier" : "Ventas de las cafeterías"}
+          subtitulo="De los reportes de rotación de Byte: el mes, qué sacar y los últimos 3 meses."
+          resumen={<span className="text-xs text-gray-500">El mes · Qué sacar · Últimos 3 meses</span>}>
+          <VentasDeLaCarta lado={vista === "atelier" ? "atelier" : "cafeterias"} />
+        </SeccionDesplegable>
       )}
 
       {ficha && (
