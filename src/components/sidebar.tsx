@@ -94,7 +94,8 @@ const SEDE = (atelier: boolean): NavSeccion[] => [
 export const MENU: Record<ScopeKey, NavSeccion[]> = {
   grupo: [
     { titulo: null, items: [I.dashboard, I.reportes] },
-    { titulo: "Dirección", items: [I.direccion, I.productos, I.carta, I.presupuesto, I.preciosCompra, I.vales] },
+    // Productos vive dentro de La carta desde el 11-dic-2026 (buscador, ventas por carta, «Ventas y datos»).
+    { titulo: "Dirección", items: [I.direccion, I.carta, I.presupuesto, I.preciosCompra, I.vales] },
     // Highlight y Supervisiones viven dentro de Acuerdos y tareas desde el 8-dic-2026 (pedido de Jahnn).
     { titulo: "Equipo", items: [I.acuerdos, I.incentivos] },
     { titulo: "Datos", items: [I.insumos, I.recetas, I.porDefinir] },

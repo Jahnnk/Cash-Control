@@ -18,7 +18,7 @@ import { EditorDesdeFicha } from "@/components/productos/editor-desde-ficha";
 import { ViajeProductos } from "./viaje";
 import { CartaAtelier } from "./carta-atelier";
 import { BuscadorProducto } from "@/app/grupo/productos/buscador-producto";
-import { VentasDeLaCarta } from "@/app/grupo/productos/grupo-productos-client";
+import { VentasDeLaCarta, VentasYDatos } from "@/app/grupo/productos/grupo-productos-client";
 import { mesLima } from "@/lib/productos/carta-sistema";
 import {
   armarCarta, ORDEN_VEREDICTOS, VEREDICTOS, type ClaveVeredicto, type LineaCarta, type MenuCarta, type ProductoEnCarta,
@@ -58,7 +58,12 @@ export default function CartaPage() {
   const [q, setQ] = useState("");
   const [sede, setSede] = useState<"0" | "2" | "3">("0");
   /** La carta con su veredicto, o el viaje de lo que hace Atelier (10-dic-2026). */
-  const [vista, setVista] = useState<"carta" | "atelier" | "viaje">("carta");
+  const [vista, setVista] = useState<"carta" | "atelier" | "viaje" | "datos">("carta");
+  // /grupo/productos redirige aquí con ?vista=datos (el menú Productos se quitó el 11-dic-2026).
+  useEffect(() => {
+    const v = new URLSearchParams(window.location.search).get("vista");
+    if (v === "datos" || v === "atelier" || v === "viaje") void Promise.resolve().then(() => setVista(v));
+  }, []);
   const [ficha, setFicha] = useState<string | null>(null);
   const [aviso, setAviso] = useState<{ tono: "ok" | "error"; texto: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -143,7 +148,7 @@ export default function CartaPage() {
       {/* Fase 1 de unir Productos a La carta (11-dic-2026): buscar cualquier producto vendido, esté o no en la carta. */}
       <BuscadorProducto month={new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" }).slice(0, 7)} />
 
-      <Segmentado opciones={[{ valor: "carta" as const, etiqueta: "Cafeterías" }, { valor: "atelier" as const, etiqueta: "Atelier" }, { valor: "viaje" as const, etiqueta: "Viaje del producto" }]} valor={vista} onChange={setVista} />
+      <Segmentado opciones={[{ valor: "carta" as const, etiqueta: "Cafeterías" }, { valor: "atelier" as const, etiqueta: "Atelier" }, { valor: "viaje" as const, etiqueta: "Viaje del producto" }, { valor: "datos" as const, etiqueta: "Ventas y datos" }]} valor={vista} onChange={setVista} />
 
       {alta === "asistente" && <AsistenteReceta onCerrar={() => setAlta(null)} onCafeteria={() => setAlta("cafeteria")} />}
       {alta === "cafeteria" && (
@@ -156,6 +161,7 @@ export default function CartaPage() {
 
       {vista === "viaje" && <ViajeProductos onAbrir={setFicha} />}
       {vista === "atelier" && <CartaAtelier />}
+      {vista === "datos" && <VentasYDatos />}
 
       {vista === "carta" && error && <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
       {vista === "carta" && !carta && !error && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="w-4 h-4 animate-spin" /> Leyendo la carta…</p>}

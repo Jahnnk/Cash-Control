@@ -12,8 +12,8 @@ export const TITULO_TIPO: Record<TipoReporteByte, string> = { ventas: "Reporte d
 /** Dónde se sube cada reporte: el de ventas en el Dashboard de Grupo, los de rotación en Grupo → Productos. */
 const PUERTA: Record<TipoReporteByte, { href: string; lugar: string }> = {
   ventas: { href: "/grupo/dashboard", lugar: "el Dashboard" },
-  mayor: { href: "/grupo/productos", lugar: "Productos" },
-  menor: { href: "/grupo/productos", lugar: "Productos" },
+  mayor: { href: "/grupo/carta?vista=datos", lugar: "La carta → Ventas y datos" },
+  menor: { href: "/grupo/carta?vista=datos", lugar: "La carta → Ventas y datos" },
 };
 
 /** El título de la ventana según los reportes que acepta. */

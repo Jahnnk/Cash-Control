@@ -106,7 +106,7 @@ export function GrupoProductosClient({ sedeFija = null }: { sedeFija?: number | 
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold text-gray-900 tracking-tight">Productos</h1>
           {sedeFija !== null && (
-            <Link href="/grupo/productos" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline mt-1">
+            <Link href="/grupo/carta" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline mt-1">
               Ver las 3 sedes y los reportes de rotación <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           )}
@@ -454,6 +454,56 @@ export function VentasDeLaCarta({ lado }: { lado: "cafeterias" | "atelier" }) {
       {pestana === "mes" && <PestanaMes key={`m-${month}`} month={month} sede={sede} onSede={lado === "atelier" ? null : setSede} onMes={setMonth} onCanal={setCanal} soloSedes={soloSedes} />}
       {pestana === "sacar" && <QueSacarPestana key={`q-${month}`} month={month} solo={lado} />}
       {pestana === "trimestre" && <PestanaTrimestre key={`t-${month}-${sede}`} month={month} sede={sede} onSede={lado === "atelier" ? null : setSede} onCanal={setCanal} soloSedes={soloSedes} />}
+    </div>
+  );
+}
+
+/**
+ * Fase 3 de unir Productos a La carta (11-dic-2026): «Ventas y datos». Subir la rotación de Byte, qué fechas hay
+ * cargadas, el comparativo por sedes y categorías, el cruce Atelier → cafeterías y los reportes de rotación.
+ */
+export function VentasYDatos() {
+  const [month, setMonth] = useState(currentMonth());
+  const [version, setVersion] = useState(0);
+  const [importar, setImportar] = useState<{ periodos: PeriodoCargado[] } | null>(null);
+  const [abriendo, setAbriendo] = useState(false);
+  async function abrirImportador() {
+    setAbriendo(true);
+    const r = await getCoberturaRotacion(6);
+    setAbriendo(false);
+    setImportar({ periodos: r.ok ? r.periodos : [] });
+  }
+  return (
+    <div className="space-y-5 min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-gray-500">Los reportes de rotación de Byte que alimentan las ventas de cada carta.</p>
+        <div className="flex gap-2">
+          <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Mes"
+            className="min-w-0 border border-gray-200 rounded-xl px-3 py-2 text-sm bg-white" />
+          <button type="button" onClick={abrirImportador} disabled={abriendo}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-primary hover:bg-primary-light rounded-xl disabled:opacity-60 whitespace-nowrap">
+            {abriendo ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />} Subir rotación de Byte
+          </button>
+        </div>
+      </div>
+      <DatosCargados version={version} soloSede={null} />
+      <ComparativoCategorias key={`cmp-${version}-${month}`} month={month} />
+      <CruceAtelier key={`cruce-${version}-${month}`} month={month} />
+      <SeccionReportesRotacion version={version} onImportado={() => setVersion((v) => v + 1)} />
+      {importar && (
+        <ImportarReportesModal sedeInicial={2} periodos={importar.periodos} tipos={REPORTES_DE_PRODUCTOS}
+          onClose={() => setImportar(null)} onImportado={() => setVersion((v) => v + 1)} />
+      )}
+    </div>
+  );
+}
+
+function SeccionReportesRotacion({ version, onImportado }: { version: number; onImportado: () => void }) {
+  return (
+    <div className="space-y-5">
+      <h2 className="text-sm font-semibold text-gray-900">Reportes de rotación cargados</h2>
+      <CargasByte key={`c-${version}`} onImportado={onImportado} />
+      <ControlCargasProductos />
     </div>
   );
 }
