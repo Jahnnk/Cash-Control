@@ -17,6 +17,7 @@ import { AsistenteReceta } from "@/app/grupo/recetas/nueva-receta";
 import { EditorDesdeFicha } from "@/components/productos/editor-desde-ficha";
 import { ViajeProductos } from "./viaje";
 import { CartaAtelier } from "./carta-atelier";
+import { BuscadorProducto } from "@/app/grupo/productos/buscador-producto";
 import { mesLima } from "@/lib/productos/carta-sistema";
 import {
   armarCarta, ORDEN_VEREDICTOS, VEREDICTOS, type ClaveVeredicto, type LineaCarta, type MenuCarta, type ProductoEnCarta,
@@ -137,6 +138,9 @@ export default function CartaPage() {
           </button>
         </div>
       </div>
+
+      {/* Fase 1 de unir Productos a La carta (11-dic-2026): buscar cualquier producto vendido, esté o no en la carta. */}
+      <BuscadorProducto month={new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" }).slice(0, 7)} />
 
       <Segmentado opciones={[{ valor: "carta" as const, etiqueta: "Cafeterías" }, { valor: "atelier" as const, etiqueta: "Atelier" }, { valor: "viaje" as const, etiqueta: "Viaje del producto" }]} valor={vista} onChange={setVista} />
 
