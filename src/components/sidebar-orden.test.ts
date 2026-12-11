@@ -8,18 +8,18 @@ import { MENU, navPara } from "./sidebar";
 const segmentos = (s: Parameters<typeof navPara>[0]) => navPara(s).map((i) => i.segment);
 
 describe("menú lateral", () => {
-  it("Grupo: Reportes justo debajo de Dashboard y Productos justo debajo de Sistema de Dirección (pedidos de Jahnn)", () => {
+  it("Grupo: Reportes justo debajo de Dashboard y La carta justo debajo de Sistema de Dirección (Productos vive en La carta, 11-dic-2026)", () => {
     const g = segmentos("grupo");
-    expect(g.slice(0, 4)).toEqual(["dashboard", "reportes", "direccion", "productos"]);
+    expect(g.slice(0, 4)).toEqual(["dashboard", "reportes", "direccion", "carta"]);
   });
 
   it("Grupo agrupa por para qué se entra y no pierde ninguna pantalla", () => {
     expect(MENU.grupo.map((s) => s.titulo)).toEqual([null, "Dirección", "Equipo", "Datos"]);
     const g = segmentos("grupo");
-    for (const s of ["dashboard", "reportes", "direccion", "productos", "carta", "presupuesto", "precios-compra", "vales", "acuerdos", "incentivos", "insumos", "recetas", "por-definir", "configuracion"]) {
+    for (const s of ["dashboard", "reportes", "direccion", "carta", "presupuesto", "precios-compra", "vales", "acuerdos", "incentivos", "insumos", "recetas", "por-definir", "configuracion"]) {
       expect(g.filter((x) => x === s), s).toHaveLength(1);
     }
-    expect(g).toHaveLength(14);
+    expect(g).toHaveLength(13);
   });
 
   it("las sedes: lo principal arriba y Configuración al final; solo Atelier tiene Clientes y lo de antes va en Datos", () => {
