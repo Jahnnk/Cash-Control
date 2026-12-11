@@ -210,7 +210,7 @@ export function RutaPreciosAtelier({ costo, interno, carta, b2b, editables, onGu
 }) {
   const ed = (c: CampoPrecio) => (editables?.[c] && onGuardar ? { campo: c, onGuardar } : {});
   const metaSede = 1 - METAS.foodCostAtelierEnCarta;
-  // «Jugar con los precios» (pedido de Jahnn, 26-nov-2026): se escribe un precio y se ven la utilidad, el margen
+  // «Simulador de precios» (pedido de Jahnn, 26-nov-2026): se escribe un precio y se ven la utilidad, el margen
   // y el food cost al instante. No se guarda nada salvo que se toque «Guardar» en ese precio.
   const [sim, setSim] = useState<Record<CampoPrecio, string> | null>(null);
   const [verPublico, setVerPublico] = useState(alcance ? alcance.publico : alPublico);
@@ -247,7 +247,7 @@ export function RutaPreciosAtelier({ costo, interno, carta, b2b, editables, onGu
             <button type="button" onClick={() => setSim(null)} className="text-[11px] font-medium text-gray-600 underline decoration-dotted">Volver a los precios de hoy</button>
           ) : (
             <button type="button" onClick={empezar} className="inline-flex items-center gap-1 rounded-lg border border-primary/40 bg-white px-2 py-0.5 text-[11px] font-medium text-primary hover:bg-primary-50">
-              <SlidersHorizontal className="h-3 w-3" /> Jugar con los precios
+              <SlidersHorizontal className="h-3 w-3" /> Simulador de precios
             </button>
           )}
         </div>
@@ -351,7 +351,7 @@ function FilaGrand({ titulo, costo, precio, meta, etiqueta = "GRAND · costo" }:
 
 /**
  * Producto que se prepara en la cafetería: costo → público, con lo que gana la sede, su margen y el food cost.
- * También con «Jugar con los precios» (27-nov-2026). `meta` = margen meta de la sede (por defecto, cocina propia).
+ * También con «Simulador de precios» (27-nov-2026). `meta` = margen meta de la sede (por defecto, cocina propia).
  * Con `grand`, una segunda fila: la bebida GRAND entera (costo de la bebida + lo extra, precio + recargo).
  */
 export function RutaPreciosCafeteria({ costo, carta, onGuardar, meta = 1 - METAS.foodCostCafeteria, grand, llevar, avisoSinCarta = false }: {
@@ -375,7 +375,7 @@ export function RutaPreciosCafeteria({ costo, carta, onGuardar, meta = 1 - METAS
           <button type="button" onClick={() => setSim(null)} className="text-[11px] font-medium text-gray-600 underline decoration-dotted">Volver a los precios de hoy</button>
         ) : (
           <button type="button" onClick={empezar} className="inline-flex items-center gap-1 rounded-lg border border-primary/40 bg-white px-2 py-0.5 text-[11px] font-medium text-primary hover:bg-primary-50">
-            <SlidersHorizontal className="h-3 w-3" /> Jugar con los precios
+            <SlidersHorizontal className="h-3 w-3" /> Simulador de precios
           </button>
         )}
       </div>

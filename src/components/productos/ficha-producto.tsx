@@ -18,6 +18,7 @@ import { guardarAlcanceVenta, guardarDondeSeVende, guardarPrecioVenta, guardarSe
 import { sugeridoCafeteria, sugeridosAtelier } from "@/lib/precios-sugeridos";
 import { CUADRANTES, type Cuadrante } from "@/lib/productos/matriz-carta";
 import { Pastilla, Segmentado } from "@/components/productos/ui";
+import { FormatosVenta } from "./formatos-venta";
 import { EditorDesdeFicha } from "@/components/productos/editor-desde-ficha";
 
 const soles = (n: number) => `S/ ${n.toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -105,6 +106,8 @@ export function FichaProducto({ cartaRef = null, recetaRef = null, nombreByte = 
                   <EnLaCarta f={ficha} onSeccion={(seccion) => setFicha((f) => f && { ...f, seccion, cambiadoAqui: f.cambiadoAqui || (!!f.excel && f.excel.seccion !== seccion) })}
                     onVolverAlExcel={() => setVuelta((v) => v + 1)} />
                 )}
+                {/* Entera o por porciones, con simulador (11-dic-2026). Solo si el producto viaja de Atelier a la cafetería. */}
+                <FormatosVenta refs={[ficha.cartaRef, ficha.b2bRef]} />
                 {ficha.alcance?.publico !== false && <Matriz f={ficha} menu={menu} error={errorMenu} />}
                 <Receta f={ficha} />
               </>

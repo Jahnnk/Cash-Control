@@ -146,3 +146,15 @@ export function armarViajes(d: DatosViaje): ViajeProducto[] {
     .map((v) => ({ ...v, formatos: v.formatos.sort((a, b) => a.porciones - b.porciones || a.nombre.localeCompare(b.nombre, "es")) }))
     .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
 }
+
+/**
+ * Lo que deja UNA unidad de Atelier según cómo la venda la cafetería (pedido de Jahnn, 11-dic-2026: «entera a
+ * S/ 85 o en 8 porciones a S/ 12»). `precio` = el de una venta (la entera, o una porción) para simular.
+ */
+export type ResultadoFormato = { venta: number; costo: number; gana: number; margen: number; foodCost: number; ganaGrupo: number };
+export function simularFormato(f: FormatoViaje, precio: number): ResultadoFormato {
+  const venta = r2(precio * f.porciones);
+  const costo = r2(f.cafeteria.costo * f.porciones);
+  const fc = venta > 0 ? costo / venta : 0;
+  return { venta, costo, gana: r2(venta - costo), margen: 1 - fc, foodCost: fc, ganaGrupo: r2(venta - f.grupo.costo * f.porciones) };
+}

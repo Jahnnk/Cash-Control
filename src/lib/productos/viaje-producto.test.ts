@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { armarViajes, type DatosViaje } from "./viaje-producto";
+import { armarViajes, type DatosViaje, simularFormato } from "./viaje-producto";
 import type { CostoCarta } from "@/lib/productos/costos-carta";
 import type { CostoPreparacion } from "@/lib/costos-preparaciones";
 import type { RecetaSistema } from "@/lib/recetas";
@@ -69,5 +69,18 @@ describe("armarViajes", () => {
   it("sin insumos de Atelier conocidos, su paso queda vacío", () => {
     const v = armarViajes({ ...datos, insumosAtelier: () => null });
     expect(v.find((x) => x.atRef === "AT-1")!.atelier).toBeNull();
+  });
+});
+
+describe("simularFormato", () => {
+  // Torta inventada: la cafetería la paga 40 y le agrega 8 → 48 por torta (6 por porción, 8 porciones).
+  const base = { ref: "X", nombre: "X", seccion: null, compra: 5, agrega: 1, porUnidadAtelier: 0, metaCafeteria: 0.55 };
+  const porcion = { ...base, porciones: 8, cafeteria: { costo: 6, precio: 12, foodCost: 0.5, margen: 0.5, gana: 6 }, grupo: { costo: 3, precio: 12, foodCost: 0.25, margen: 0.75, gana: 9 } };
+  it("multiplica por las porciones de una unidad de Atelier y recalcula con el precio simulado", () => {
+    expect(simularFormato(porcion, 12)).toMatchObject({ venta: 96, costo: 48, gana: 48, margen: 0.5, ganaGrupo: 72 });
+    const s = simularFormato(porcion, 12.5);
+    expect(s.venta).toBe(100);
+    expect(s.gana).toBe(52);
+    expect(s.foodCost).toBeCloseTo(0.48);
   });
 });
