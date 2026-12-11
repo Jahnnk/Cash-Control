@@ -12,6 +12,7 @@
 import { neon } from "@neondatabase/serverless";
 import { getSessionRole, puedeLeerDireccion } from "@/lib/session-access";
 import { leerCatalogo } from "@/lib/catalogo-costos-sql";
+import { viajesDesdeCatalogos, type ViajeProducto } from "@/lib/productos/viaje-producto";
 import { leerCambiosCarta, leerCartaConCostos, leerCatalogoCafeteria } from "@/lib/carta-sql";
 import { costoIngrediente, refDeReceta } from "@/lib/recetas";
 import type { CostoPreparacion } from "@/lib/costos-preparaciones";
@@ -62,6 +63,8 @@ export type DatosFicha = {
   excel: { precio: number | null; costo: number; seccion: string | null } | null;
   /** Tiene algo cambiado en el sistema sobre lo del Excel (precio, precio interno o sección). */
   cambiadoAqui: boolean;
+  /** Entera o por porciones (11-dic-2026): el viaje del producto si Atelier se lo vende a la cafetería. */
+  viaje: ViajeProducto | null;
 };
 
 /** Uno de los tres: ref de la carta, ref de la receta, o el nombre con que lo vende Byte (matriz y Precios). */
@@ -161,6 +164,16 @@ export async function getFichaProducto(pedido: Pedido): Promise<{ ok: true; fich
     return {
       ok: true,
       ficha: {
+        viaje: (() => {
+          // Con los mismos datos ya leídos: sin consulta extra.
+          const buscar = new Set([carta?.ref, b2bRef].filter((x): x is string => !!x));
+          if (!cafe || buscar.size === 0) return null;
+          try {
+            return viajesDesdeCatalogos(costos, cafe, efectivo).find((v) => buscar.has(v.atRef) || v.formatos.some((f) => buscar.has(f.ref))) ?? null;
+          } catch {
+            return null;
+          }
+        })(),
         // El nombre completo (la carta tiene uno corto por sección: «De Lomito» dentro de «Empanadas»).
         nombre: receta?.nombre ?? carta?.nombre ?? "",
         origen: deAtelier ? "Atelier" : "Cafetería",
