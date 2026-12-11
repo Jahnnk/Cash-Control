@@ -165,15 +165,26 @@ function EnLaCarta({ f, onSeccion, onVolverAlExcel }: { f: DatosFicha; onSeccion
     onSeccion(s);
   }
 
-  const [solo, setSolo] = useState(f.soloMostrador);
-  async function cambiarDonde(v: boolean) {
-    if (v === solo) return;
+  // «Dónde se vende»: mesa y mostrador, solo mostrador o de temporada con sus meses (10/11-dic-2026).
+  type Donde = "mesa" | "mostrador" | "temporada";
+  const [donde, setDonde] = useState<Donde>(f.temporada?.length ? "temporada" : f.soloMostrador ? "mostrador" : "mesa");
+  const [meses, setMeses] = useState<number[]>(f.temporada ?? []);
+  const [mesesGuardados, setMesesGuardados] = useState<number[]>(f.temporada ?? []);
+  async function guardarDonde(d: Donde, ms: number[]) {
     setOcupado(true); setError(null);
-    const r = await guardarDondeSeVende({ cartaRef: f.cartaRef!, soloMostrador: v });
+    const r = await guardarDondeSeVende({ cartaRef: f.cartaRef!, soloMostrador: d !== "mesa", temporada: d === "temporada" ? ms : null });
     setOcupado(false);
-    if (!r.ok) { setError(r.error); return; }
-    setSolo(v);
+    if (!r.ok) { setError(r.error); return false; }
+    setMesesGuardados(d === "temporada" ? ms : []);
+    return true;
   }
+  async function elegirDonde(d: Donde) {
+    if (d === donde) return;
+    // De temporada: primero se eligen los meses y se guarda con su botón.
+    if (d === "temporada") { setDonde(d); setMeses(mesesGuardados.length ? mesesGuardados : [mesLimaHoy()]); return; }
+    if (await guardarDonde(d, [])) setDonde(d);
+  }
+  const cambiaronMeses = donde === "temporada" && meses.join() !== mesesGuardados.join();
 
   async function volver() {
     const ex = f.excel;
@@ -214,13 +225,31 @@ function EnLaCarta({ f, onSeccion, onVolverAlExcel }: { f: DatosFicha; onSeccion
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <span className="text-gray-500">Dónde se vende:</span>
         <span className="inline-flex rounded-lg bg-gray-100 p-0.5">
-          {([[false, "Mesa y mostrador"], [true, "Solo mostrador"]] as const).map(([v, t]) => (
-            <button key={t} type="button" disabled={ocupado} onClick={() => void cambiarDonde(v)} aria-pressed={solo === v}
-              className={`rounded-md px-2.5 py-1 font-medium disabled:opacity-50 ${solo === v ? "bg-white text-gray-900 shadow-sm" : "text-gray-500"}`}>{t}</button>
+          {([["mesa", "Mesa y mostrador"], ["mostrador", "Solo mostrador"], ["temporada", "De temporada"]] as const).map(([v, t]) => (
+            <button key={v} type="button" disabled={ocupado} onClick={() => void elegirDonde(v)} aria-pressed={donde === v}
+              className={`rounded-md px-2.5 py-1 font-medium disabled:opacity-50 ${donde === v ? "bg-white text-gray-900 shadow-sm" : "text-gray-500"}`}>{t}</button>
           ))}
         </span>
-        {!solo && !f.seccion && <span className="text-amber-700">Para salir en la carta de mesa necesita sección.</span>}
+        {donde === "mesa" && !f.seccion && <span className="text-amber-700">Para salir en la carta de mesa necesita sección.</span>}
       </div>
+      {donde === "temporada" && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <span className="text-gray-500">Meses:</span>
+          {MESES_FICHA.map((m, i) => {
+            const on = meses.includes(i + 1);
+            return (
+              <button key={m} type="button" disabled={ocupado} aria-pressed={on}
+                onClick={() => setMeses((xs) => (on ? xs.filter((x) => x !== i + 1) : [...xs, i + 1].sort((a, b) => a - b)))}
+                className={`rounded-full px-2 py-0.5 ring-1 ring-inset disabled:opacity-50 ${on ? "bg-primary text-white ring-primary" : "text-gray-600 ring-gray-200 hover:bg-gray-50"}`}>{m}</button>
+            );
+          })}
+          {cambiaronMeses && (
+            <button type="button" disabled={ocupado || meses.length === 0} onClick={() => void guardarDonde("temporada", meses)}
+              className="ml-1 rounded-lg bg-primary px-3 py-1 font-medium text-white disabled:opacity-50">{ocupado ? "Guardando…" : "Guardar meses"}</button>
+          )}
+          <span className="basis-full text-[11px] text-gray-500">No sale en la carta impresa. Fuera de estos meses no se juzga.</span>
+        </div>
+      )}
       {f.cambiadoAqui && f.excel && (
         <p className="mt-1 text-[11px] text-gray-500">
           Cambiado en el sistema. El Excel dice: {[f.excel.precio != null ? `carta ${soles(f.excel.precio)}` : null, f.origen === "Atelier" ? `interno ${soles(f.excel.costo)}` : null, f.excel.seccion ? `sección «${f.excel.seccion}»` : null].filter(Boolean).join(" · ")}.
@@ -230,6 +259,9 @@ function EnLaCarta({ f, onSeccion, onVolverAlExcel }: { f: DatosFicha; onSeccion
     </section>
   );
 }
+
+const MESES_FICHA = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic"];
+const mesLimaHoy = () => Number(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima", month: "numeric" }).format(new Date()));
 
 const SEDES_MATRIZ = [{ valor: "0" as const, etiqueta: "Juntas" }, { valor: "2" as const, etiqueta: "Fonavi" }, { valor: "3" as const, etiqueta: "Centro" }];
 

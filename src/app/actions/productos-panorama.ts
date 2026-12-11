@@ -28,6 +28,7 @@ import {
 } from "@/lib/productos/candidatos";
 import { claveByte, enlazarCosto, type CostoCarta } from "@/lib/productos/costos-carta";
 import { unirPorFicha } from "@/lib/productos/unir-por-ficha";
+import { mesLima } from "@/lib/productos/carta-sistema";
 import { armarMatriz, fichaDeProducto, type Cuadrante, type FichaProducto, type ProductoMatriz } from "@/lib/productos/matriz-carta";
 import type { MenuCarta } from "@/lib/productos/carta-menu";
 import { TEXTO_TENDENCIA } from "@/lib/productos/tendencia";
@@ -671,7 +672,14 @@ async function calcularCandidatos(hastaMes: string): Promise<{ r: ResultadoCandi
   }));
   const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
   const mapaVinculos = new Map(vinculos.map((v) => [v.clave, v.ref]));
-  const r = armarCandidatos(sedes, costos, mapaVinculos, acompanamientos.map((a) => a.name), archivos, decisiones, hoy, planes, new Map(lanzamientos.map((l) => [l.clave, l.fecha])));
+  const r0 = armarCandidatos(sedes, costos, mapaVinculos, acompanamientos.map((a) => a.name), archivos, decisiones, hoy, planes, new Map(lanzamientos.map((l) => [l.clave, l.fecha])));
+  // De temporada (11-dic-2026): fuera de sus meses no se juzga (el Babka Navideño en enero no es «sacar»).
+  const mes = mesLima();
+  const fueraDeTemporada = (nombre: string) => {
+    const t = enlazarCosto(nombre, costos, mapaVinculos, null)?.item.temporada;
+    return !!t?.length && !t.includes(mes);
+  };
+  const r = { ...r0, candidatos: r0.candidatos.filter((c) => !fueraDeTemporada(c.nombre)), matriz: r0.matriz.filter((p) => !fueraDeTemporada(p.nombre)) };
   return { r, hasta, costos, vinculos: mapaVinculos, hoy };
 }
 
