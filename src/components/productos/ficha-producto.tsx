@@ -15,7 +15,7 @@ import { getMenuDeProducto, type MenuDeProducto } from "@/app/actions/productos-
 import { VentasPorMes } from "@/components/productos/ventas-por-mes";
 import { RutaPreciosAtelier, RutaPreciosCafeteria, rutaB2B, type GuardarPrecio, type PrecioRuta } from "@/components/productos/ruta-precios";
 import { guardarAlcanceVenta, guardarDondeSeVende, guardarPrecioVenta, guardarSeccionCarta, volverCartaAlExcel } from "@/app/actions/carta";
-import { sugeridoCafeteria, sugeridosAtelier } from "@/lib/precios-sugeridos";
+import { precioPorFoodCost, sugeridoCafeteria, sugeridosAtelier } from "@/lib/precios-sugeridos";
 import { CUADRANTES, type Cuadrante } from "@/lib/productos/matriz-carta";
 import { Pastilla, Segmentado } from "@/components/productos/ui";
 import { FormatosVenta } from "./formatos-venta";
@@ -142,7 +142,11 @@ function Ruta({ f, onGuardar, onAlcance }: { f: DatosFicha; onGuardar?: GuardarP
     return <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">Sin costo: no se puede armar la ruta de precios. Revisa su receta en Recetas y costos.</p>;
   }
   if (f.origen === "Cafetería") {
-    return <RutaPreciosCafeteria costo={f.costo} carta={ruta(f.precios.carta, sugeridoCafeteria(f.costo))} onGuardar={f.cartaRef ? onGuardar : undefined} />;
+    // Si casi todo viene de Atelier (Carrot Cake, cakes), la meta es la de «¿Cómo deja más?» (food cost 55% → margen
+    // 45%), no la de cocina propia (30% → 70%). Una sola meta por ficha (11-dic-2026).
+    const fcMeta = f.viaje?.formatos.find((x) => x.ref === f.cartaRef)?.metaCafeteria ?? null;
+    return <RutaPreciosCafeteria costo={f.costo} carta={ruta(f.precios.carta, fcMeta ? precioPorFoodCost(f.costo, fcMeta) : sugeridoCafeteria(f.costo))}
+      {...(fcMeta ? { meta: 1 - fcMeta } : {})} onGuardar={f.cartaRef ? onGuardar : undefined} />;
   }
   const s = sugeridosAtelier(f.costo, f.precios.interno);
   return <RutaPreciosAtelier costo={f.costo} interno={ruta(f.precios.interno, s.interno)} carta={ruta(f.precios.carta, s.carta)} b2b={rutaB2B(f.b2bByte, f.precios.b2b, s.b2b)}
