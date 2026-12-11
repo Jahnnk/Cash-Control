@@ -704,7 +704,7 @@ export type MenuDeProducto = {
    */
   vistas: Record<"0" | "2" | "3", VistaMenu | null>;
   /** Unidades por semana mes a mes y por sede, desde abril (el último puede ir a medias). */
-  historial: { mes: string; completo: boolean; sedes: { businessId: number; sede: string; porSemana: number; unidades: number | null }[] }[];
+  historial: { mes: string; completo: boolean; sedes: { businessId: number; sede: string; porSemana: number; unidades: number | null; venta: number | null }[] }[];
 };
 
 export type VistaMenu = Pick<MenuDeProducto, "situacion" | "motivoFuera" | "cuadrante" | "porQue" | "lectura" | "unidadesSemana" | "margenUnidad" | "gananciaMes" | "ventaMes" | "tendencia">;
@@ -757,9 +757,10 @@ export async function getMenuDeProducto(cartaRef: string): Promise<Res<{ menu: M
       sedes: prod.sedes.map((x) => {
         const pt = x.serie.find((p) => p.month === mes);
         const [y, m] = mes.split("-").map(Number);
-        // Unidades del mes (como las da Byte): solo en meses cerrados, por día × días del mes.
+        // Unidades y venta del mes (como las da Byte): solo en meses cerrados.
         return { businessId: x.businessId, sede: x.sede, porSemana: Math.round((pt?.porDia ?? 0) * 7 * 10) / 10,
-          unidades: pt?.completo ? Math.round((pt.porDia ?? 0) * new Date(Date.UTC(y, m, 0)).getUTCDate()) : null };
+          unidades: pt?.completo ? (pt.unidades ?? Math.round((pt.porDia ?? 0) * new Date(Date.UTC(y, m, 0)).getUTCDate())) : null,
+          venta: pt?.completo && pt.ingresos != null ? Math.round(pt.ingresos * 100) / 100 : null };
       }),
     }));
     return {
