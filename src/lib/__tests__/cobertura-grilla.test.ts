@@ -150,8 +150,8 @@ describe("una sola puerta por reporte (24-oct-2026): cada lugar mira solo sus re
 
 describe("la ventana avisa si el reporte va en otro lugar", () => {
   it("un reporte de rotación en el Dashboard se manda a Productos, y el de ventas en Productos al Dashboard", () => {
-    expect(otraPuerta("mayor", REPORTES_DEL_DASHBOARD)).toMatchObject({ href: "/grupo/productos", lugar: "Productos" });
-    expect(otraPuerta("menor", REPORTES_DEL_DASHBOARD)?.error).toContain("se sube en Productos");
+    expect(otraPuerta("mayor", REPORTES_DEL_DASHBOARD)).toMatchObject({ href: "/grupo/carta?vista=datos", lugar: "La carta → Ventas y datos" });
+    expect(otraPuerta("menor", REPORTES_DEL_DASHBOARD)?.error).toContain("se sube en La carta → Ventas y datos");
     expect(otraPuerta("ventas", REPORTES_DE_PRODUCTOS)).toMatchObject({ href: "/grupo/dashboard", lugar: "el Dashboard" });
     expect(otraPuerta("ventas", REPORTES_DEL_DASHBOARD)).toBeNull();
     expect(otraPuerta("mayor", REPORTES_DE_PRODUCTOS)).toBeNull();
