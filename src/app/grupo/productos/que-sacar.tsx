@@ -248,8 +248,9 @@ function Ficha({ c, puesto, atelier = [], onCambio }: { c: Candidato; puesto?: n
 }
 
 /** La pestaña «Qué sacar» de Productos: un selector Cafeterías | Atelier (B2C y B2B se deciden por separado). */
-export function QueSacarPestana({ month }: { month: string }) {
-  const [vista, setVista] = useState<"cafeterias" | "atelier">("cafeterias");
+export function QueSacarPestana({ month, solo = null }: { month: string; /** En La carta: solo ese lado, sin el selector (11-dic-2026). */ solo?: "cafeterias" | "atelier" | null }) {
+  const [vistaElegida, setVista] = useState<"cafeterias" | "atelier">("cafeterias");
+  const vista = solo ?? vistaElegida;
   const [data, setData] = useState<CandidatosReemplazo | null>(null);
   const [atelier, setAtelier] = useState<ResultadoAtelier | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -277,10 +278,10 @@ export function QueSacarPestana({ month }: { month: string }) {
   );
   return (
     <section className="bg-white rounded-2xl border border-gray-200/80 p-4 sm:p-6 space-y-4">
-      <div className="flex gap-2">
+      {!solo && <div className="flex gap-2">
         {boton("cafeterias", "Cafeterías", "Fonavi + Centro · lo que ve el cliente")}
         {boton("atelier", "Atelier", "Lo que produce · cafeterías + clientes B2B")}
-      </div>
+      </div>}
       {vista === "cafeterias" ? (
         error ? <p className="text-sm text-gray-500">{error}</p>
         : !data ? <div className="flex justify-center py-10 text-gray-400"><Loader2 className="w-5 h-5 animate-spin" /></div>

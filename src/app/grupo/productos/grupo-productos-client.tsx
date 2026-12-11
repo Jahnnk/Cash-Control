@@ -267,7 +267,7 @@ function mesAnterior(m: string) {
   return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, "0")}`;
 }
 
-function PestanaMes({ month, sede, onSede, onMes, onCanal }: { month: string; sede: number; onSede: ((id: number) => void) | null; onMes: (m: string) => void; onCanal: (id: number) => void }) {
+function PestanaMes({ month, sede, onSede, onMes, onCanal, soloSedes = ORDEN_TIRA }: { month: string; sede: number; onSede: ((id: number) => void) | null; onMes: (m: string) => void; onCanal: (id: number) => void; soloSedes?: number[] }) {
   const [datos, setDatos] = useState<{ sedes: PanoramaDeSede[]; cafeterias: PanoramaCafeterias | null; reparto: RepartoCanal | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Atelier por canal: el panorama de solo los Y- o solo los P- (se pide aparte, guardado con su vista).
@@ -305,7 +305,7 @@ function PestanaMes({ month, sede, onSede, onMes, onCanal }: { month: string; se
         <TiraSedes
           activa={sedeReal(sede)}
           onSede={onSede}
-          items={ORDEN_TIRA.map((id) => {
+          items={soloSedes.map((id) => {
             const x: PanoramaDeSede | null | undefined = id === CAFETERIAS ? cafeterias : sedes.find((y) => y.businessId === id);
             return {
               id, nombre: nombreSede(id), valor: x?.panorama?.ventas ?? null,
@@ -366,7 +366,7 @@ function PestanaMes({ month, sede, onSede, onMes, onCanal }: { month: string; se
   );
 }
 
-function PestanaTrimestre({ month, sede, onSede, onCanal }: { month: string; sede: number; onSede: ((id: number) => void) | null; onCanal: (id: number) => void }) {
+function PestanaTrimestre({ month, sede, onSede, onCanal, soloSedes = ORDEN_TIRA }: { month: string; sede: number; onSede: ((id: number) => void) | null; onCanal: (id: number) => void; soloSedes?: number[] }) {
   const [data, setData] = useState<{ sede: InformeTrimestralSede; comparativo: { businessId: number; sede: string; ventas: number; unidades: number }[] } | null>(null);
   const [cruce, setCruce] = useState<CruceFuentes[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -392,7 +392,7 @@ function PestanaTrimestre({ month, sede, onSede, onCanal }: { month: string; sed
         <TiraSedes
           activa={sedeReal(sede)}
           onSede={onSede}
-          items={ORDEN_TIRA.map((id) => {
+          items={soloSedes.map((id) => {
             const x = data.comparativo.find((y) => y.businessId === id);
             return {
               id, nombre: nombreSede(id), valor: x?.ventas ?? null,
@@ -421,6 +421,39 @@ function PestanaTrimestre({ month, sede, onSede, onCanal }: { month: string; sed
         </div>
       )}
       {t ? <VistaTrimestre t={t} meses={meses} /> : <Vacio>Esta sede no tiene reportes de rotación en esos meses.</Vacio>}
+    </div>
+  );
+}
+
+/**
+ * Fase 2 de unir Productos a La carta (11-dic-2026): las ventas dentro de cada carta. Las mismas pestañas de
+ * Grupo → Productos (El mes · Qué sacar · Últimos 3 meses), con solo las sedes de ese lado.
+ */
+export function VentasDeLaCarta({ lado }: { lado: "cafeterias" | "atelier" }) {
+  const [month, setMonth] = useState(currentMonth());
+  const [sedeElegida, setSede] = useState(lado === "atelier" ? ATELIER : CAFETERIAS);
+  const [canal, setCanal] = useState(ATELIER);
+  const sede = lado === "atelier" ? canal : sedeElegida;
+  const [pestana, setPestana] = useState<"mes" | "sacar" | "trimestre">("mes");
+  const soloSedes = lado === "atelier" ? [] : [CAFETERIAS, 2, 3];
+  const pestanas: ["mes" | "sacar" | "trimestre", string][] = [["mes", "El mes"], ["sacar", "Qué sacar"], ["trimestre", "Últimos 3 meses"]];
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200">
+        <nav className="flex gap-6 overflow-x-auto -mb-px [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {pestanas.map(([k, label]) => (
+            <button key={k} type="button" onClick={() => setPestana(k)} aria-current={pestana === k ? "page" : undefined}
+              className={`py-2.5 text-sm font-medium whitespace-nowrap border-b-2 transition-colors ${pestana === k ? "border-primary text-primary" : "border-transparent text-gray-500 hover:text-gray-800"}`}>
+              {label}
+            </button>
+          ))}
+        </nav>
+        <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Mes"
+          className="mb-1.5 border border-gray-200 rounded-xl px-3 py-1.5 text-sm bg-white" />
+      </div>
+      {pestana === "mes" && <PestanaMes key={`m-${month}`} month={month} sede={sede} onSede={lado === "atelier" ? null : setSede} onMes={setMonth} onCanal={setCanal} soloSedes={soloSedes} />}
+      {pestana === "sacar" && <QueSacarPestana key={`q-${month}`} month={month} solo={lado} />}
+      {pestana === "trimestre" && <PestanaTrimestre key={`t-${month}-${sede}`} month={month} sede={sede} onSede={lado === "atelier" ? null : setSede} onCanal={setCanal} soloSedes={soloSedes} />}
     </div>
   );
 }
