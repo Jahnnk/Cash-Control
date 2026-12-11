@@ -22,7 +22,9 @@
  */
 
 /** Un mes de ventas de un producto (o de toda la carta) como unidades por día. */
-export type PuntoDia = { month: string; /** El mes está completo (no es uno a medias). */ completo: boolean; porDia: number };
+export type PuntoDia = { month: string; /** El mes está completo (no es uno a medias). */ completo: boolean; porDia: number;
+  /** Lo que dice el reporte de Byte del mes (solo la serie por sede de la matriz, 11-dic-2026). */
+  unidades?: number; ingresos?: number };
 
 export type ClaseTendencia = "cayendo" | "subiendo" | "estable" | "poco-siempre" | "sin-datos";
 

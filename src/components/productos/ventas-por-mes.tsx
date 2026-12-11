@@ -31,6 +31,12 @@ const unidadesMes = (h: Historial[number], sede: "0" | "2" | "3") => {
   const xs = h.sedes.filter((s) => sede === "0" || String(s.businessId) === sede);
   return h.completo && xs.every((s) => s.unidades != null) ? xs.reduce((t, s) => t + (s.unidades ?? 0), 0) : null;
 };
+/** Venta del mes en soles (reporte de Byte), solo en meses cerrados. */
+const ventaMes = (h: Historial[number], sede: "0" | "2" | "3") => {
+  const xs = h.sedes.filter((s) => sede === "0" || String(s.businessId) === sede);
+  return h.completo && xs.length > 0 && xs.every((s) => s.venta != null) ? xs.reduce((t, s) => t + (s.venta ?? 0), 0) : null;
+};
+const soles = (n: number) => `S/ ${n.toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const promedio = (xs: number[]) => (xs.length > 0 ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
 export function VentasPorMes({ historial, sede }: { historial: Historial; sede: "0" | "2" | "3" }) {
@@ -109,6 +115,7 @@ export function VentasPorMes({ historial, sede }: { historial: Historial; sede: 
             {columnas.map((c) => <th key={c.businessId} className="py-1 text-right font-medium">{c.sede}</th>)}
             <th className="py-1 pl-2 text-left font-medium">{sede === "0" && columnas.length > 0 ? "Juntas · por semana" : "Por semana"}</th>
             <th className="py-1 pl-2 text-right font-medium" title="Unidades vendidas en el mes, como en el reporte de Byte">En el mes</th>
+            <th className="py-1 pl-2 text-right font-medium" title="Venta del mes en soles, como en el reporte de Byte">Venta del mes</th>
           </tr>
         </thead>
         <tbody>
@@ -129,12 +136,13 @@ export function VentasPorMes({ historial, sede }: { historial: Historial; sede: 
                   </div>
                 </td>
                 <td className="py-1 pl-2 text-right tabular-nums text-gray-700">{unidadesMes(h, sede)?.toLocaleString("es-PE") ?? "—"}</td>
+                <td className="py-1 pl-2 text-right tabular-nums text-gray-700">{(() => { const v = ventaMes(h, sede); return v != null ? soles(v) : "—"; })()}</td>
               </tr>
             );
           })}
         </tbody>
       </table>
-      <p className="text-[11px] text-gray-500">Por semana = unidades del mes ÷ días del mes × 7, para comparar meses de distinto largo. «En el mes» = lo que dice el reporte de Byte. Sombreado = el periodo elegido. * = el mes en curso: va a medias y no entra en el promedio.</p>
+      <p className="text-[11px] text-gray-500">Por semana = unidades del mes ÷ días del mes × 7, para comparar meses de distinto largo. «En el mes» y «Venta del mes» = lo que dice el reporte de Byte. Sombreado = el periodo elegido. * = el mes en curso: va a medias y no entra en el promedio.</p>
     </div>
   );
 }

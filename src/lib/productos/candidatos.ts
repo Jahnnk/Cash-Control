@@ -763,7 +763,7 @@ export function armarCandidatos(
       m.sedes.push({
         businessId: e.businessId, sede: e.sede, estado: e.estado, unidadesDia: e.unidadesDia, unidadesSemana: e.unidadesSemana,
         ventaDia: e.ventaDia, precio: e.precio, costo: e.costo, gananciaDia: e.gananciaDia, prueba: e.prueba,
-        serie: e.porMes.map((x) => ({ month: x.month, completo: x.completo, porDia: x.unidadesDia })),
+        serie: e.porMes.map((x) => ({ month: x.month, completo: x.completo, porDia: x.unidadesDia, unidades: x.unidades, ingresos: x.ingresos })),
       });
       porClave.set(clave, m);
     }
