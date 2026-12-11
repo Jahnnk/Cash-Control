@@ -107,7 +107,8 @@ export function FichaProducto({ cartaRef = null, recetaRef = null, nombreByte = 
                     onVolverAlExcel={() => setVuelta((v) => v + 1)} />
                 )}
                 {/* Entera o por porciones, con simulador (11-dic-2026). Solo si el producto viaja de Atelier a la cafetería. */}
-                <FormatosVenta key={ficha.viaje?.atRef ?? "-"} viaje={ficha.viaje} />
+                <FormatosVenta key={ficha.viaje?.atRef ?? "-"} viaje={ficha.viaje} puedeGuardar={ficha.puedeEditar}
+                  onGuardado={(ref, precio) => { if (ref === ficha.cartaRef) setFicha((f) => f && { ...f, precios: { ...f.precios, carta: precio }, cambiadoAqui: f.cambiadoAqui || !!f.excel }); }} />
                 {ficha.alcance?.publico !== false && <Matriz f={ficha} menu={menu} error={errorMenu} />}
                 <Receta f={ficha} />
               </>
