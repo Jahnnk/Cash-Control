@@ -6,8 +6,9 @@
  * Quién hace qué:
  *   · Dirección (Jahnn, Kelly y el rol «highlight», ej. Juani): ve todo, crea, asigna, confirma o devuelve.
  *   · Equipo (coordinadora de marketing, socias): ve todo, crea y asigna. No confirma cumplidos.
+ *   · Asistentes externos (rol «lector», bots como Duet; 12-dic-2026): lo mismo que el equipo.
  *   · Administradores de sede: ven y avanzan SOLO lo suyo, desde su Panel de Sede.
- * Ninguno de estos roles ve finanzas: el módulo no lee nada de dinero.
+ * Este módulo no da acceso a finanzas: no lee nada de dinero.
  */
 
 import { neon } from "@neondatabase/serverless";
@@ -128,7 +129,7 @@ async function sesion(): Promise<{ yo: YoSesion; mias: string[] } | null> {
     return { yo: { clave, nombre: role.quien === "kelly" ? "Kelly" : "Jahnn", tipo: "direccion" }, mias: [clave] };
   }
   if (role.kind === "highlight") return { yo: { clave: `u:${role.userId}`, nombre: role.nombre, tipo: "direccion" }, mias: [`u:${role.userId}`] };
-  if (role.kind === "equipo") return { yo: { clave: `u:${role.userId}`, nombre: role.nombre, tipo: "equipo" }, mias: [`u:${role.userId}`] };
+  if (role.kind === "equipo" || role.kind === "lector") return { yo: { clave: `u:${role.userId}`, nombre: role.nombre, tipo: "equipo" }, mias: [`u:${role.userId}`] };
   if (role.kind === "admin") {
     if (role.userId) return { yo: { clave: `u:${role.userId}`, nombre: role.nombre ?? "Administración", tipo: "admin" }, mias: [`u:${role.userId}`] };
     try {
@@ -155,7 +156,7 @@ async function mencionado(acuerdoId: number, mias: string[]): Promise<boolean> {
 async function personas(todas = false): Promise<Persona[]> {
   const rows = (await sql`
     SELECT id, nombre, scope, active FROM app_users
-    WHERE scope IN ('admin-atelier','admin-fonavi','admin-centro','highlight','equipo')
+    WHERE scope IN ('admin-atelier','admin-fonavi','admin-centro','highlight','equipo','lector')
     ORDER BY nombre
   `) as { id: number; nombre: string; scope: string; active: boolean }[];
   const lista: Persona[] = [
@@ -164,8 +165,8 @@ async function personas(todas = false): Promise<Persona[]> {
   ];
   for (const r of rows) {
     if (!todas && !r.active) continue;
-    const tipo: TipoPersona = r.scope === "highlight" ? "direccion" : r.scope === "equipo" ? "equipo" : "admin";
-    const detalle = tipo === "admin" ? `Administración · ${SEDE_NOMBRE[r.scope]}` : tipo === "direccion" ? "Dirección" : "Equipo";
+    const tipo: TipoPersona = r.scope === "highlight" ? "direccion" : r.scope === "equipo" || r.scope === "lector" ? "equipo" : "admin";
+    const detalle = tipo === "admin" ? `Administración · ${SEDE_NOMBRE[r.scope]}` : tipo === "direccion" ? "Dirección" : r.scope === "lector" ? "Asistente" : "Equipo";
     lista.push({ clave: `u:${r.id}`, nombre: r.nombre, tipo, detalle });
   }
   return lista;

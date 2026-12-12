@@ -165,11 +165,11 @@ export async function middleware(request: NextRequest) {
       // /grupo/supervisiones solo redirigen allá) — nada de finanzas, saldos, reportes ni
       // paneles de sede. El candado es acá, a nivel de servidor, así que
       // también cubre los POST de las actions.
-      // Solo lectura (Muse de Meta, 18-oct-2026): SOLO el Dashboard de Grupo y Reportes. Nada de APIs ni de
-      // paneles de sede. Las acciones que escriben, aunque se llamen desde estas páginas, las rechaza
-      // requireFullSession en el servidor (lib/session-access.ts).
+      // Asistentes externos (bots; 18-oct-2026): Dashboard de Grupo y Reportes para MIRAR y, desde el 12-dic-2026,
+      // Acuerdos y tareas para gestionar. Nada de APIs ni de paneles de sede. Las acciones que escriben cifras las
+      // rechaza requireFullSession en el servidor (lib/session-access.ts).
       if (scopedScope === "lector") {
-        const ok = ["/grupo/dashboard", "/grupo/reportes"].some((p) => pathname === p || pathname.startsWith(p + "/"));
+        const ok = ["/grupo/dashboard", "/grupo/reportes", "/grupo/acuerdos"].some((p) => pathname === p || pathname.startsWith(p + "/"));
         if (!ok) return NextResponse.redirect(new URL("/grupo/dashboard", request.url));
         return NextResponse.next();
       }
