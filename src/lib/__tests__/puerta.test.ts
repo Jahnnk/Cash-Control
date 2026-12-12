@@ -14,7 +14,7 @@ describe("puerta única: cada uno ve solo lo que usa", () => {
   });
   it("marketing (equipo) solo tareas; asistente: mirar y tareas", () => {
     expect(botonesPara({ tipo: "equipo" }).map((b) => b.href)).toEqual(["/grupo/acuerdos"]);
-    expect(botonesPara({ tipo: "lector" }).map((b) => b.href)).toEqual(["/grupo/dashboard", "/grupo/reportes", "/grupo/acuerdos"]);
+    expect(botonesPara({ tipo: "lector" }).map((b) => b.href)).toEqual(["/grupo/dashboard", "/grupo/reportes", "/grupo/direccion?vista=metas", "/grupo/acuerdos"]);
   });
   it("el enlace a Control de Caja lleva la marca de la puerta (para su botón «Inicio»)", () => {
     expect(botonesPara({ tipo: "direccion" }).find((b) => b.app === "caja")?.href).toMatch(/\/\?desde=puerta$/);

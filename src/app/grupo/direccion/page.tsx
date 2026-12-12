@@ -2,6 +2,7 @@ import Link from "next/link";
 import { MatrizDecisionClient } from "./matriz-decision-client";
 import { PreciosClient } from "./precios-client";
 import { ObjetivosClient } from "./objetivos-client";
+import { getSessionRole } from "@/lib/session-access";
 
 export const dynamic = "force-dynamic";
 
@@ -18,11 +19,13 @@ const PESTANAS = [
  *   · Precios: la subida de precios en tres pasos (¿ya toca?, qué subir, prueba en una sede).
  *   · Objetivos mensuales (antes «Metas» y «Plan del mes», 6/7-dic-2026): el año elegido por trimestre, mes y sede,
  *     cada mes contra el año anterior (venta y EBITDA), la escalera del EBITDA, las palancas y la utilidad neta.
- * Solo dirección: el middleware ya bloquea /grupo a las sesiones con alcance y cada
+ * Asistentes externos (rol «lector», 12-dic-2026): solo Objetivos mensuales, para mirar (sin lápices ni simulador).
+ * Lo demás, solo dirección: el middleware ya bloquea /grupo a las sesiones con alcance y cada
  * action re-verifica con requireFullSession.
  */
 export default async function DireccionPage({ searchParams }: { searchParams: Promise<{ vista?: string }> }) {
-  const { vista } = await searchParams;
+  const [{ vista }, role] = await Promise.all([searchParams, getSessionRole()]);
+  if (role?.kind === "lector") return <ObjetivosClient soloMirar />;
   const activa = vista === "precios" || vista === "metas" ? vista : "matriz";
   return (
     <div className="space-y-5">

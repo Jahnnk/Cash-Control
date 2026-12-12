@@ -17,7 +17,7 @@
  * de cada sede y sube parejo hasta diciembre (lib/escalera-ebitda.ts).
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { BarChart3, CalendarDays, Coins, Info, Loader2, Pencil, Store, Target, TrendingUp, Table2 } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { SeccionDesplegable } from "@/components/productos/ui";
@@ -90,7 +90,10 @@ function referencia(datos: ObjetivosAnio, c: CeldaMetaVentas, businessId: number
 
 const SIN_EBITDA: EbitdaMes = { meta: null, real: null, margenMeta: null, margenReal: null, utilidadMeta: null, utilidadReal: null, impuestosPct: null };
 
-export function ObjetivosClient() {
+/** true = la sesión solo mira las metas (asistentes externos): sin lápices, palancas ni escalera editable. */
+const SoloMirar = createContext(false);
+
+export function ObjetivosClient({ soloMirar = false }: { soloMirar?: boolean }) {
   const mesActual = hoyLima().slice(0, 7);
   // Por defecto, el año del mes que viene (en diciembre ya se mira el año siguiente).
   const [anio, setAnio] = useState(() => Number(mesMas(mesActual, 1).slice(0, 4)));
@@ -136,6 +139,7 @@ export function ObjetivosClient() {
   }, [anio, qActiva, version]);
 
   return (
+    <SoloMirar.Provider value={soloMirar}>
     <div className="space-y-4">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
@@ -171,10 +175,11 @@ export function ObjetivosClient() {
         </>
       )}
 
-      <PlanDelMesPalancas key={`palancas-${version}`} onFijado={recargar} />
-      {actual && <EscaleraEbitda datos={actual} onGuardado={recargar} />}
+      {!soloMirar && <PlanDelMesPalancas key={`palancas-${version}`} onFijado={recargar} />}
+      {!soloMirar && actual && <EscaleraEbitda datos={actual} onGuardado={recargar} />}
       <SeccionUtilidad utilidad={utilidad} />
     </div>
+    </SoloMirar.Provider>
   );
 }
 
@@ -322,6 +327,7 @@ function CifraEditable({ monto, texto, ayuda, debajo, quitar, onGuardar, decimal
   claseTexto?: string;
   onGuardar: (monto: number | null) => Promise<boolean>;
 }) {
+  const soloMirar = useContext(SoloMirar);
   const [abierta, setAbierta] = useState(false);
   const [valor, setValor] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -331,6 +337,14 @@ function CifraEditable({ monto, texto, ayuda, debajo, quitar, onGuardar, decimal
     setGuardando(false);
     if (bien) setAbierta(false);
   };
+  if (soloMirar) {
+    return (
+      <div>
+        <span className={`inline-block tabular-nums ${claseTexto ?? "text-sm font-bold text-gray-900"}`}>{texto}</span>
+        {debajo}
+      </div>
+    );
+  }
   if (!abierta) {
     return (
       <div>
@@ -523,6 +537,7 @@ function UtilidadEditable({ mes, businessId, meta, impuestos, onGuardada }: { me
 
 /** Un mes de una sede: arriba la venta (referencia, meta y %), abajo el EBITDA (real, objetivo y diferencia). */
 function CeldaMes({ c, businessId, r, e, editable, onVentaGuardada, pres }: { c: CeldaMetaVentas; businessId: number; r: Referencia; e: EbitdaMes; editable: boolean; onVentaGuardada: () => void; pres?: CeldaPresupuesto }) {
+  const soloMirar = useContext(SoloMirar);
   const sube = c.meta !== null && r.monto !== null && r.monto > 0 ? ((c.meta - r.monto) / r.monto) * 100 : null;
   const dif = diferenciaPuntos(e.real, e.meta);
   const sinRef = r.monto === null && eranUnaSola(businessId, c.anioPasado.mes) && !r.esMeta;
@@ -596,7 +611,7 @@ function CeldaMes({ c, businessId, r, e, editable, onVentaGuardada, pres }: { c:
               ? <UtilidadEditable mes={c.mes} businessId={businessId} meta={e.utilidadMeta} impuestos={e.impuestosPct} onGuardada={onVentaGuardada} /> : undefined} />
         </div>
       )}
-      <ResumenPresupuestoCelda pres={pres} businessId={businessId} mes={c.mes} onGuardado={onVentaGuardada} />
+      <ResumenPresupuestoCelda pres={pres} businessId={businessId} mes={c.mes} onGuardado={onVentaGuardada} soloMirar={soloMirar} />
     </div>
   );
 }

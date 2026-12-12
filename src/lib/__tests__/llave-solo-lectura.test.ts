@@ -9,12 +9,15 @@ import { puedeLeerDireccion } from "../session-access";
 
 const MW = readFileSync(join(process.cwd(), "src/middleware.ts"), "utf8");
 
-describe("capa 1 · el control de entrada solo le abre Dashboard de Grupo, Reportes y Acuerdos", () => {
+describe("capa 1 · el control de entrada solo le abre Dashboard de Grupo, Reportes, Metas y Acuerdos", () => {
   const rama = MW.slice(MW.indexOf('if (scopedScope === "lector")'), MW.indexOf('if (scopedScope === "highlight")'));
-  it("la rama del lector existe y lista solo esas tres páginas", () => {
+  it("la rama del lector existe y lista solo esas páginas", () => {
     expect(rama).toContain('"/grupo/dashboard"');
     expect(rama).toContain('"/grupo/reportes"');
-    expect(new Set(rama.match(/"\/[a-z/-]+"/g))).toEqual(new Set(['"/grupo/dashboard"', '"/grupo/reportes"', '"/grupo/acuerdos"']));
+    expect(new Set(rama.match(/"\/[a-z/-]+"/g))).toEqual(new Set(['"/grupo/dashboard"', '"/grupo/reportes"', '"/grupo/acuerdos"', '"/grupo/direccion"']));
+    // Del Sistema de Dirección, solo las metas: cualquier otra pestaña rebota ahí.
+    expect(rama).toContain('searchParams.get("vista") === "metas"');
+    expect(rama).toContain('"/grupo/direccion?vista=metas"');
   });
   it("no le abre ninguna API (fotos, adjuntos)", () => {
     expect(rama).not.toContain("esApiConAlcance");

@@ -32,8 +32,8 @@ function TextoSaldo({ f }: { f: FilaGrupo }) {
 }
 
 /** Al pie de la celda: una línea con el total y, al abrir, los tres grupos. */
-export function ResumenPresupuestoCelda({ pres, businessId, mes, onGuardado }: {
-  pres: CeldaPresupuesto | undefined; businessId: number; mes: string; onGuardado: () => void;
+export function ResumenPresupuestoCelda({ pres, businessId, mes, onGuardado, soloMirar = false }: {
+  pres: CeldaPresupuesto | undefined; businessId: number; mes: string; onGuardado: () => void; soloMirar?: boolean;
 }) {
   const [abierto, setAbierto] = useState(false);
   const [detalle, setDetalle] = useState(false);
@@ -76,7 +76,7 @@ export function ResumenPresupuestoCelda({ pres, businessId, mes, onGuardado }: {
           {pres.aprobado && <p className="text-[10px] text-gray-400">Aprobado en «Gastos del mes».</p>}
           <button type="button" onClick={() => setDetalle(true)}
             className="mt-1 inline-flex items-center gap-1 rounded border border-gray-200 px-1.5 py-0.5 text-[11px] text-gray-700 hover:border-[#098B5F] hover:text-[#098B5F]">
-            <Pencil className="w-3 h-3" /> Ver y editar por categoría
+            {soloMirar ? "Ver por categoría" : <><Pencil className="w-3 h-3" /> Ver y editar por categoría</>}
           </button>
         </div>
       )}

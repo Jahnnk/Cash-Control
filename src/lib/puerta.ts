@@ -89,6 +89,7 @@ export function botonesPara(p: PerfilPuerta): BotonPuerta[] {
       return [
         interno("dashboard", "Dashboard de Grupo", "Ventas, dinero, egresos y EBITDA de las 3 sedes", "/grupo/dashboard"),
         interno("reportes", "Reportes", "Los reportes del mes", "/grupo/reportes"),
+        interno("metas", "Metas", "Las metas de venta y rentabilidad, por mes y sede", "/grupo/direccion?vista=metas"),
         interno("acuerdos", "Acuerdos y tareas", "Lo acordado en las reuniones, con responsable y fecha", "/grupo/acuerdos"),
       ];
   }

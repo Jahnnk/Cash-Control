@@ -182,7 +182,7 @@ export function Sidebar() {
   const isScopedVerif = scopeHint?.startsWith("verif-") ?? false;
   // Juani: el middleware solo le abre Acuerdos y tareas (ahí están las Supervisiones).
   const isScopedHighlight = scopeHint === "highlight";
-  // Asistentes externos (bots): Dashboard, Reportes y Acuerdos y tareas de Grupo.
+  // Asistentes externos (bots): Dashboard, Reportes, Metas y Acuerdos y tareas de Grupo.
   const isLector = scopeHint === "lector";
   // Coordinadora de marketing, socias: solo Acuerdos y tareas.
   const isEquipo = scopeHint === "equipo";
@@ -192,12 +192,14 @@ export function Sidebar() {
   const secciones = useMemo((): NavSeccion[] => {
     if (!scope) return [];
     // Admin de sede: solo su Panel — el resto del menú lo rebotaría. Juani: Acuerdos y tareas.
-    const permitido = isScopedAdmin ? ["panel"] : isScopedHighlight ? ["acuerdos"] : isLector ? ["dashboard", "reportes", "acuerdos"] : isEquipo ? ["acuerdos"] : null;
+    const permitido = isScopedAdmin ? ["panel"] : isScopedHighlight ? ["acuerdos"] : isLector ? ["dashboard", "reportes", "direccion", "acuerdos"] : isEquipo ? ["acuerdos"] : null;
     if (!permitido) {
       if (!isFinanzas) return MENU[scope];
       return MENU[scope].map((sec) => ({ ...sec, items: sec.items.filter((i) => i.segment !== "direccion") })).filter((sec) => sec.items.length > 0);
     }
-    const items = MENU[scope].flatMap((s) => s.items).filter((i) => permitido.includes(i.segment));
+    const items = MENU[scope].flatMap((s) => s.items).filter((i) => permitido.includes(i.segment))
+      // Del Sistema de Dirección, los asistentes solo ven las metas.
+      .map((i) => (isLector && i.segment === "direccion" ? { ...i, label: "Metas" } : i));
     return [{ titulo: null, items }];
   }, [scope, isScopedAdmin, isScopedHighlight, isLector, isEquipo, isFinanzas]);
   const conConfiguracion = !isScopedAdmin && !isScopedHighlight && !isLector && !isEquipo && !isFinanzas;
