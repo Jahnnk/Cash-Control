@@ -1,6 +1,6 @@
 /**
  * La llave de SOLO LECTURA (Muse de Meta, 18-oct-2026). Puede VER el Dashboard de Grupo y Reportes; no puede
- * guardar, subir ni borrar nada. Estas pruebas clavan las tres capas para que nadie las afloje sin darse cuenta.
+ * guardar, subir ni borrar cifras. Desde el 12-dic-2026 gestiona Acuerdos y tareas, y nada más. Estas pruebas clavan las tres capas para que nadie las afloje sin darse cuenta.
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
@@ -9,12 +9,12 @@ import { puedeLeerDireccion } from "../session-access";
 
 const MW = readFileSync(join(process.cwd(), "src/middleware.ts"), "utf8");
 
-describe("capa 1 · el control de entrada solo le abre Dashboard de Grupo y Reportes", () => {
+describe("capa 1 · el control de entrada solo le abre Dashboard de Grupo, Reportes y Acuerdos", () => {
   const rama = MW.slice(MW.indexOf('if (scopedScope === "lector")'), MW.indexOf('if (scopedScope === "highlight")'));
-  it("la rama del lector existe y lista solo esas dos páginas", () => {
+  it("la rama del lector existe y lista solo esas tres páginas", () => {
     expect(rama).toContain('"/grupo/dashboard"');
     expect(rama).toContain('"/grupo/reportes"');
-    expect(rama.match(/"\/[a-z/-]+"/g)?.filter((x) => x !== '"/grupo/dashboard"' && x !== '"/grupo/reportes"')).toEqual([]);
+    expect(new Set(rama.match(/"\/[a-z/-]+"/g))).toEqual(new Set(['"/grupo/dashboard"', '"/grupo/reportes"', '"/grupo/acuerdos"']));
   });
   it("no le abre ninguna API (fotos, adjuntos)", () => {
     expect(rama).not.toContain("esApiConAlcance");
@@ -51,5 +51,9 @@ describe("capa 3 · ninguna acción que ESCRIBE acepta la llave de solo lectura"
       }
     }
     expect(malas).toEqual([]);
+  });
+  it("«lector» solo se nombra en Acuerdos como rol que escribe; las demás acciones no lo admiten", () => {
+    const nombran = archivos.filter((f) => /kind === "lector"/.test(readFileSync(join(dir, f), "utf8")));
+    expect(nombran.sort()).toEqual(["acuerdos.ts", "panel-vista.ts"]); // panel-vista: solo el nombre del saludo
   });
 });

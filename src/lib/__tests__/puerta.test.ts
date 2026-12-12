@@ -12,9 +12,9 @@ describe("puerta única: cada uno ve solo lo que usa", () => {
     expect(apps({ tipo: "admin", sede: "fonavi" })).toEqual(["cash", "caja", "envios", "planilla"]);
     expect(botonesPara({ tipo: "admin", sede: "centro" })[0].href).toBe("/centro/panel");
   });
-  it("marketing (equipo) solo tareas; lector solo mirar", () => {
+  it("marketing (equipo) solo tareas; asistente: mirar y tareas", () => {
     expect(botonesPara({ tipo: "equipo" }).map((b) => b.href)).toEqual(["/grupo/acuerdos"]);
-    expect(apps({ tipo: "lector" })).toEqual(["cash", "cash"]);
+    expect(botonesPara({ tipo: "lector" }).map((b) => b.href)).toEqual(["/grupo/dashboard", "/grupo/reportes", "/grupo/acuerdos"]);
   });
   it("el enlace a Control de Caja lleva la marca de la puerta (para su botón «Inicio»)", () => {
     expect(botonesPara({ tipo: "direccion" }).find((b) => b.app === "caja")?.href).toMatch(/\/\?desde=puerta$/);

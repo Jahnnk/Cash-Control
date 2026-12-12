@@ -65,8 +65,9 @@ export type SessionRole =
   // Acuerdos y tareas (19-nov-2026): coordinadora de marketing, socias. Ve todos los acuerdos, crea y
   // asigna; NO ve finanzas ni confirma cumplidos (eso es de la dirección y del rol highlight).
   | { kind: "equipo"; userId: number; nombre: string }
-  // Solo lectura (18-oct-2026): ve el Dashboard de Grupo y Reportes; NO pasa requireFullSession, así que
+  // Asistente externo (18-oct-2026): ve el Dashboard de Grupo y Reportes; NO pasa requireFullSession, así que
   // toda acción que guarda, sube o borra lo rechaza por defecto. Las lecturas lo admiten con requireLectura.
+  // Única excepción (12-dic-2026): Acuerdos y tareas, con los permisos de «equipo» (actions/acuerdos.ts).
   | { kind: "lector"; userId: number; nombre: string }
   | null;
 

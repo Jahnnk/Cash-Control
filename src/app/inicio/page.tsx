@@ -30,8 +30,8 @@ function perfilDe(role: SessionRole): PerfilPuerta | null {
 export default async function InicioPage() {
   const perfil = perfilDe(await getSessionRole());
   if (!perfil) redirect("/login");
-  // Tareas pendientes de quien entra (9-dic-2026). Verificador y solo lectura no tienen tareas.
-  const conTareas = perfil.tipo !== "verif" && perfil.tipo !== "lector";
+  // Tareas pendientes de quien entra (9-dic-2026). El verificador no tiene tareas.
+  const conTareas = perfil.tipo !== "verif";
   const [nombre, mis, coment] = await Promise.all([
     getNombreSaludo(),
     conTareas ? getMisAcuerdos() : Promise.resolve(null),
