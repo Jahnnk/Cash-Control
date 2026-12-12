@@ -644,16 +644,6 @@ async function metaPlanificada(bId: number, month: string): Promise<number | nul
   }
 }
 
-/**
- * La meta AUTOMÁTICA de un mes (promedio de 3 meses), solo como referencia
- * para la pantalla de metas planificadas. Solo dirección.
- */
-export async function metaAutomaticaDeVentas(bId: number, month: string): Promise<number | null> {
-  if (!(await requireFullSession())) return null;
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return null;
-  return (await metaDeVentas(bId, month))?.meta ?? null;
-}
-
 /** Meta de ventas del mes: promedio de los últimos 3 meses cerrados y completos. Ver lib/incentives/candado-ventas.ts. */
 async function metaDeVentas(bId: number, month: string) {
   const meses = await Promise.all(

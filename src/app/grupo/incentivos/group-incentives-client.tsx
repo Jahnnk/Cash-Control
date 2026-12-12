@@ -10,7 +10,7 @@ import { armarReporte, conPremio } from "@/lib/incentives/reporte-bonos";
 import type { PagosDelMes } from "@/lib/incentives/reporte-bonos-tipos";
 import { PagoSedePanel } from "./pagos-panel";
 import { PorQueMonto } from "./por-que-monto";
-import { MetasVentasPlan } from "./metas-ventas-plan";
+import Link from "next/link";
 import { BUSINESS_THEMES, type ScopeCode } from "@/lib/business-theme";
 import { buildSedeShareLines, buildShareHeader, SHARE_FOOTER } from "@/lib/incentives/share-text";
 
@@ -354,8 +354,11 @@ export function GroupIncentivesClient() {
         </>
       )}
 
-      {/* Metas de ventas planificadas mes a mes (solo dirección escribe) — plegada */}
-      <MetasVentasPlan soloLectura />
+      {/* Una sola puerta para las metas (12-dic-2026): aquí solo se ve la del mes, en la tarjeta de cada sede. */}
+      <p className="text-xs text-gray-600">
+        La meta de ventas de cada sede se escribe en{" "}
+        <Link href="/grupo/direccion?vista=metas" className="font-medium text-primary underline">Sistema de Dirección → Objetivos mensuales</Link>.
+      </p>
     </div>
   );
 }

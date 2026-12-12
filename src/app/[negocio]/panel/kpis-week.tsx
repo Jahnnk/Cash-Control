@@ -10,6 +10,7 @@ import {
   type WeeklyKpisResult,
 } from "@/app/actions/kpis";
 import { weekStartOf, weekEndOf, type KpiTraffic } from "@/lib/kpis/engine";
+import type { MetaDiaria } from "@/lib/meta-diaria";
 import { useToast } from "@/components/toast-provider";
 import { KpiDeckButton } from "@/components/kpi-deck-button";
 
@@ -200,7 +201,7 @@ function TargetsModal({ onClose, onSaved }: { onClose: () => void; onSaved: () =
   const [saving, setSaving] = useState(false);
   const [reference, setReference] = useState<{ ventasProm: number | null; ticketProm: number | null; weeks: number } | null>(null);
   const [effectiveMonth, setEffectiveMonth] = useState("");
-  const [venta, setVenta] = useState("");
+  const [diaria, setDiaria] = useState<MetaDiaria | null>(null);
   const [ticket, setTicket] = useState("");
   const [npsMin, setNpsMin] = useState("");
   const [mermasMax, setMermasMax] = useState("");
@@ -215,7 +216,7 @@ function TargetsModal({ onClose, onSaved }: { onClose: () => void; onSaved: () =
       if (r.ok) {
         setReference(r.data.reference);
         setEffectiveMonth(r.data.effectiveMonth);
-        setVenta(String(r.data.targets.ventaDiaria));
+        setDiaria(r.data.diaria);
         setTicket(String(r.data.targets.ticketRef));
         setNpsMin(String(r.data.targets.npsMin));
         setMermasMax(String(Math.round(r.data.targets.mermasMaxPct * 10000) / 100));
@@ -232,7 +233,6 @@ function TargetsModal({ onClose, onSaved }: { onClose: () => void; onSaved: () =
     setSaving(true);
     const r = await saveKpiTargets({
       effectiveMonth,
-      ventaDiaria: Number(venta),
       ticketRef: Number(ticket),
       npsMin: Number(npsMin),
       mermasMaxPct: Number(mermasMax),
@@ -278,8 +278,9 @@ function TargetsModal({ onClose, onSaved }: { onClose: () => void; onSaved: () =
               </div>
               <div>
                 <label className="block text-[11px] text-gray-500 mb-1">Meta venta diaria S/</label>
-                <input type="number" min="1" step="1" value={venta} onChange={(e) => setVenta(e.target.value)}
-                  className="w-full border border-gray-300 rounded-lg px-2 py-1.5 text-xs" />
+                <div className="px-2 py-1.5 text-xs font-semibold text-gray-900 bg-gray-50 rounded-lg">
+                  {diaria ? formatCurrency(diaria.porDia) : "Sin meta del mes"}
+                </div>
               </div>
               <div>
                 <label className="block text-[11px] text-gray-500 mb-1">Meta ticket promedio S/</label>
@@ -312,6 +313,10 @@ function TargetsModal({ onClose, onSaved }: { onClose: () => void; onSaved: () =
                   placeholder="ej. 20 (sin meta = vacío)" className="w-full border border-gray-300 rounded-lg px-2 py-1.5 text-xs" />
               </div>
             </div>
+            <div className="text-[11px] text-gray-600 mt-2">
+              La venta diaria se calcula sola{diaria && <>: {formatCurrency(diaria.metaMes)} del mes ÷ {diaria.dias} días abiertos</>}.
+              La meta del mes se cambia en Sistema de Dirección → Objetivos mensuales.
+            </div>
             <div className="text-[11px] text-gray-400 mt-2">
               Las metas rigen desde el mes elegido; los meses anteriores conservan las suyas (el pasado no se re-mide).
             </div>
@@ -321,7 +326,7 @@ function TargetsModal({ onClose, onSaved }: { onClose: () => void; onSaved: () =
               </button>
               <button
                 onClick={handleSave}
-                disabled={saving || !venta || !ticket}
+                disabled={saving || !ticket}
                 className="px-4 py-2 text-sm font-medium text-white bg-primary hover:bg-primary-light rounded-lg disabled:opacity-50"
               >
                 {saving ? "Guardando…" : "Guardar metas"}

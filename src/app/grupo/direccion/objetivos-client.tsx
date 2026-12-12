@@ -22,7 +22,6 @@ import { BarChart3, CalendarDays, Coins, Info, Loader2, Pencil, Store, Target, T
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { SeccionDesplegable } from "@/components/productos/ui";
 import { useToast } from "@/components/toast-provider";
-import { MetasVentasPlan } from "@/app/grupo/incentivos/metas-ventas-plan";
 import { guardarMetasVentasPlan } from "@/app/actions/metas-ventas-plan";
 import { metaDesdeAumento } from "@/lib/metas-avance";
 import { PlanDelMesPalancas } from "./plan-del-mes";
@@ -175,7 +174,6 @@ export function ObjetivosClient() {
       <PlanDelMesPalancas key={`palancas-${version}`} onFijado={recargar} />
       {actual && <EscaleraEbitda datos={actual} onGuardado={recargar} />}
       <SeccionUtilidad utilidad={utilidad} />
-      <MetasVentasPlan key={`metas-${version}`} onGuardado={recargar} />
     </div>
   );
 }
@@ -400,17 +398,22 @@ function VentaEditable({ c, businessId, r, onGuardada }: { c: CeldaMetaVentas; b
  */
 function MetaEditable({ c, businessId, onGuardada }: { c: CeldaMetaVentas; businessId: number; onGuardada: () => void }) {
   const { showToast } = useToast();
+  const conBono = businessId !== 1; // Atelier no tiene bono
   return (
     <CifraEditable monto={c.meta} texto={c.meta !== null ? soles2(c.meta) : "sin meta"}
       ayuda={`Clic para cambiar la meta de ${c.mes} (es la misma del bono)`}
+      debajo={conBono && c.fuente !== "escrita"
+        ? <p className="text-[10px] text-gray-600 leading-snug">El bono usa el promedio de 3 meses</p> : undefined}
+      // El mes en curso no ofrece quitarla: el equipo ya está trabajando con esa meta.
+      quitar={c.fuente === "escrita" && c.mes > hoyLima().slice(0, 7)
+        ? { etiqueta: "Quitar meta", titulo: conBono ? "El bono vuelve al promedio de 3 meses" : "El mes queda sin meta" } : undefined}
       onGuardar={async (monto) => {
-        if (monto === null) return false;
         const res = await guardarMetasVentasPlan([{ businessId, month: c.mes, meta: monto }]);
         if (!res.ok) { showToast(res.error, "error"); return false; }
         const extra = res.presupuestosAprobados.length > 0
           ? ` El presupuesto aprobado sigue con la venta anterior: vuelve a aprobarlo en «Gastos del mes».`
           : res.presupuestosSincronizados > 0 ? " El presupuesto en borrador ya usa esta meta." : "";
-        showToast(`Meta guardada: también es la meta del bono.${extra}`, "success");
+        showToast(monto === null ? "Meta quitada." : `Meta guardada: también es la meta del bono.${extra}`, "success");
         onGuardada();
         return true;
       }} />
