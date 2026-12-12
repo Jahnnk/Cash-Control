@@ -19,7 +19,7 @@ export const USER_SCOPES = [
   "highlight",
   // Asistentes externos (bots; 18-oct-2026): MIRAN el Dashboard de Grupo y Reportes, sin guardar, subir ni
   // borrar nada ahí. Desde el 12-dic-2026 también gestionan Acuerdos y tareas (igual que «equipo»: ven, crean,
-  // asignan y comentan; no aprueban). Se apaga con un clic.
+  // asignan y comentan; no aprueban) y miran las metas (Objetivos mensuales). Se apaga con un clic.
   "lector",
   // Acuerdos y tareas (19-nov-2026): coordinadora de marketing, socias. Ve todos los acuerdos, crea y
   // asigna tareas; sin acceso financiero.
@@ -43,7 +43,7 @@ export const SCOPE_LABELS: Record<UserScope, string> = {
   "verif-centro": "Verificador de conteo · Centro",
   highlight: "Highlight y supervisiones · 3 sedes (sin acceso financiero)",
   equipo: "Acuerdos y tareas · ve, crea y asigna (sin acceso financiero)",
-  lector: "Asistente (bot) · mira Dashboard y Reportes, gestiona Acuerdos y tareas",
+  lector: "Asistente (bot) · mira Dashboard, Reportes y Metas; gestiona Acuerdos y tareas",
 };
 
 /** Cuenta personal de la dirección → quién es (mismo acceso que la llave maestra). null = no es de dirección.

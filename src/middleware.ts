@@ -166,9 +166,13 @@ export async function middleware(request: NextRequest) {
       // paneles de sede. El candado es acá, a nivel de servidor, así que
       // también cubre los POST de las actions.
       // Asistentes externos (bots; 18-oct-2026): Dashboard de Grupo y Reportes para MIRAR y, desde el 12-dic-2026,
-      // Acuerdos y tareas para gestionar. Nada de APIs ni de paneles de sede. Las acciones que escriben cifras las
+      // Acuerdos y tareas para gestionar. Del Sistema de Dirección, SOLO las metas (vista=metas), para mirar. Nada de APIs ni de paneles de sede. Las acciones que escriben cifras las
       // rechaza requireFullSession en el servidor (lib/session-access.ts).
       if (scopedScope === "lector") {
+        if (pathname === "/grupo/direccion") {
+          if (request.nextUrl.searchParams.get("vista") === "metas") return NextResponse.next();
+          return NextResponse.redirect(new URL("/grupo/direccion?vista=metas", request.url));
+        }
         const ok = ["/grupo/dashboard", "/grupo/reportes", "/grupo/acuerdos"].some((p) => pathname === p || pathname.startsWith(p + "/"));
         if (!ok) return NextResponse.redirect(new URL("/grupo/dashboard", request.url));
         return NextResponse.next();
