@@ -31,6 +31,7 @@ import {
 import { computeProgress, type IncentiveConfigT, type StaffMember } from "@/lib/incentives/engine";
 import { compareVentasSede, type VentasSedeComparison } from "@/lib/kpis/ventas-deck";
 import { loadVentaRowsBlended } from "@/lib/kpis/ventas-loader";
+import { metaDiaria, PRIMER_MES_META_DIARIA, type MetaDiaria } from "@/lib/meta-diaria";
 
 const sql = neon(process.env.DATABASE_URL!);
 
@@ -50,7 +51,32 @@ async function sessionKind(bId: number): Promise<"full" | "admin" | null> {
   return null;
 }
 
+/**
+ * La meta de venta por día, calculada desde la meta del mes (la misma del bono: getEntradaCandadoVentas).
+ * null = no se calcula y queda la guardada en kpi_targets.
+ */
+async function metaDiariaDelMes(bId: number, month: string): Promise<MetaDiaria | null> {
+  if (month < PRIMER_MES_META_DIARIA) return null;
+  try {
+    const [entrada, pausados] = await Promise.all([
+      getEntradaCandadoVentas(bId, month),
+      sql`SELECT fecha::text AS fecha, motivo FROM dias_no_operativos
+          WHERE business_id = ${bId} AND to_char(fecha, 'YYYY-MM') = ${month}` as unknown as Promise<{ fecha: string; motivo: string }[]>,
+    ]);
+    return metaDiaria(month, entrada?.meta ?? null, pausados);
+  } catch (err) {
+    console.error("[metaDiariaDelMes] failed:", err);
+    return null;
+  }
+}
+
+/** Las metas de la sede, con la venta diaria que sale de la meta del mes. */
 async function loadTargets(bId: number, month: string): Promise<KpiTargets> {
+  const [guardadas, diaria] = await Promise.all([loadTargetsGuardados(bId, month), metaDiariaDelMes(bId, month)]);
+  return diaria ? { ...guardadas, ventaDiaria: diaria.porDia } : guardadas;
+}
+
+async function loadTargetsGuardados(bId: number, month: string): Promise<KpiTargets> {
   try {
     const rows = (await sql`
       SELECT venta_diaria::float AS vd, ticket_ref::float AS tr, nps_min::float AS nm,
@@ -426,6 +452,8 @@ export async function getBoardDeckData(weekStart: string, rangeEnd?: string): Pr
 
 export type KpiTargetsEdit = {
   targets: KpiTargets;
+  /** De dónde sale la meta diaria (meta del mes ÷ días abiertos). null = no hay meta del mes. */
+  diaria: MetaDiaria | null;
   effectiveMonth: string;
   /** Referencia del sistema: promedios REALES de las últimas 4 semanas
    *  (el consejo con evidencia — la decisión de la meta es del CEO). */
@@ -444,7 +472,9 @@ export async function getKpiTargetsForEdit(): Promise<
   if (bId !== 2 && bId !== 3) return { ok: false, error: "KPIs aplican a las cafeterías." };
   try {
     const today = new Date().toISOString().slice(0, 10);
-    const targets = await loadTargets(bId, today.slice(0, 7));
+    const [targets, diaria] = await Promise.all([
+      loadTargetsGuardados(bId, today.slice(0, 7)), metaDiariaDelMes(bId, today.slice(0, 7)),
+    ]);
     const from = new Date();
     from.setUTCDate(from.getUTCDate() - 28);
     const { dailies } = await loadDailies(bId, from.toISOString().slice(0, 10), today);
@@ -461,6 +491,7 @@ export async function getKpiTargetsForEdit(): Promise<
       ok: true,
       data: {
         targets,
+        diaria,
         effectiveMonth: today.slice(0, 7),
         reference: { ventasProm, ticketProm, weeks: 4 },
       },
@@ -470,10 +501,12 @@ export async function getKpiTargetsForEdit(): Promise<
   }
 }
 
-/** Guarda las metas de la sede (solo sesión completa; vigencia por mes). */
+/**
+ * Guarda las metas de la sede (solo sesión completa; vigencia por mes). La venta diaria no se escribe aquí:
+ * sale de la meta del mes (Sistema de Dirección → Objetivos mensuales). La columna conserva su valor anterior.
+ */
 export async function saveKpiTargets(input: {
   effectiveMonth: string;
-  ventaDiaria: number;
   ticketRef: number;
   npsMin: number;
   mermasMaxPct: number;    // en % (ej. 4)
@@ -487,16 +520,17 @@ export async function saveKpiTargets(input: {
   }
   if (bId !== 2 && bId !== 3) return { ok: false, error: "KPIs aplican a las cafeterías." };
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(input.effectiveMonth)) return { ok: false, error: "Mes de vigencia inválido." };
-  if (input.ventaDiaria <= 0 || input.ticketRef <= 0) return { ok: false, error: "Metas de venta y ticket deben ser mayores a 0." };
+  if (input.ticketRef <= 0) return { ok: false, error: "La meta de ticket debe ser mayor a 0." };
   if (input.npsMin < 0 || input.npsMin > 10) return { ok: false, error: "NPS meta debe estar entre 0 y 10." };
   if (input.mermasMaxPct <= 0 || input.mermasMaxPct > 50) return { ok: false, error: "Mermas máx. debe estar entre 0 y 50%." };
   const tdMax = input.tiempoDeliveryMaxMin ?? null;
   try {
+    const { ventaDiaria } = await loadTargetsGuardados(bId, input.effectiveMonth);
     await sql`
       INSERT INTO kpi_targets (business_id, effective_month, venta_diaria, ticket_ref, nps_min, mermas_max_pct, tiempo_max_min, tiempo_mesa_max_min, tiempo_delivery_max_min)
-      VALUES (${bId}, ${input.effectiveMonth}, ${input.ventaDiaria}, ${input.ticketRef}, ${input.npsMin}, ${input.mermasMaxPct / 100}, ${input.tiempoMaxMin}, ${input.tiempoMesaMaxMin}, ${tdMax})
+      VALUES (${bId}, ${input.effectiveMonth}, ${ventaDiaria}, ${input.ticketRef}, ${input.npsMin}, ${input.mermasMaxPct / 100}, ${input.tiempoMaxMin}, ${input.tiempoMesaMaxMin}, ${tdMax})
       ON CONFLICT (business_id, effective_month) DO UPDATE
-        SET venta_diaria = EXCLUDED.venta_diaria, ticket_ref = EXCLUDED.ticket_ref,
+        SET ticket_ref = EXCLUDED.ticket_ref,
             nps_min = EXCLUDED.nps_min, mermas_max_pct = EXCLUDED.mermas_max_pct,
             tiempo_max_min = EXCLUDED.tiempo_max_min, tiempo_mesa_max_min = EXCLUDED.tiempo_mesa_max_min,
             tiempo_delivery_max_min = EXCLUDED.tiempo_delivery_max_min

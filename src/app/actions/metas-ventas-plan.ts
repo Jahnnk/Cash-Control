@@ -5,7 +5,7 @@
  *
  * Decisión de Jahnn con sus socias: la meta de ventas del bono es dinámica
  * por mes (hay meses altos y meses bajos). Dirección escribe la meta de cada
- * sede y mes en Grupo → Bonos e Incentivos → «Metas de ventas por mes».
+ * sede y mes en Sistema de Dirección → Objetivos mensuales (única puerta desde el 12-dic-2026).
  *
  * Regla (la aplica getEntradaCandadoVentas en breakeven.ts):
  *   · mes con meta planificada → manda esa;
@@ -15,108 +15,22 @@
  * Desde el 6-dic-2026 también es la meta de EMPRESA (Jahnn: «la misma»): incluye Atelier, que no
  * tiene bono, y la leen el Dashboard y Sistema de Dirección → Metas (lib/metas-ventas-sql.ts).
  *
- * Ver: dirección completa (incluye finanzas). Escribir: solo dirección total.
+ * Escribir: solo dirección total.
  * Los meses ya terminados no se editan (su bono ya se calculó con su meta).
  */
 
 import { neon } from "@neondatabase/serverless";
-import { requireFullSession, requireDireccionTotal, getSessionRole } from "@/lib/session-access";
+import { requireDireccionTotal, getSessionRole } from "@/lib/session-access";
 import { todayLima } from "@/lib/money-validation";
-import { metaAutomaticaDeVentas } from "./breakeven";
 
 const sql = neon(process.env.DATABASE_URL!);
 
 /** Las sedes con meta de ventas. Atelier no tiene bono: su meta no tiene automática. */
-const SEDES_META: { businessId: number; sede: string; bono: boolean }[] = [
-  { businessId: 2, sede: "Fonavi", bono: true },
-  { businessId: 3, sede: "Centro", bono: true },
-  { businessId: 1, sede: "Atelier", bono: false },
+const SEDES_META: { businessId: number; sede: string }[] = [
+  { businessId: 2, sede: "Fonavi" },
+  { businessId: 3, sede: "Centro" },
+  { businessId: 1, sede: "Atelier" },
 ];
-
-export type CeldaMetaPlan = {
-  /** Meta escrita por dirección. null = sin meta planificada (usa la automática). */
-  plan: number | null;
-  /** Meta automática congelada ese mes (si ya se congeló). */
-  congelada: number | null;
-  /** Meta automática de hoy, solo para el mes en curso y el siguiente. */
-  automatica: number | null;
-};
-
-export type PlanMetasVentas = {
-  year: number;
-  mesActual: string;
-  puedeEditar: boolean;
-  sedes: { businessId: number; sede: string; bono: boolean }[];
-  /** month (YYYY-MM) → businessId → celda */
-  meses: { month: string; celdas: Record<number, CeldaMetaPlan> }[];
-};
-
-function siguienteMes(month: string): string {
-  const [y, m] = month.split("-").map(Number);
-  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
-}
-
-export async function getPlanMetasVentas(
-  year: number,
-): Promise<{ ok: true; data: PlanMetasVentas } | { ok: false; error: string }> {
-  if (!(await requireFullSession())) return { ok: false, error: "Sin acceso." };
-  if (!Number.isInteger(year) || year < 2026 || year > 2100) return { ok: false, error: "Año inválido." };
-  try {
-    const mesActual = todayLima().slice(0, 7);
-    const meses = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
-    const ids = SEDES_META.map((s) => s.businessId);
-    const idsBono = SEDES_META.filter((s) => s.bono).map((s) => s.businessId);
-    const desde = meses[0];
-    const hasta = meses[11];
-
-    let planes: { business_id: number; month: string; meta: number }[] = [];
-    try {
-      planes = (await sql`
-        SELECT business_id, month, meta::float AS meta FROM incentive_sales_plan
-        WHERE business_id = ANY(${ids}) AND month BETWEEN ${desde} AND ${hasta}
-      `) as typeof planes;
-    } catch (err) {
-      console.error("[getPlanMetasVentas] sin tabla de metas planificadas:", err);
-    }
-    const congeladas = (await sql`
-      SELECT business_id, month, meta::float AS meta FROM incentive_sales_targets
-      WHERE business_id = ANY(${ids}) AND month BETWEEN ${desde} AND ${hasta}
-    `) as { business_id: number; month: string; meta: number }[];
-
-    // La automática cuesta (lee 6 meses de ventas): solo el mes en curso y el siguiente.
-    const conAutomatica = new Set([mesActual, siguienteMes(mesActual)].filter((m) => meses.includes(m)));
-    const automaticas = new Map<string, number | null>();
-    await Promise.all(
-      [...conAutomatica].flatMap((m) =>
-        idsBono.map(async (id) => automaticas.set(`${id}|${m}`, await metaAutomaticaDeVentas(id, m))),
-      ),
-    );
-
-    const data: PlanMetasVentas = {
-      year,
-      mesActual,
-      puedeEditar: await requireDireccionTotal(),
-      sedes: SEDES_META,
-      meses: meses.map((month) => ({
-        month,
-        celdas: Object.fromEntries(
-          ids.map((id) => [
-            id,
-            {
-              plan: planes.find((p) => p.business_id === id && p.month === month)?.meta ?? null,
-              congelada: congeladas.find((c) => c.business_id === id && c.month === month)?.meta ?? null,
-              automatica: automaticas.get(`${id}|${month}`) ?? null,
-            },
-          ]),
-        ),
-      })),
-    };
-    return { ok: true, data };
-  } catch (err) {
-    console.error("[getPlanMetasVentas] failed:", err);
-    return { ok: false, error: "No se pudieron leer las metas." };
-  }
-}
 
 export type CambioMetaPlan = { businessId: number; month: string; meta: number | null };
 
