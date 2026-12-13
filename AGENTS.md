@@ -169,11 +169,27 @@ evitar que la BD se suspenda por inactividad. Solo responde con
 consulta real durante horario laboral Perú (8 AM - 8 PM); fuera de
 ese rango devuelve `{ok:true, skipped:true}` sin tocar la BD.
 
-## Por qué solo horario laboral
+## Cuánto consume (medido el 13-dic-2026)
 
-Neon Free tier tiene ~100 horas de compute/mes. Mantener la BD viva
-24/7 nos pasa del límite. 8 AM - 8 PM Perú = 12 hrs/día = ~30 hrs/mes
-de compute real, dentro del límite gratis.
+Neon Free da 100 CU-horas al mes POR PROYECTO y suspende la base tras
+5 minutos sin consultas (fijo, no se puede cambiar en Free). El cómputo
+mínimo es 0.25 CU: 1 hora despierta = 0.25 CU-horas.
+
+- Solo el cron: 12 h/día × 0.25 = 3 CU-horas/día = **~90 al mes**
+  (antes aquí decía ~30: era un error).
+- Registros de Vercel del 11 y 12-dic: base despierta ~14 h/día con cron;
+  ~6.4 h/día si solo contara el uso real. Es decir, ~3.5 contra ~1.6
+  CU-horas/día.
+- El cron estaba activo y llamaba cada 5 minutos, las 24 horas. De noche
+  la ruta responde sin tocar la base: esas llamadas no gastan Neon.
+- Al agotar las 100 CU-horas, Neon suspende la base hasta el siguiente
+  periodo: la app deja de funcionar.
+
+**Recomendación: tener la tarea apagada en cron-job.org.** El costo es que
+la primera consulta tras una pausa espera a que la base despierte (Neon
+habla de unos cientos de milisegundos). Encenderla o apagarla lo decide
+Jahnn. Las otras apps de Yayi's usan proyectos de Neon distintos: no
+gastan de este cupo.
 
 ## Variable de entorno
 
@@ -186,7 +202,8 @@ Vercel para **Production, Preview y Development**. El token vive en
 1. Crear cuenta en https://cron-job.org (gratis).
 2. Click **Create cronjob**.
 3. URL: `https://cash-control-delta.vercel.app/api/keep-alive?token=<TOKEN>`
-4. Schedule: **cada 4 minutos**.
+4. Schedule: menos de 5 minutos (ej. cada 4). Ver el consumo arriba antes
+   de encenderla.
 5. Notifications: email solo si falla 3 veces seguidas.
 
 Verificar funcionamiento manual:
