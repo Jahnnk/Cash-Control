@@ -162,58 +162,31 @@ Desde jul-2026 la dirección gestiona los accesos del personal en
   borrarlas al terminar la migración de personas.
 - Migración: `scripts/migrations/2026-07-15-app-users.sql`.
 
-# Keep-Alive Cron (mantener Neon despierta)
+# Keep-Alive Cron (APAGADO desde el 13-dic-2026)
 
-El endpoint `GET /api/keep-alive` hace un `SELECT 1` a Neon para
-evitar que la BD se suspenda por inactividad. Solo responde con
-consulta real durante horario laboral Perú (8 AM - 8 PM); fuera de
-ese rango devuelve `{ok:true, skipped:true}` sin tocar la BD.
+`GET /api/keep-alive` hacía un `SELECT 1` para que Neon no se suspendiera
+de 8 AM a 8 PM. Jahnn pidió apagarlo: ahora responde
+`{ok:true, skipped:true}` **sin tocar la base**. La tarea de cron-job.org
+sigue llamando cada 5 minutos, pero ya no gasta Neon. Borrarla es opcional.
 
-## Cuánto consume (medido el 13-dic-2026)
+## Por qué (medido el 13-dic-2026)
 
 Neon Free da 100 CU-horas al mes POR PROYECTO y suspende la base tras
-5 minutos sin consultas (fijo, no se puede cambiar en Free). El cómputo
-mínimo es 0.25 CU: 1 hora despierta = 0.25 CU-horas.
+5 minutos sin consultas (fijo en Free). El cómputo mínimo es 0.25 CU:
+1 hora despierta = 0.25 CU-horas.
 
-- Solo el cron: 12 h/día × 0.25 = 3 CU-horas/día = **~90 al mes**
-  (antes aquí decía ~30: era un error).
-- Registros de Vercel del 11 y 12-dic: base despierta ~14 h/día con cron;
-  ~6.4 h/día si solo contara el uso real. Es decir, ~3.5 contra ~1.6
-  CU-horas/día.
-- El cron estaba activo y llamaba cada 5 minutos, las 24 horas. De noche
-  la ruta responde sin tocar la base: esas llamadas no gastan Neon.
-- Al agotar las 100 CU-horas, Neon suspende la base hasta el siguiente
-  periodo: la app deja de funcionar.
+- Solo el cron: 12 h/día × 0.25 = ~90 CU-horas al mes.
+- 11 y 12-dic: base despierta ~14 h/día con cron; ~6.4 h/día si solo
+  contara el uso real (estimado con los registros de Vercel).
+- Al agotar el cupo, Neon suspende la base y la app deja de funcionar.
 
-**Recomendación: tener la tarea apagada en cron-job.org.** El costo es que
-la primera consulta tras una pausa espera a que la base despierte (Neon
-habla de unos cientos de milisegundos). Encenderla o apagarla lo decide
-Jahnn. Las otras apps de Yayi's usan proyectos de Neon distintos: no
-gastan de este cupo.
+El costo de tenerlo apagado: la primera consulta tras una pausa espera a
+que la base despierte (Neon habla de unos cientos de milisegundos). Las
+otras apps de Yayi's usan proyectos de Neon distintos.
 
-## Variable de entorno
-
-`KEEP_ALIVE_TOKEN` (random `kpalv_*`) — debe estar configurada en
-Vercel para **Production, Preview y Development**. El token vive en
-`.env.local` local y en Vercel Settings → Environment Variables.
-
-## Configuración del cron externo (cron-job.org)
-
-1. Crear cuenta en https://cron-job.org (gratis).
-2. Click **Create cronjob**.
-3. URL: `https://cash-control-delta.vercel.app/api/keep-alive?token=<TOKEN>`
-4. Schedule: menos de 5 minutos (ej. cada 4). Ver el consumo arriba antes
-   de encenderla.
-5. Notifications: email solo si falla 3 veces seguidas.
-
-Verificar funcionamiento manual:
-```
-curl "https://cash-control-delta.vercel.app/api/keep-alive?token=<TOKEN>"
-```
-Respuesta esperada (en horario laboral):
-```json
-{"ok":true,"alive":true,"latency_ms":120,"hour_peru":14,"timestamp":"..."}
-```
+La ruta sigue pidiendo `KEEP_ALIVE_TOKEN` (en Vercel), por query `?token=`
+o header `x-keep-alive-token`. Para volver a encenderlo hace falta el OK
+de Jahnn: habría que revertir el cambio de la ruta.
 
 # Snapshot Neon antes de DELETE en producción
 
