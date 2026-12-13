@@ -181,7 +181,8 @@ Neon Free da 100 CU-horas al mes POR PROYECTO y suspende la base tras
 - Al agotar el cupo, Neon suspende la base y la app deja de funcionar.
 
 El costo de tenerlo apagado: la primera consulta tras una pausa espera a
-que la base despierte (Neon habla de unos cientos de milisegundos). Las
+que la base despierte (Neon habla de unos cientos de milisegundos; la única
+medición nuestra, desde una laptop el 13-dic, tardó 5 segundos). Las
 otras apps de Yayi's usan proyectos de Neon distintos.
 
 La ruta sigue pidiendo `KEEP_ALIVE_TOKEN` (en Vercel), por query `?token=`
