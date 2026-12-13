@@ -1,11 +1,11 @@
 /**
  * Keep-alive endpoint para mantener Neon despierta durante horario
  * laboral en Perú (8 AM - 8 PM). Fuera de ese rango devuelve OK sin
- * tocar la BD para conservar las ~100 horas de compute/mes del plan
- * Free de Neon.
+ * tocar la BD.
  *
- * Lo invoca un cron externo (cron-job.org) cada 4 minutos. Ver
- * AGENTS.md sección "Keep-Alive Cron".
+ * OJO: mantenerla despierta 12 h/día gasta ~90 de las 100 CU-horas/mes
+ * del plan Free de Neon. Lo invoca un cron externo (cron-job.org). Ver
+ * AGENTS.md sección "Keep-Alive Cron" antes de encenderlo.
  *
  * Requiere header `x-keep-alive-token` o querystring `?token=...`
  * que matchee `process.env.KEEP_ALIVE_TOKEN`.
