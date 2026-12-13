@@ -749,9 +749,7 @@ Tablas `vales_consumo` y `vales_caja_pin` (migración
   verificar que haya podido entrar sin quedar atrapada en la sesión de
   Centro (lección #17).
 - **De Jahnn (no del agente)**: exports de rotación Atelier mar-may;
-  costear recetas faltantes; decidir si apaga el cron keep-alive en
-  cron-job.org (13-dic-2026: sí llega a producción y gasta más de la mitad
-  del cupo de Neon, ver AGENTS.md); gaps de la carga de
+  costear recetas faltantes; gaps de la carga de
   Kelly en Atelier (saldo BCP, B2B, reembolsos sin flag).
 - **Manuales en Dropbox** (`Instructivos/Manual_Panel_de_Sede...`)
   desactualizados tras los últimos PRs — regenerar cuando lo pida.
