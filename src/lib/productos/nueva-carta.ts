@@ -14,7 +14,6 @@
  */
 
 import type { ClaveVeredicto } from "./carta-menu";
-import { FAMILIAS, familiaDeProducto, type Familia } from "./panorama";
 import { FACTOR_PASO_MAXIMO, TOPE_SUBIR, precioRedondo, riesgoDe } from "./subida-precios";
 
 export type ProductoNuevaCarta = {
@@ -292,15 +291,17 @@ export function leerPrecio(texto: string): number | null {
  * panes 1%, postres 3 o 5%»). Un % parejo no cabe en la carta (S/ 5.00 +1% = 5.05: o queda en 5.00 o va a 5.50,
  * +10%). Por eso la meta es el PROMEDIO de la categoría: el sistema elige qué productos suben un paso de carta hasta
  * que la subida promedio (pesada por lo que se vende en Fonavi + Centro) llegue a la meta.
- *   · Categoría = las 8 familias de Grupo → Productos (por el nombre).
+ *   · Categoría = la sección de la carta (Postres, Sánguches, Café caliente…), como la ve el cliente. Las familias por
+ *     nombre de Grupo → Productos no sirven aquí: en la carta un jugo se llama «Fresa» y caía en «Otros».
+ *     Los adicionales no entran: no son un producto que se pida solo.
  *   · Sugerencia = lo que cubre el alza de insumos del escenario sin perder soles (alza × insumos de la categoría),
- *     más lo que falta para volver a la meta de insumos si la categoría ya la pasa. Tope 8% (el tope medio).
+ *     más lo que falta para volver a la meta de insumos si la categoría ya la pasa. Tope 8%.
  *   · Pueden subir: lo que se vende bien («Subir precio», «cuidar», «mantener», «acompaña»), menos los pasos demasiado
  *     grandes. Primero los que más pasan su meta de insumos; a igual, el que más se vende. Las ANCLAS (pan, agua,
- *     americano…) van al final: suben solo si con el resto no se llega (Jahnn pidió panes +1%, y casi todo pan es ancla).
+ *     americano…) van al final: suben solo si con el resto no se llega.
  */
 export type CategoriaCarta = {
-  familia: Familia;
+  categoria: string;
   productos: number;
   /** Venta al mes de la categoría en Fonavi + Centro, a precio de hoy (S/). */
   ventaMes: number;
@@ -320,13 +321,14 @@ export const TOPE_CATEGORIA = TOPE_SUBIR.medio * 100;
 const NIVELES_CATEGORIA: ClaveVeredicto[] = ["subir", "cuidar", "mantener", "acompana"];
 const venderMes = (p: Pick<ProductoNuevaCarta, "unidades">) => unidadesJuntas(p) * SEMANAS_MES;
 const redondearMedio = (n: number) => Math.round(n * 2) / 2;
-/** Agrupa por familia (sin Map.groupBy: el Node del CI no lo tiene). */
-function porFamilia(productos: ProductoNuevaCarta[]): Map<Familia, ProductoNuevaCarta[]> {
-  const m = new Map<Familia, ProductoNuevaCarta[]>();
+
+/** Agrupa por sección de la carta, en el orden de la carta, sin los adicionales (sin Map.groupBy: el Node del CI no lo tiene). */
+function porCategoria(productos: ProductoNuevaCarta[]): Map<string, ProductoNuevaCarta[]> {
+  const m = new Map<string, ProductoNuevaCarta[]>();
   for (const p of productos) {
-    const f = familiaDeProducto(p.nombre);
-    const l = m.get(f);
-    if (l) l.push(p); else m.set(f, [p]);
+    if (esAdicional(p)) continue;
+    const l = m.get(p.titulo);
+    if (l) l.push(p); else m.set(p.titulo, [p]);
   }
   return m;
 }
@@ -340,12 +342,10 @@ export function pasoCategoria(p: Pick<ProductoNuevaCarta, "nombre" | "precio" | 
 }
 
 export function categoriasCarta(productos: ProductoNuevaCarta[], insumosEscenarioPct: number): CategoriaCarta[] {
-  const grupos = porFamilia(productos);
-  const total = productos.reduce((a, p) => a + venderMes(p) * p.precio, 0);
+  const grupos = porCategoria(productos);
+  const total = [...grupos.values()].flat().reduce((a, p) => a + venderMes(p) * p.precio, 0);
   const out: CategoriaCarta[] = [];
-  for (const familia of FAMILIAS) {
-    const ps = grupos.get(familia);
-    if (!ps?.length) continue;
+  for (const [categoria, ps] of grupos) {
     let venta = 0, ventaConCosto = 0, costo = 0, meta = 0;
     for (const p of ps) {
       const v = venderMes(p) * p.precio;
@@ -362,7 +362,7 @@ export function categoriasCarta(productos: ProductoNuevaCarta[], insumosEscenari
       sug = Math.min(TOPE_CATEGORIA, Math.max(0, cubrir + Math.max(0, brecha)));
     }
     out.push({
-      familia, productos: ps.length, ventaMes: Math.round(venta),
+      categoria, productos: ps.length, ventaMes: Math.round(venta),
       pesoPct: total > 0 ? r1((venta / total) * 100) : 0,
       insumosPct: fc !== null ? r1(fc) : null, metaPct: m !== null ? r1(m) : null,
       sugeridoPct: redondearMedio(sug),
@@ -372,20 +372,17 @@ export function categoriasCarta(productos: ProductoNuevaCarta[], insumosEscenari
   return out;
 }
 
-export type ResultadoCategoria = { familia: Familia; metaPct: number; logradoPct: number; suben: number };
+export type ResultadoCategoria = { categoria: string; metaPct: number; logradoPct: number; suben: number };
 
 /**
- * Los precios para llegar a la meta de cada categoría. Recorre los elegibles (peor % de insumos contra su meta
- * primero) y sube uno si deja la categoría más cerca de su meta. Lo que no está en `metas` o tiene 0% no sube.
+ * Los precios para llegar a la meta de cada categoría. Recorre los elegibles (anclas al final; peor % de insumos
+ * contra su meta primero) y sube uno si deja la categoría más cerca de su meta. Sin meta o con 0%, no sube.
  */
-export function preciosPorCategoria(productos: ProductoNuevaCarta[], metas: Partial<Record<Familia, number>>): { precios: Record<string, number>; resultado: ResultadoCategoria[] } {
+export function preciosPorCategoria(productos: ProductoNuevaCarta[], metas: Record<string, number>): { precios: Record<string, number>; resultado: ResultadoCategoria[] } {
   const precios: Record<string, number> = {};
   const resultado: ResultadoCategoria[] = [];
-  const grupos = porFamilia(productos);
-  for (const familia of FAMILIAS) {
-    const ps = grupos.get(familia);
-    if (!ps?.length) continue;
-    const meta = Math.max(0, metas[familia] ?? 0);
+  for (const [categoria, ps] of porCategoria(productos)) {
+    const meta = Math.max(0, metas[categoria] ?? 0);
     const venta = ps.reduce((a, p) => a + venderMes(p) * p.precio, 0);
     let extra = 0, suben = 0;
     if (meta > 0 && venta > 0) {
@@ -403,7 +400,7 @@ export function preciosPorCategoria(productos: ProductoNuevaCarta[], metas: Part
         }
       }
     }
-    resultado.push({ familia, metaPct: meta, logradoPct: venta > 0 ? r1((extra / venta) * 100) : 0, suben });
+    resultado.push({ categoria, metaPct: meta, logradoPct: venta > 0 ? r1((extra / venta) * 100) : 0, suben });
   }
   return { precios, resultado };
 }
