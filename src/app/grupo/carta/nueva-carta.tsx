@@ -236,8 +236,7 @@ function Fila({ f, insumosPct, onCambiar, onAbrir }: { f: FilaNuevaCarta; insumo
   const pasa = (pct: number | null) => pct !== null && pct > f.metaPct + 1e-9;
   const cuenta = f.costo === null ? undefined
     : `Hoy: insumos S/ ${f.costo.toFixed(2)} de S/ ${precioCarta(f.precio)} = ${f.fcHoy?.toFixed(0)}%.\n`
-      + `Nuevo: insumos S/ ${(f.costo * (1 + insumosPct / 100)).toFixed(2)}${insumosPct > 0 ? ` (+${insumosPct}%)` : ""} de S/ ${precioCarta(f.nuevo)} = ${f.fcNuevo?.toFixed(0)}%.\n`
-      + `Meta: ${f.metaPct}%.`;
+      + `Nuevo: insumos S/ ${(f.costo * (1 + insumosPct / 100)).toFixed(2)}${insumosPct > 0 ? ` (+${insumosPct}%)` : ""} de S/ ${precioCarta(f.nuevo)} = ${f.fcNuevo?.toFixed(0)}%.`;
   return (
     <tr className={`border-t border-gray-100 ${f.cambia ? "" : "text-gray-500"}`}>
       <td className="px-3 py-1.5">
