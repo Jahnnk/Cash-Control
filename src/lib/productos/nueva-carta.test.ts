@@ -63,6 +63,7 @@ describe("leerPrecio", () => {
   it("acepta coma o punto", () => {
     expect(leerPrecio("12,5")).toBe(12.5);
     expect(leerPrecio(" 19.9 ")).toBe(19.9);
+    expect(leerPrecio("S/ 29")).toBe(29);
     expect(leerPrecio("abc")).toBeNull();
     expect(leerPrecio("0")).toBeNull();
   });

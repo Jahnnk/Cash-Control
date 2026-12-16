@@ -171,6 +171,7 @@ export function calcularNuevaCarta(productos: ProductoNuevaCarta[], precios: Rec
 
 /** Lo que Jahnn escribe: «17», «12,5», «19.9». null si no es un precio. */
 export function leerPrecio(texto: string): number | null {
-  const n = Number(texto.trim().replace(",", "."));
+  // Acepta «S/ 29» o «s/29»: quita el símbolo de soles y los espacios.
+  const n = Number(texto.replace(/s\/\s*/i, "").trim().replace(",", "."));
   return Number.isFinite(n) && n > 0 && n < 10_000 ? r2(n) : null;
 }

@@ -44,6 +44,8 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
   const [insumosPct, setInsumosPct] = useState<number>(0);
   const [caidaPct, setCaidaPct] = useState<number>(0);
   const [ver, setVer] = useState<"cambia" | "toda">("cambia");
+  // Lo que Jahnn tocó se queda a la vista en «Lo que cambia» aunque lo deje igual que hoy (15-dic-2026).
+  const [tocados, setTocados] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     let vivo = true;
@@ -94,14 +96,16 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
 
   const cambiar = (ref: string, texto: string, hoy: number) => {
     const v = leerPrecio(texto);
+    if (v === null) return; // No es un precio: se queda el que estaba (la casilla lo vuelve a mostrar).
+    setTocados((t) => new Set(t).add(ref));
     setPrecios((p) => {
       const n = { ...(p ?? {}) };
-      if (v === null || Math.abs(v - hoy) < 1e-9) delete n[ref]; else n[ref] = v;
+      if (Math.abs(v - hoy) < 1e-9) delete n[ref]; else n[ref] = v;
       return n;
     });
   };
   const cambian = calculo.filas.filter((f) => f.cambia);
-  const filas = ver === "cambia" ? cambian : calculo.filas;
+  const filas = ver === "cambia" ? calculo.filas.filter((f) => f.cambia || tocados.has(f.ref)) : calculo.filas;
   const secciones = [...Map.groupBy(filas, (f) => f.titulo).entries()];
 
   return (
@@ -122,8 +126,8 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
           <Segmentado tamano="sm" opciones={ESCENARIOS_CAIDA_NC.map((v) => ({ valor: v, etiqueta: v === 0 ? "Igual" : `−${v}%` }))} valor={caidaPct as typeof ESCENARIOS_CAIDA_NC[number]} onChange={setCaidaPct} />
         </div>
         <div className="flex gap-3 text-xs">
-          <button type="button" onClick={() => setPrecios(preciosSugeridos(base))} className="font-medium text-primary">Volver a la sugerencia</button>
-          <button type="button" onClick={() => setPrecios({})} className="font-medium text-gray-600">Todo como hoy</button>
+          <button type="button" onClick={() => { setPrecios(preciosSugeridos(base)); setTocados(new Set()); }} className="font-medium text-primary">Volver a la sugerencia</button>
+          <button type="button" onClick={() => { setPrecios({}); setTocados(new Set()); }} className="font-medium text-gray-600">Todo como hoy</button>
         </div>
       </div>
 
@@ -227,7 +231,7 @@ function Fila({ f, onCambiar, onAbrir }: { f: FilaNuevaCarta; onCambiar: (ref: s
       <td className="px-2 py-1.5 text-right">
         <input value={texto} inputMode="decimal" aria-label={`Precio nuevo de ${f.nombre}`}
           onChange={(e) => setTexto(e.target.value)}
-          onBlur={() => onCambiar(f.ref, texto, f.precio)}
+          onBlur={() => { if (leerPrecio(texto) === null) setTexto(precioCarta(f.nuevo)); else onCambiar(f.ref, texto, f.precio); }}
           onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
           className={`w-16 rounded-md border px-1.5 py-0.5 text-right tabular-nums ${f.cambia ? "border-[#098B5F] bg-emerald-50/50 font-semibold text-gray-900" : "border-gray-200"}`} />
         {f.cambia && <div className="text-[11px] text-gray-500 tabular-nums">{f.subidaPct > 0 ? "+" : ""}{f.subidaPct.toFixed(1)}%</div>}
