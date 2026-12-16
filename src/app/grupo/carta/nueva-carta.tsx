@@ -17,11 +17,10 @@ import {
   calcularNuevaCarta, categoriasCarta, ESCENARIOS_CAIDA_NC, preciosPorCategoria, TOPE_CATEGORIA, ESCENARIOS_INSUMOS, leerPrecio, nivelDe, preciosPorNiveles, preciosSugeridos, resumenSalida, salidasSugeridas, sugerenciaSalida, TEXTO_NIVEL, TEXTO_SALIDA,
   type FilaNuevaCarta, type ProductoNuevaCarta, type ResumenNuevaCarta,
 } from "@/lib/productos/nueva-carta";
-import type { Familia } from "@/lib/productos/panorama";
 
 const CLAVE = "yayis:nueva-carta:precios";
 const CLAVE_SALEN = "yayis:nueva-carta:salen";
-const CLAVE_CATEGORIAS = "yayis:nueva-carta:metas-categoria";
+const CLAVE_CATEGORIAS = "yayis:nueva-carta:metas-seccion";
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic"];
 
 const precioCarta = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0$/, ""));
@@ -30,6 +29,8 @@ const conSigno = (n: number) => `${n >= 0 ? "+" : "−"}${soles(Math.abs(n))}`;
 const pts = (n: number) => `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(1)}`;
 const mesTexto = (m: string | null) => (m ? `${MESES[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}` : "");
 const sol2 = (n: number) => `S/ ${n.toFixed(2)}`;
+/** «CAFÉ CALIENTE» → «Café caliente». */
+const nombreSeccion = (t: string) => t.charAt(0) + t.slice(1).toLocaleLowerCase("es-PE");
 const un = (n: number) => (n >= 10 ? n.toFixed(0) : n.toFixed(1));
 
 function leerGuardados(): Record<string, number> | null {
@@ -40,11 +41,11 @@ function leerGuardados(): Record<string, number> | null {
   } catch { return null; }
 }
 
-function leerMetasCategoria(): Partial<Record<Familia, number>> {
+function leerMetasCategoria(): Record<string, number> {
   try {
     const t = window.localStorage.getItem(CLAVE_CATEGORIAS);
     const v = t ? JSON.parse(t) : null;
-    return v && typeof v === "object" ? (v as Partial<Record<Familia, number>>) : {};
+    return v && typeof v === "object" ? (v as Record<string, number>) : {};
   } catch { return {}; }
 }
 
@@ -280,7 +281,7 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
  * la categoría llegue a esa meta (un % parejo no cabe en precios redondos). Plegado, con el resumen visible.
  */
 function SubidaPorCategoria({ base, salen, insumosPct, onAplicar }: { base: ProductoNuevaCarta[]; salen: Set<string>; insumosPct: number; onAplicar: (p: Record<string, number>) => void }) {
-  const [metas, setMetas] = useState<Partial<Record<Familia, number>> | null>(null);
+  const [metas, setMetas] = useState<Record<string, number> | null>(null);
   useEffect(() => {
     /* eslint-disable-next-line react-hooks/set-state-in-effect -- arranque único: lo escrito en este navegador */
     setMetas(leerMetasCategoria());
@@ -290,12 +291,12 @@ function SubidaPorCategoria({ base, salen, insumosPct, onAplicar }: { base: Prod
   }, [metas]);
   const quedan = useMemo(() => base.filter((p) => !salen.has(p.ref)), [base, salen]);
   const cats = useMemo(() => categoriasCarta(quedan, insumosPct), [quedan, insumosPct]);
-  const efectivas = useMemo(() => Object.fromEntries(cats.map((c) => [c.familia, metas?.[c.familia] ?? c.sugeridoPct])) as Partial<Record<Familia, number>>, [cats, metas]);
+  const efectivas = useMemo(() => Object.fromEntries(cats.map((c) => [c.categoria, metas?.[c.categoria] ?? c.sugeridoPct])) as Record<string, number>, [cats, metas]);
   const plan = useMemo(() => preciosPorCategoria(quedan, efectivas), [quedan, efectivas]);
-  const logrado = new Map(plan.resultado.map((r) => [r.familia, r]));
+  const logrado = new Map(plan.resultado.map((r) => [r.categoria, r]));
   const suben = plan.resultado.reduce((a, r) => a + r.suben, 0);
-  const resumen = cats.filter((c) => (efectivas[c.familia] ?? 0) > 0).map((c) => `${c.familia.split(" ")[0]} +${(efectivas[c.familia] ?? 0).toLocaleString("es-PE")}%`);
-  const cambiarMeta = (f: Familia, texto: string) => {
+  const resumen = cats.filter((c) => (efectivas[c.categoria] ?? 0) > 0).map((c) => `${nombreSeccion(c.categoria)} +${(efectivas[c.categoria] ?? 0).toLocaleString("es-PE")}%`);
+  const cambiarMeta = (f: string, texto: string) => {
     const n = Number(texto.replace("%", "").replace(",", ".").trim());
     if (!Number.isFinite(n) || n < 0 || n > 30) return;
     setMetas((m) => ({ ...(m ?? {}), [f]: Math.round(n * 10) / 10 }));
@@ -312,7 +313,7 @@ function SubidaPorCategoria({ base, salen, insumosPct, onAplicar }: { base: Prod
           o se queda en 5.00 o pasa a 5.50). Por eso el sistema elige <b>qué productos</b> suben un paso de carta hasta que el promedio
           de la categoría llegue a tu meta. Primero suben los que más pasan su meta de insumos. Las <b>anclas</b> (pan, agua,
           americano…) suben al final, solo si con el resto no se llega. Lo que se arregla con la receta, lo que se vende poco y lo que
-          sale de la carta no sube.
+          sale de la carta no sube. Las categorías son las secciones de la carta; los adicionales no entran.
         </p>
         <p className="max-w-4xl text-gray-500">
           <b>Sugerido</b> = lo que cubre el alza de insumos del escenario de arriba
@@ -335,12 +336,12 @@ function SubidaPorCategoria({ base, salen, insumosPct, onAplicar }: { base: Prod
             </thead>
             <tbody>
               {cats.map((c) => {
-                const r = logrado.get(c.familia);
+                const r = logrado.get(c.categoria);
                 const pasa = c.insumosPct !== null && c.metaPct !== null && c.insumosPct > c.metaPct;
-                const meta = efectivas[c.familia] ?? 0;
+                const meta = efectivas[c.categoria] ?? 0;
                 return (
-                  <tr key={c.familia} className="border-t border-gray-100">
-                    <td className="px-2 py-1.5">{c.familia} <span className="text-gray-400">({c.productos})</span></td>
+                  <tr key={c.categoria} className="border-t border-gray-100">
+                    <td className="px-2 py-1.5">{nombreSeccion(c.categoria)} <span className="text-gray-400">({c.productos})</span></td>
                     <td className="px-2 py-1.5 text-right tabular-nums">{soles(c.ventaMes)}</td>
                     <td className="px-2 py-1.5 text-right tabular-nums">{c.pesoPct.toFixed(0)}%</td>
                     <td className="px-2 py-1.5 text-right tabular-nums">
@@ -348,8 +349,8 @@ function SubidaPorCategoria({ base, salen, insumosPct, onAplicar }: { base: Prod
                     </td>
                     <td className="px-2 py-1.5 text-right tabular-nums text-amber-700">+{c.sugeridoPct.toLocaleString("es-PE")}%</td>
                     <td className="px-2 py-1.5 text-right">
-                      <input key={`${c.familia}:${meta}`} defaultValue={String(meta)} inputMode="decimal" aria-label={`Meta de subida de ${c.familia}`}
-                        onBlur={(e) => cambiarMeta(c.familia, e.target.value)}
+                      <input key={`${c.categoria}:${meta}`} defaultValue={String(meta)} inputMode="decimal" aria-label={`Meta de subida de ${c.categoria}`}
+                        onBlur={(e) => cambiarMeta(c.categoria, e.target.value)}
                         onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
                         className="w-14 rounded-md border border-gray-200 px-1.5 py-0.5 text-right tabular-nums" />
                       <span className="ml-0.5 text-gray-500">%</span>
