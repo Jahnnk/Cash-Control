@@ -320,6 +320,16 @@ export const TOPE_CATEGORIA = TOPE_SUBIR.medio * 100;
 const NIVELES_CATEGORIA: ClaveVeredicto[] = ["subir", "cuidar", "mantener", "acompana"];
 const venderMes = (p: Pick<ProductoNuevaCarta, "unidades">) => unidadesJuntas(p) * SEMANAS_MES;
 const redondearMedio = (n: number) => Math.round(n * 2) / 2;
+/** Agrupa por familia (sin Map.groupBy: el Node del CI no lo tiene). */
+function porFamilia(productos: ProductoNuevaCarta[]): Map<Familia, ProductoNuevaCarta[]> {
+  const m = new Map<Familia, ProductoNuevaCarta[]>();
+  for (const p of productos) {
+    const f = familiaDeProducto(p.nombre);
+    const l = m.get(f);
+    if (l) l.push(p); else m.set(f, [p]);
+  }
+  return m;
+}
 
 /** El precio al que sube un producto de la categoría, o null si no puede subir en esta ronda. */
 export function pasoCategoria(p: Pick<ProductoNuevaCarta, "nombre" | "precio" | "sugerido" | "veredicto" | "unidades">): number | null {
@@ -330,7 +340,7 @@ export function pasoCategoria(p: Pick<ProductoNuevaCarta, "nombre" | "precio" | 
 }
 
 export function categoriasCarta(productos: ProductoNuevaCarta[], insumosEscenarioPct: number): CategoriaCarta[] {
-  const grupos = Map.groupBy(productos, (p) => familiaDeProducto(p.nombre));
+  const grupos = porFamilia(productos);
   const total = productos.reduce((a, p) => a + venderMes(p) * p.precio, 0);
   const out: CategoriaCarta[] = [];
   for (const familia of FAMILIAS) {
@@ -371,7 +381,7 @@ export type ResultadoCategoria = { familia: Familia; metaPct: number; logradoPct
 export function preciosPorCategoria(productos: ProductoNuevaCarta[], metas: Partial<Record<Familia, number>>): { precios: Record<string, number>; resultado: ResultadoCategoria[] } {
   const precios: Record<string, number> = {};
   const resultado: ResultadoCategoria[] = [];
-  const grupos = Map.groupBy(productos, (p) => familiaDeProducto(p.nombre));
+  const grupos = porFamilia(productos);
   for (const familia of FAMILIAS) {
     const ps = grupos.get(familia);
     if (!ps?.length) continue;
