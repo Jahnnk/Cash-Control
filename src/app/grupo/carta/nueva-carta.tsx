@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * La carta → «Nueva carta» (pedido de Jahnn, 15-dic-2026): el cuadro para armar los precios de la próxima carta.
+ * La carta → «Cuadro de precios» (pedido de Jahnn, 15-dic-2026; primero se llamó «Nueva carta»): el cuadro para armar los precios de la próxima carta.
  * Arranca con el «Subir precio → X» de La carta; cada precio se puede cambiar. Muestra cuánto deja cada cambio en
  * Fonavi y en Centro, el EBITDA de cada sede contra su meta y cómo aguantan los precios un alza de insumos.
  * SOLO SIMULA: no guarda nada en la base. Lo escrito se recuerda en este navegador. Motor: lib/productos/nueva-carta.ts.
