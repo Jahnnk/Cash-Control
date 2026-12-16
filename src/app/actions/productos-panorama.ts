@@ -791,44 +791,72 @@ export async function getMenuDeCarta(sedeId: number | null = null): Promise<Res<
   if (!puedeLeerDireccion(role)) return { ok: false, error: "Solo dirección." };
   if (sedeId !== null && sedeId !== 2 && sedeId !== 3) return { ok: false, error: "Sede no válida." };
   try {
-    const { r, costos, vinculos } = await calcularCandidatos(hoy7());
-    const precioMedio = (p: ProductoMatriz) => {
-      const con = p.sedes.filter((s) => s.precio != null && s.precio > 0);
-      return con.length > 0 ? con.reduce((a, s) => a + (s.precio ?? 0), 0) / con.length : null;
-    };
-    // Un producto, una fila (como en la ficha): los nombres de cada sede que caen en la misma ref van juntos.
-    const matriz = unirPorFicha(r.matriz, (p) => enlazarCosto(p.nombre, costos, vinculos, precioMedio(p))?.item.ref ?? null);
-    // Fonavi + Centro juntas (null) o una sola: la matriz compara contra la carta de esa sede.
-    const todo = armarMatriz(matriz, r.cartas, { sedeId, familia: null });
-    const puntos = new Map(todo.puntos.map((p) => [p.clave, p]));
-    const prueba = new Set(todo.enPrueba.map((p) => p.clave));
-    const sinCosto = new Set(todo.sinCosto.map((p) => p.clave));
-    const menus: Record<string, MenuCarta> = {};
-    for (const p of matriz) {
-      const con = p.sedes.filter((s) => s.precio != null && s.precio > 0);
-      const precio = con.length > 0 ? con.reduce((a, s) => a + (s.precio ?? 0), 0) / con.length : null;
-      const ref = enlazarCosto(p.nombre, costos, vinculos, precio)?.item.ref;
-      if (!ref) continue;
-      const sedes = p.sedes.filter((s) => sedeId === null || s.businessId === sedeId);
-      if (sedes.length === 0) continue;
-      const pt = puntos.get(p.clave);
-      const unidadesSemana = Math.round((pt?.unidadesSemana ?? sedes.reduce((t, s) => t + s.unidadesSemana, 0)) * 100) / 100;
-      const m: MenuCarta = {
-        situacion: pt ? "ubicado" : prueba.has(p.clave) ? "prueba" : sinCosto.has(p.clave) ? "sin-costo" : "fuera",
-        cuadrante: pt?.cuadrante ?? null, unidadesSemana,
-        gananciaMes: pt ? pt.gananciaMes : null, ventaMes: pt ? pt.ventaMes : null,
-        tendencia: pt ? TEXTO_TENDENCIA[pt.tendencia.clase].corto : null,
-      };
-      const ya = menus[ref];
-      // Lo que se juzga gana a lo que no; entre iguales, el que más se vende.
-      const peso = (x: MenuCarta) => (x.situacion === "fuera" ? 0 : 1) * 1e6 + x.unidadesSemana;
-      if (!ya || peso(m) > peso(ya)) menus[ref] = m;
-    }
-    return { ok: true, menus };
+    const base = await baseMenuDeCarta();
+    return { ok: true, menus: menusDeCarta(base, sedeId) };
   } catch (e) {
     console.error("[getMenuDeCarta]", e);
     return { ok: false, error: "No se pudieron leer las ventas de la carta." };
   }
+}
+
+/**
+ * Las tres vistas de La carta con UNA sola lectura (pestaña «Nueva carta», 15-dic-2026): Fonavi + Centro juntas
+ * (para la sugerencia de precio, la misma de la carta) y cada sede (para las ventas y el EBITDA de cada una).
+ * Así no se lee tres veces la historia (Neon en el plan gratis).
+ */
+export async function getMenusDeCartaPorSede(): Promise<Res<{ juntas: Record<string, MenuCarta>; fonavi: Record<string, MenuCarta>; centro: Record<string, MenuCarta> }>> {
+  const role = await getSessionRole();
+  if (!puedeLeerDireccion(role)) return { ok: false, error: "Solo dirección." };
+  try {
+    const base = await baseMenuDeCarta();
+    return { ok: true, juntas: menusDeCarta(base, null), fonavi: menusDeCarta(base, 2), centro: menusDeCarta(base, 3) };
+  } catch (e) {
+    console.error("[getMenusDeCartaPorSede]", e);
+    return { ok: false, error: "No se pudieron leer las ventas de la carta." };
+  }
+}
+
+type BaseMenuCarta = { r: ResultadoCandidatos; costos: CostoCarta[]; vinculos: Map<string, string>; matriz: ProductoMatriz[] };
+
+async function baseMenuDeCarta(): Promise<BaseMenuCarta> {
+  const { r, costos, vinculos } = await calcularCandidatos(hoy7());
+  const precioMedio = (p: ProductoMatriz) => {
+    const con = p.sedes.filter((s) => s.precio != null && s.precio > 0);
+    return con.length > 0 ? con.reduce((a, s) => a + (s.precio ?? 0), 0) / con.length : null;
+  };
+  // Un producto, una fila (como en la ficha): los nombres de cada sede que caen en la misma ref van juntos.
+  const matriz = unirPorFicha(r.matriz, (p) => enlazarCosto(p.nombre, costos, vinculos, precioMedio(p))?.item.ref ?? null);
+  return { r, costos, vinculos, matriz };
+}
+
+function menusDeCarta({ r, costos, vinculos, matriz }: BaseMenuCarta, sedeId: number | null): Record<string, MenuCarta> {
+  // Fonavi + Centro juntas (null) o una sola: la matriz compara contra la carta de esa sede.
+  const todo = armarMatriz(matriz, r.cartas, { sedeId, familia: null });
+  const puntos = new Map(todo.puntos.map((p) => [p.clave, p]));
+  const prueba = new Set(todo.enPrueba.map((p) => p.clave));
+  const sinCosto = new Set(todo.sinCosto.map((p) => p.clave));
+  const menus: Record<string, MenuCarta> = {};
+  for (const p of matriz) {
+    const con = p.sedes.filter((s) => s.precio != null && s.precio > 0);
+    const precio = con.length > 0 ? con.reduce((a, s) => a + (s.precio ?? 0), 0) / con.length : null;
+    const ref = enlazarCosto(p.nombre, costos, vinculos, precio)?.item.ref;
+    if (!ref) continue;
+    const sedes = p.sedes.filter((s) => sedeId === null || s.businessId === sedeId);
+    if (sedes.length === 0) continue;
+    const pt = puntos.get(p.clave);
+    const unidadesSemana = Math.round((pt?.unidadesSemana ?? sedes.reduce((t, s) => t + s.unidadesSemana, 0)) * 100) / 100;
+    const m: MenuCarta = {
+      situacion: pt ? "ubicado" : prueba.has(p.clave) ? "prueba" : sinCosto.has(p.clave) ? "sin-costo" : "fuera",
+      cuadrante: pt?.cuadrante ?? null, unidadesSemana,
+      gananciaMes: pt ? pt.gananciaMes : null, ventaMes: pt ? pt.ventaMes : null,
+      tendencia: pt ? TEXTO_TENDENCIA[pt.tendencia.clase].corto : null,
+    };
+    const ya = menus[ref];
+    // Lo que se juzga gana a lo que no; entre iguales, el que más se vende.
+    const peso = (x: MenuCarta) => (x.situacion === "fuera" ? 0 : 1) * 1e6 + x.unidadesSemana;
+    if (!ya || peso(m) > peso(ya)) menus[ref] = m;
+  }
+  return menus;
 }
 
 export async function getCandidatosReemplazo(hastaMes: string): Promise<Res<{ data: CandidatosReemplazo }>> {

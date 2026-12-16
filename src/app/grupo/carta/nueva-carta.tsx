@@ -1,0 +1,250 @@
+"use client";
+
+/**
+ * La carta → «Nueva carta» (pedido de Jahnn, 15-dic-2026): el cuadro para armar los precios de la próxima carta.
+ * Arranca con el «Subir precio → X» de La carta; cada precio se puede cambiar. Muestra cuánto deja cada cambio en
+ * Fonavi y en Centro, el EBITDA de cada sede contra su meta y cómo aguantan los precios un alza de insumos.
+ * SOLO SIMULA: no guarda nada en la base. Lo escrito se recuerda en este navegador. Motor: lib/productos/nueva-carta.ts.
+ */
+
+import { useEffect, useMemo, useState } from "react";
+import { Loader2 } from "lucide-react";
+import { getMenusDeCartaPorSede } from "@/app/actions/productos-panorama";
+import { getPartidaCafeterias, type PartidaCafeteria } from "@/app/actions/palancas";
+import { Segmentado } from "@/components/productos/ui";
+import { armarCarta, type MenuCarta, type ProductoEnCarta } from "@/lib/productos/carta-menu";
+import {
+  calcularNuevaCarta, ESCENARIOS_CAIDA_NC, ESCENARIOS_INSUMOS, leerPrecio, preciosSugeridos,
+  type FilaNuevaCarta, type ProductoNuevaCarta, type ResumenNuevaCarta,
+} from "@/lib/productos/nueva-carta";
+
+const CLAVE = "yayis:nueva-carta:precios";
+const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic"];
+
+const precioCarta = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0$/, ""));
+const soles = (n: number) => `S/ ${Math.round(n).toLocaleString("es-PE")}`;
+const conSigno = (n: number) => `${n >= 0 ? "+" : "−"}${soles(Math.abs(n))}`;
+const pts = (n: number) => `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(1)}`;
+const mesTexto = (m: string | null) => (m ? `${MESES[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}` : "");
+const un = (n: number) => (n >= 10 ? n.toFixed(0) : n.toFixed(1));
+
+function leerGuardados(): Record<string, number> | null {
+  try {
+    const t = window.localStorage.getItem(CLAVE);
+    const v = t ? JSON.parse(t) : null;
+    return v && typeof v === "object" ? (v as Record<string, number>) : null;
+  } catch { return null; }
+}
+
+export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[]; onAbrir: (ref: string) => void }) {
+  const [menus, setMenus] = useState<{ juntas: Map<string, MenuCarta>; f: Record<string, MenuCarta>; c: Record<string, MenuCarta> } | null>(null);
+  const [partidas, setPartidas] = useState<PartidaCafeteria[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [precios, setPrecios] = useState<Record<string, number> | null>(null);
+  const [insumosPct, setInsumosPct] = useState<number>(0);
+  const [caidaPct, setCaidaPct] = useState<number>(0);
+  const [ver, setVer] = useState<"cambia" | "toda">("cambia");
+
+  useEffect(() => {
+    let vivo = true;
+    // Una tras otra: las server actions de un cliente van en fila.
+    void (async () => {
+      const m = await getMenusDeCartaPorSede();
+      if (!vivo) return;
+      if (!m.ok) { setError(m.error); return; }
+      setMenus({ juntas: new Map(Object.entries(m.juntas)), f: m.fonavi, c: m.centro });
+      const p = await getPartidaCafeterias();
+      if (!vivo) return;
+      if (p.ok) setPartidas(p.data); else setError(p.error);
+    })();
+    return () => { vivo = false; };
+  }, []);
+
+  // La carta de mesa (sin temporada ni mostrador), con la sugerencia de Fonavi + Centro juntas.
+  const base = useMemo<ProductoNuevaCarta[] | null>(() => {
+    if (!menus) return null;
+    const carta = armarCarta(productos, menus.juntas);
+    return carta.secciones.flatMap((s) => s.lineas.map((l) => ({
+      ref: l.ref, nombre: l.nombre, seccion: s.seccion, titulo: s.titulo, precio: l.precio!,
+      costo: l.costoInsumos != null && l.costoInsumos > 0 ? l.costoInsumos : null, metaPct: l.metaPct,
+      unidades: { 2: menus.f[l.ref]?.unidadesSemana ?? 0, 3: menus.c[l.ref]?.unidadesSemana ?? 0 },
+      sugerido: l.veredicto === "subir" ? l.precioSugerido : null,
+    })));
+  }, [productos, menus]);
+
+  // Los precios: lo guardado en este navegador o, la primera vez, la sugerencia.
+  useEffect(() => {
+    if (!base || precios) return;
+    /* eslint-disable-next-line react-hooks/set-state-in-effect -- arranque único cuando llega la carta */
+    setPrecios(leerGuardados() ?? preciosSugeridos(base));
+  }, [base, precios]);
+  useEffect(() => {
+    if (precios) try { window.localStorage.setItem(CLAVE, JSON.stringify(precios)); } catch { /* sin espacio: solo no se recuerda */ }
+  }, [precios]);
+
+  const calculo = useMemo(() => {
+    if (!base || !precios || !partidas) return null;
+    return calcularNuevaCarta(base, precios, partidas, { insumosPct, caidaPct });
+  }, [base, precios, partidas, insumosPct, caidaPct]);
+
+  if (error) return <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>;
+  if (!calculo || !base || !precios) {
+    return <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="w-4 h-4 animate-spin" /> Leyendo las ventas de Fonavi y Centro… (tarda unos segundos)</p>;
+  }
+
+  const cambiar = (ref: string, texto: string, hoy: number) => {
+    const v = leerPrecio(texto);
+    setPrecios((p) => {
+      const n = { ...(p ?? {}) };
+      if (v === null || Math.abs(v - hoy) < 1e-9) delete n[ref]; else n[ref] = v;
+      return n;
+    });
+  };
+  const cambian = calculo.filas.filter((f) => f.cambia);
+  const filas = ver === "cambia" ? cambian : calculo.filas;
+  const secciones = [...Map.groupBy(filas, (f) => f.titulo).entries()];
+
+  return (
+    <div className="space-y-5">
+      <p className="text-sm text-gray-600 max-w-3xl">
+        Arma los precios de la próxima carta y mira cuánto deja cada cambio en cada sede. Arranca con lo que La carta
+        sugiere subir; escribe otro precio donde quieras. <b>Solo simula: la carta no cambia.</b> Lo que escribes se
+        recuerda en este navegador. El precio real se fija en la ficha de cada producto.
+      </p>
+
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+        <div>
+          <p className="text-xs font-medium text-gray-500 mb-1">Si los insumos suben</p>
+          <Segmentado tamano="sm" opciones={ESCENARIOS_INSUMOS.map((v) => ({ valor: v, etiqueta: v === 0 ? "Como hoy" : `+${v}%` }))} valor={insumosPct as typeof ESCENARIOS_INSUMOS[number]} onChange={setInsumosPct} />
+        </div>
+        <div>
+          <p className="text-xs font-medium text-gray-500 mb-1">Lo que sube se vende</p>
+          <Segmentado tamano="sm" opciones={ESCENARIOS_CAIDA_NC.map((v) => ({ valor: v, etiqueta: v === 0 ? "Igual" : `−${v}%` }))} valor={caidaPct as typeof ESCENARIOS_CAIDA_NC[number]} onChange={setCaidaPct} />
+        </div>
+        <div className="flex gap-3 text-xs">
+          <button type="button" onClick={() => setPrecios(preciosSugeridos(base))} className="font-medium text-primary">Volver a la sugerencia</button>
+          <button type="button" onClick={() => setPrecios({})} className="font-medium text-gray-600">Todo como hoy</button>
+        </div>
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-2">
+        {calculo.sedes.map((s) => <TarjetaSede key={s.businessId} s={s} insumosPct={insumosPct} />)}
+      </div>
+      {calculo.sedes.length < 2 && <p className="text-xs text-amber-700">Falta una sede: no tiene 3 meses cerrados con el Excel.</p>}
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Segmentado tamano="sm" opciones={[{ valor: "cambia" as const, etiqueta: `Lo que cambia (${cambian.length})` }, { valor: "toda" as const, etiqueta: `Toda la carta (${calculo.filas.length})` }]} valor={ver} onChange={setVer} />
+      </div>
+
+      <div className="overflow-x-auto rounded-2xl border border-gray-200/80 bg-white">
+        <table className="w-full text-sm">
+          <thead className="bg-gray-50 text-[11px] uppercase tracking-wide text-gray-500">
+            <tr>
+              <th className="px-3 py-2 text-left font-medium">Producto</th>
+              <th className="px-2 py-2 text-right font-medium">Hoy</th>
+              <th className="px-2 py-2 text-right font-medium">Nuevo</th>
+              <th className="px-2 py-2 text-right font-medium" title="Costo de insumos ÷ precio. Con el escenario de insumos elegido.">Insumos</th>
+              <th className="px-2 py-2 text-right font-medium" title="Unidades por semana: Fonavi · Centro">Por semana F · C</th>
+              <th className="px-2 py-2 text-right font-medium">Fonavi al mes</th>
+              <th className="px-2 py-2 text-right font-medium">Centro al mes</th>
+              <th className="px-3 py-2 text-right font-medium" title="Cuántas ventas puede perder ese producto y dejar la misma plata.">Aguanta perder</th>
+            </tr>
+          </thead>
+          <tbody>
+            {secciones.length === 0 && (
+              <tr><td colSpan={8} className="px-3 py-6 text-center text-gray-500">Ningún precio cambia. Escribe uno en «Toda la carta» o vuelve a la sugerencia.</td></tr>
+            )}
+            {secciones.map(([titulo, fs]) => (
+              <SeccionFilas key={titulo} titulo={titulo} filas={fs} onCambiar={cambiar} onAbrir={onAbrir} />
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <p className="text-xs text-gray-500 leading-relaxed max-w-3xl">
+        «Al mes» = la subida por lo que vende cada sede por semana (desde la matriz de La carta), menos lo que dejaban
+        las ventas perdidas si eliges que se venda menos. El EBITDA de hoy es el promedio de los 3 últimos meses cerrados
+        (el mismo de las palancas). El escenario de insumos sube el costo de cada producto y el renglón «Costos» de la
+        sede en ese %. Insumos en <span className="text-red-700">rojo</span> = pasa la meta (30% cafetería, 22% Atelier,
+        55% torta de Atelier porcionada).
+      </p>
+    </div>
+  );
+}
+
+function TarjetaSede({ s, insumosPct }: { s: ResumenNuevaCarta; insumosPct: number }) {
+  const llega = s.metaPct !== null && s.ebitdaNuevo >= s.metaPct;
+  const cubre = s.subidaPromedioPct >= s.subidaParaCubrirPct;
+  return (
+    <div className="rounded-2xl border border-gray-200/80 bg-white px-4 py-4">
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className="text-base font-semibold text-gray-900">{s.sede}</h3>
+        <span className="text-xs text-gray-500">{s.cambian} productos cambian</span>
+      </div>
+      <div className="mt-2 flex items-baseline gap-2">
+        <span className={`text-2xl font-semibold tabular-nums ${s.extraMes >= 0 ? "text-emerald-700" : "text-red-700"}`}>{conSigno(s.extraMes)}</span>
+        <span className="text-xs text-gray-500">al mes por la nueva carta</span>
+      </div>
+      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
+        <dt className="text-gray-500">EBITDA hoy</dt><dd className="text-right tabular-nums">{s.ebitdaHoy.toFixed(1)}%</dd>
+        {insumosPct > 0 && (<><dt className="text-gray-500">Con insumos +{insumosPct}%, sin subir</dt><dd className="text-right tabular-nums text-red-700">{s.ebitdaSinSubir.toFixed(1)}%</dd></>)}
+        <dt className="text-gray-500">Con la nueva carta</dt>
+        <dd className="text-right tabular-nums font-semibold">{s.ebitdaNuevo.toFixed(1)}% <span className="text-xs font-normal text-gray-500">({pts(s.ebitdaNuevo - s.ebitdaHoy)} pts)</span></dd>
+        {s.metaPct !== null && (<><dt className="text-gray-500">Meta {mesTexto(s.metaMes)}</dt><dd className={`text-right tabular-nums ${llega ? "text-emerald-700" : "text-gray-700"}`}>{s.metaPct.toFixed(1)}%{!llega && <span className="text-xs text-gray-500"> · faltan {(s.metaPct - s.ebitdaNuevo).toFixed(1)} pts</span>}</dd></>)}
+        <dt className="text-gray-500">Subida promedio al cliente</dt><dd className="text-right tabular-nums">{s.subidaPromedioPct.toFixed(1)}%</dd>
+        {s.fcVendidoHoy !== null && s.fcVendidoNuevo !== null && (<><dt className="text-gray-500">Insumos de lo vendido</dt><dd className="text-right tabular-nums">{s.fcVendidoHoy.toFixed(1)}% → {s.fcVendidoNuevo.toFixed(1)}%</dd></>)}
+      </dl>
+      {insumosPct > 0 && (
+        <p className={`mt-3 rounded-lg px-3 py-2 text-xs ${cubre ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>
+          Con insumos +{insumosPct}% la sede pierde {soles(s.costoEscenarioMes)} al mes. Para no perder margen, la carta debería subir
+          en promedio {s.subidaParaCubrirPct.toFixed(1)}%. Esta sube {s.subidaPromedioPct.toFixed(1)}%: {cubre ? "alcanza." : "no alcanza."}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function SeccionFilas({ titulo, filas, onCambiar, onAbrir }: { titulo: string; filas: FilaNuevaCarta[]; onCambiar: (ref: string, t: string, hoy: number) => void; onAbrir: (ref: string) => void }) {
+  return (
+    <>
+      <tr className="border-t border-gray-100 bg-emerald-50/40"><td colSpan={8} className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-[#004C40]">{titulo}</td></tr>
+      {filas.map((f) => <Fila key={`${f.ref}:${f.nuevo}`} f={f} onCambiar={onCambiar} onAbrir={onAbrir} />)}
+    </>
+  );
+}
+
+function Fila({ f, onCambiar, onAbrir }: { f: FilaNuevaCarta; onCambiar: (ref: string, t: string, hoy: number) => void; onAbrir: (ref: string) => void }) {
+  // La fila se monta de nuevo si el precio cambia desde afuera («Volver a la sugerencia»): key con el precio.
+  const [texto, setTexto] = useState(precioCarta(f.nuevo));
+  const pasa = (pct: number | null) => pct !== null && pct > f.metaPct + 1e-9;
+  return (
+    <tr className={`border-t border-gray-100 ${f.cambia ? "" : "text-gray-500"}`}>
+      <td className="px-3 py-1.5">
+        <button type="button" onClick={() => onAbrir(f.ref)} className="text-left hover:text-[#004C40] hover:underline">{f.nombre}</button>
+        {f.sugerido !== null && <span className="ml-1.5 text-[11px] text-amber-700" title="La carta sugiere este precio para esta ronda.">sugerido {precioCarta(f.sugerido)}</span>}
+      </td>
+      <td className="px-2 py-1.5 text-right tabular-nums">{precioCarta(f.precio)}</td>
+      <td className="px-2 py-1.5 text-right">
+        <input value={texto} inputMode="decimal" aria-label={`Precio nuevo de ${f.nombre}`}
+          onChange={(e) => setTexto(e.target.value)}
+          onBlur={() => onCambiar(f.ref, texto, f.precio)}
+          onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+          className={`w-16 rounded-md border px-1.5 py-0.5 text-right tabular-nums ${f.cambia ? "border-[#098B5F] bg-emerald-50/50 font-semibold text-gray-900" : "border-gray-200"}`} />
+        {f.cambia && <div className="text-[11px] text-gray-500 tabular-nums">{f.subidaPct > 0 ? "+" : ""}{f.subidaPct.toFixed(1)}%</div>}
+      </td>
+      <td className="px-2 py-1.5 text-right tabular-nums whitespace-nowrap">
+        {f.fcHoy === null ? <span className="text-gray-400">sin costo</span> : (
+          <>
+            <span className={pasa(f.fcHoy) ? "text-red-700" : ""}>{f.fcHoy.toFixed(0)}%</span>
+            {f.fcNuevo !== null && f.fcNuevo !== f.fcHoy && <> → <span className={pasa(f.fcNuevo) ? "text-red-700 font-medium" : "font-medium"}>{f.fcNuevo.toFixed(0)}%</span></>}
+          </>
+        )}
+      </td>
+      <td className="px-2 py-1.5 text-right tabular-nums text-gray-600 whitespace-nowrap">{un(f.unidades[2] ?? 0)} · {un(f.unidades[3] ?? 0)}</td>
+      <td className="px-2 py-1.5 text-right tabular-nums">{f.cambia ? conSigno(f.extraMes[2] ?? 0) : "—"}</td>
+      <td className="px-2 py-1.5 text-right tabular-nums">{f.cambia ? conSigno(f.extraMes[3] ?? 0) : "—"}</td>
+      <td className="px-3 py-1.5 text-right tabular-nums text-gray-600">{f.quiebrePct !== null ? `${f.quiebrePct.toFixed(0)}%` : "—"}</td>
+    </tr>
+  );
+}
+
