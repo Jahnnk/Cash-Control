@@ -12,7 +12,7 @@ import { admiteCandado, candadosDe } from "@/lib/candados";
 import { cifrasDeSedeEnMes, hoyLima } from "@/lib/seis-cifras-sql";
 import { cifrasDelGrupo, CATEGORIA_COMPRA_ATELIER, type CifrasSede } from "@/lib/seis-cifras";
 import { leerConfigProfitFirst } from "@/lib/profit-first-config-sql";
-import { baseDePalancas, GRUPO, NOMBRE_GRUPO, type BasePalancas, type MesBase } from "@/lib/palancas";
+import { baseDePalancas, GRUPO, NOMBRE_GRUPO, simular as simularPalancas, type BasePalancas, type MesBase } from "@/lib/palancas";
 import { gastoPorCategoria } from "@/lib/presupuesto-datos";
 import { diagnosticar, type Diagnostico, type MesGasto } from "@/lib/fugas";
 
@@ -154,5 +154,47 @@ export async function getBasePalancas(): Promise<{ ok: true; data: DatosPalancas
   } catch (e) {
     console.error("[getBasePalancas] failed:", e);
     return { ok: false, error: "No se pudo leer el punto de partida de las palancas." };
+  }
+}
+
+export type PartidaCafeteria = {
+  businessId: number; sede: string;
+  /** Promedio de los últimos 3 meses cerrados (las seis cifras del Dashboard), igual que «EBITDA hoy» de las palancas. */
+  ventas: number; costosPct: number; ebitdaPct: number; meses: string[];
+  /** La última meta de EBITDA guardada en Objetivos mensuales (ej. diciembre 2027) y su mes. */
+  metaPct: number | null; metaMes: string | null;
+};
+
+/**
+ * El punto de partida de Fonavi y Centro para «Nueva carta» (La carta, 15-dic-2026). Lectura liviana: solo las dos
+ * cafeterías y los meses justos para tener 3 cerrados (sin el diagnóstico de gastos de getBasePalancas).
+ */
+export async function getPartidaCafeterias(): Promise<{ ok: true; data: PartidaCafeteria[] } | { ok: false; error: string }> {
+  if (!(await requireLectura())) return { ok: false, error: "Solo dirección." };
+  try {
+    const hoy = hoyLima();
+    const meses = mesesAnteriores(hoy, 5);
+    const cafeterias = SEDES.filter(([id]) => id === 2 || id === 3);
+    const [{ config }, metas] = await Promise.all([
+      leerConfigProfitFirst(sql),
+      (sql`SELECT DISTINCT ON (business_id) business_id, month, ebitda_pct::float AS pct FROM metas_ebitda
+           WHERE business_id IN (2, 3) ORDER BY business_id, month DESC` as unknown as Promise<{ business_id: number; month: string; pct: number }[]>).catch(() => []),
+    ]);
+    const data = await Promise.all(cafeterias.map(async ([bId, sede]): Promise<PartidaCafeteria | null> => {
+      const cifras = await Promise.all(meses.map((mes) => cifrasDeSedeEnMes(sql as never, bId, sede, mes, hoy)));
+      const base = baseDePalancas(cifras.filter(cerrado)
+        .map((c) => ({ mes: c.mes, ventas: c.ventas ?? 0, costos: c.costos, gastos: c.gastos, planilla: c.planilla, bolsa: 0 })), config.utilidadPct);
+      if (!base) return null;
+      const meta = metas.find((m) => m.business_id === bId);
+      return {
+        businessId: bId, sede, ventas: base.palancas.ventas, costosPct: base.palancas.variablePct,
+        ebitdaPct: simularPalancas(base.palancas).ebitdaPct, meses: base.meses,
+        metaPct: meta ? meta.pct : null, metaMes: meta ? meta.month : null,
+      };
+    }));
+    return { ok: true, data: data.filter((d): d is PartidaCafeteria => d !== null) };
+  } catch (e) {
+    console.error("[getPartidaCafeterias] failed:", e);
+    return { ok: false, error: "No se pudo leer la venta y el EBITDA de las cafeterías." };
   }
 }

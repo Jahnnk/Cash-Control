@@ -7,7 +7,7 @@
  * Motor: lib/productos/carta-menu.ts. Datos: getCarta (precio y costo) + getMenuDeCarta (ventas, tarda ~7 s).
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Plus, Search } from "lucide-react";
 import { getCarta, type ProductoCarta } from "@/app/actions/carta";
 import { archivarProductos, getMenuDeCarta, restaurarProducto } from "@/app/actions/productos-panorama";
@@ -17,6 +17,7 @@ import { AsistenteReceta } from "@/app/grupo/recetas/nueva-receta";
 import { EditorDesdeFicha } from "@/components/productos/editor-desde-ficha";
 import { ViajeProductos } from "./viaje";
 import { CartaAtelier } from "./carta-atelier";
+import { NuevaCarta } from "./nueva-carta";
 import { BuscadorProducto } from "@/app/grupo/productos/buscador-producto";
 import { VentasDeLaCarta, VentasYDatos } from "@/app/grupo/productos/grupo-productos-client";
 import { mesLima } from "@/lib/productos/carta-sistema";
@@ -58,11 +59,11 @@ export default function CartaPage() {
   const [q, setQ] = useState("");
   const [sede, setSede] = useState<"0" | "2" | "3">("0");
   /** La carta con su veredicto, o el viaje de lo que hace Atelier (10-dic-2026). */
-  const [vista, setVista] = useState<"carta" | "atelier" | "viaje" | "datos">("carta");
+  const [vista, setVista] = useState<"carta" | "nueva" | "atelier" | "viaje" | "datos">("carta");
   // /grupo/productos redirige aquí con ?vista=datos (el menú Productos se quitó el 11-dic-2026).
   useEffect(() => {
     const v = new URLSearchParams(window.location.search).get("vista");
-    if (v === "datos" || v === "atelier" || v === "viaje") void Promise.resolve().then(() => setVista(v));
+    if (v === "datos" || v === "atelier" || v === "viaje" || v === "nueva") void Promise.resolve().then(() => setVista(v));
   }, []);
   const [ficha, setFicha] = useState<string | null>(null);
   const [aviso, setAviso] = useState<{ tono: "ok" | "error"; texto: string } | null>(null);
@@ -81,18 +82,20 @@ export default function CartaPage() {
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [cargar]);
   // Las ventas tardan más (leen desde abril): la carta se pinta antes y los veredictos llegan después.
+  // Solo en la vista Cafeterías (Nueva carta lee las tres vistas de una vez): no leer la historia dos veces.
+  const menusDe = useRef<string | null>(null);
   useEffect(() => {
+    if (vista !== "carta" || menusDe.current === sede) return;
+    menusDe.current = sede;
     let vivo = true;
-    /* eslint-disable react-hooks/set-state-in-effect -- vuelve a leer al cambiar de sede */
     setMenus(undefined);
     setErrorMenu(null);
-    /* eslint-enable react-hooks/set-state-in-effect */
     void getMenuDeCarta(sede === "0" ? null : Number(sede)).then((r) => {
-      if (!vivo) return;
+      if (!vivo) { menusDe.current = null; return; }
       if (r.ok) setMenus(new Map(Object.entries(r.menus))); else { setErrorMenu(r.error); setMenus(new Map()); }
     });
     return () => { vivo = false; };
-  }, [sede]);
+  }, [sede, vista]);
 
   const productos = useMemo(() => crudos?.map(aProducto) ?? null, [crudos]);
   const porRef = useMemo(() => new Map((crudos ?? []).map((p) => [p.ref, p])), [crudos]);
@@ -148,7 +151,7 @@ export default function CartaPage() {
       {/* Fase 1 de unir Productos a La carta (11-dic-2026): buscar cualquier producto vendido, esté o no en la carta. */}
       <BuscadorProducto month={new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" }).slice(0, 7)} />
 
-      <Segmentado opciones={[{ valor: "carta" as const, etiqueta: "Cafeterías" }, { valor: "atelier" as const, etiqueta: "Atelier" }, { valor: "viaje" as const, etiqueta: "Viaje del producto" }, { valor: "datos" as const, etiqueta: "Ventas y datos" }]} valor={vista} onChange={setVista} />
+      <Segmentado opciones={[{ valor: "carta" as const, etiqueta: "Cafeterías" }, { valor: "nueva" as const, etiqueta: "Nueva carta" }, { valor: "atelier" as const, etiqueta: "Atelier" }, { valor: "viaje" as const, etiqueta: "Viaje del producto" }, { valor: "datos" as const, etiqueta: "Ventas y datos" }]} valor={vista} onChange={setVista} />
 
       {alta === "asistente" && <AsistenteReceta onCerrar={() => setAlta(null)} onCafeteria={() => setAlta("cafeteria")} />}
       {alta === "cafeteria" && (
@@ -161,6 +164,9 @@ export default function CartaPage() {
 
       {vista === "viaje" && <ViajeProductos onAbrir={setFicha} />}
       {vista === "atelier" && <CartaAtelier />}
+      {/* «Nueva carta» (15-dic-2026): armar los precios de la próxima carta y ver el EBITDA de cada sede. Solo simula. */}
+      {vista === "nueva" && error && <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {vista === "nueva" && productos && <NuevaCarta productos={productos} onAbrir={setFicha} />}
       {vista === "datos" && <VentasYDatos />}
 
       {vista === "carta" && error && <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
