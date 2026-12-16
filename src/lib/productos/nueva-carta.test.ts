@@ -39,6 +39,9 @@ describe("filaNuevaCarta", () => {
   it("el escenario de insumos sube el % del precio nuevo", () => {
     const f = filaNuevaCarta(prod(), { "CF-001": 11 }, { insumosPct: 10, caidaPct: 0 });
     expect(f.fcNuevo).toBe(40);
+    // margen: hoy 10 − 4 = 6; nuevo 11 − 4.4 = 6.6
+    expect(f.margenHoy).toBe(6);
+    expect(f.margenNuevo).toBe(6.6);
   });
 });
 
