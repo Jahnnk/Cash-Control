@@ -14,7 +14,7 @@ import { getPartidaCafeterias, type PartidaCafeteria } from "@/app/actions/palan
 import { Segmentado } from "@/components/productos/ui";
 import { armarCarta, type MenuCarta, type ProductoEnCarta } from "@/lib/productos/carta-menu";
 import {
-  calcularNuevaCarta, ESCENARIOS_CAIDA_NC, ESCENARIOS_INSUMOS, leerPrecio, preciosSugeridos,
+  calcularNuevaCarta, ESCENARIOS_CAIDA_NC, ESCENARIOS_INSUMOS, leerPrecio, nivelDe, preciosPorNiveles, preciosSugeridos, TEXTO_NIVEL,
   type FilaNuevaCarta, type ProductoNuevaCarta, type ResumenNuevaCarta,
 } from "@/lib/productos/nueva-carta";
 
@@ -72,6 +72,7 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
       costo: l.costoInsumos != null && l.costoInsumos > 0 ? l.costoInsumos : null, metaPct: l.metaPct,
       unidades: { 2: menus.f[l.ref]?.unidadesSemana ?? 0, 3: menus.c[l.ref]?.unidadesSemana ?? 0 },
       sugerido: l.veredicto === "subir" ? l.precioSugerido : null,
+      veredicto: l.veredicto,
     })));
   }, [productos, menus]);
 
@@ -128,9 +129,20 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
         </div>
         <div className="flex gap-3 text-xs">
           <button type="button" onClick={() => { setPrecios(preciosSugeridos(base)); setTocados(new Set()); }} className="font-medium text-primary">Volver a la sugerencia</button>
+          <button type="button" onClick={() => { setPrecios(preciosPorNiveles(base)); setTocados(new Set()); }} className="font-medium text-primary"
+            title="Los «Subir precio» con su sugerencia; lo que se vende bien y está en meta, un paso de carta; las anclas y lo que se arregla con la receta quedan igual.">
+            Subida por niveles
+          </button>
           <button type="button" onClick={() => { setPrecios({}); setTocados(new Set()); }} className="font-medium text-gray-600">Todo como hoy</button>
         </div>
       </div>
+
+      {/* Pedido de Jahnn (16-dic-2026): las socias quieren subir toda la carta; esto es la subida general, pero no pareja. */}
+      <p className="text-xs text-gray-500 max-w-4xl -mt-2">
+        <b>Subida por niveles:</b> los «Subir precio» van a su sugerencia. Lo que se vende bien y está en meta sube un paso
+        de carta (S/ 0.50 bajo S/ 10, S/ 1 desde S/ 10). Las <b>anclas</b> (lo que el cliente compara con otros locales: agua,
+        americano, jugos…) y lo que se arregla con la receta quedan igual.
+      </p>
 
       <div className="grid gap-3 md:grid-cols-2">
         {calculo.sedes.map((s) => <TarjetaSede key={s.businessId} s={s} insumosPct={insumosPct} />)}
@@ -234,6 +246,7 @@ function Fila({ f, insumosPct, onCambiar, onAbrir }: { f: FilaNuevaCarta; insumo
   // La fila se monta de nuevo si el precio cambia desde afuera («Volver a la sugerencia»): key con el precio.
   const [texto, setTexto] = useState(precioCarta(f.nuevo));
   const pasa = (pct: number | null) => pct !== null && pct > f.metaPct + 1e-9;
+  const nivel = nivelDe(f);
   const cuenta = f.costo === null ? undefined
     : `Hoy: insumos S/ ${f.costo.toFixed(2)} de S/ ${precioCarta(f.precio)} = ${f.fcHoy?.toFixed(0)}%.\n`
       + `Nuevo: insumos S/ ${(f.costo * (1 + insumosPct / 100)).toFixed(2)}${insumosPct > 0 ? ` (+${insumosPct}%)` : ""} de S/ ${precioCarta(f.nuevo)} = ${f.fcNuevo?.toFixed(0)}%.`;
@@ -242,6 +255,8 @@ function Fila({ f, insumosPct, onCambiar, onAbrir }: { f: FilaNuevaCarta; insumo
       <td className="px-3 py-1.5">
         <button type="button" onClick={() => onAbrir(f.ref)} className="text-left hover:text-[#004C40] hover:underline">{f.nombre}</button>
         {f.sugerido !== null && <span className="ml-1.5 text-[11px] text-amber-700" title="La carta sugiere este precio para esta ronda.">sugerido {precioCarta(f.sugerido)}</span>}
+        {nivel === "ancla" && <span className="ml-1.5 text-[11px] text-gray-400" title={TEXTO_NIVEL.ancla}>ancla</span>}
+        {nivel === "receta" && <span className="ml-1.5 text-[11px] text-gray-400" title={TEXTO_NIVEL.receta}>revisar receta</span>}
       </td>
       <td className="px-2 py-1.5 text-right tabular-nums">{precioCarta(f.precio)}</td>
       <td className="px-2 py-1.5 text-right">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcularNuevaCarta, filaNuevaCarta, leerPrecio, preciosSugeridos, type PartidaSede, type ProductoNuevaCarta } from "./nueva-carta";
+import { calcularNuevaCarta, filaNuevaCarta, leerPrecio, nivelDe, preciosPorNiveles, preciosSugeridos, type PartidaSede, type ProductoNuevaCarta } from "./nueva-carta";
 
 // Datos de ejemplo (no son precios reales).
 const prod = (p: Partial<ProductoNuevaCarta> = {}): ProductoNuevaCarta => ({
@@ -69,5 +69,28 @@ describe("leerPrecio", () => {
     expect(leerPrecio("S/ 29")).toBe(29);
     expect(leerPrecio("abc")).toBeNull();
     expect(leerPrecio("0")).toBeNull();
+  });
+});
+
+describe("subida por niveles", () => {
+  it("cada producto cae en su nivel", () => {
+    expect(nivelDe(prod({ sugerido: 11, veredicto: "subir" }))).toBe("sugerido");
+    expect(nivelDe(prod({ veredicto: "mantener" }))).toBe("paso");
+    expect(nivelDe(prod({ nombre: "Agua sin gas", veredicto: "mantener" }))).toBe("ancla");
+    expect(nivelDe(prod({ veredicto: "costo" }))).toBe("receta");
+    expect(nivelDe(prod({ veredicto: "sacar" }))).toBe("no-sube");
+    expect(nivelDe(prod({ veredicto: "impulsar" }))).toBe("no-sube");
+    // Un paso de S/ 0.50 sobre S/ 2.50 es +20%: demasiado para un paso.
+    expect(nivelDe(prod({ precio: 2.5, veredicto: "cuidar" }))).toBe("no-sube");
+  });
+  it("arma los precios: sugerencia, un paso de carta o igual", () => {
+    const precios = preciosPorNiveles([
+      prod({ ref: "A", sugerido: 11, veredicto: "subir" }),
+      prod({ ref: "B", precio: 8, veredicto: "mantener" }),
+      prod({ ref: "C", precio: 15.9, veredicto: "cuidar" }),
+      prod({ ref: "D", nombre: "Agua", veredicto: "mantener" }),
+      prod({ ref: "E", veredicto: "costo" }),
+    ]);
+    expect(precios).toEqual({ A: 11, B: 8.5, C: 16.9 });
   });
 });

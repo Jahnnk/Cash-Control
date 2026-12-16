@@ -13,6 +13,9 @@
  * Escenario de caída: lo que se deja de vender SOLO en los productos que suben (el precio no se mide todavía).
  */
 
+import type { ClaveVeredicto } from "./carta-menu";
+import { FACTOR_PASO_MAXIMO, TOPE_SUBIR, precioRedondo, riesgoDe } from "./subida-precios";
+
 export type ProductoNuevaCarta = {
   ref: string;
   nombre: string;
@@ -27,6 +30,8 @@ export type ProductoNuevaCarta = {
   unidades: Record<number, number>;
   /** El «Subir precio → X» de La carta, o null. */
   sugerido: number | null;
+  /** El veredicto único de La carta (para la subida por niveles). */
+  veredicto?: ClaveVeredicto;
 };
 
 export type PartidaSede = {
@@ -104,6 +109,48 @@ export function precioElegido(p: Pick<ProductoNuevaCarta, "ref" | "precio">, pre
 export function preciosSugeridos(productos: ProductoNuevaCarta[]): Record<string, number> {
   const out: Record<string, number> = {};
   for (const p of productos) if (p.sugerido !== null && p.sugerido > p.precio) out[p.ref] = p.sugerido;
+  return out;
+}
+
+/**
+ * SUBIDA POR NIVELES (pedido de Jahnn, 16-dic-2026, para la reunión con las socias que quieren subir toda la carta
+ * por el Niño y el sueldo mínimo de S/ 1,300). Una subida general, pero no pareja:
+ *   1. «Subir precio» de La carta → su sugerencia (8–10%, o 5% si es fácil de comparar).
+ *   2. Lo que se vende bien y está en meta («cuidar», «mantener», «acompaña») → un paso de carta
+ *      (S/ 0.50 bajo S/ 10, S/ 1 desde S/ 10; un precio .9 sigue en .9). Si ese paso pasa el doble del tope
+ *      medio (una galleta de S/ 2.50), no sube.
+ *   3. Anclas: lo fácil de comparar con otro local (agua, americano, jugo…) → no sube.
+ *   4. Lo que se arregla con receta, se vende poco o es nuevo («revisar receta», «sacar», «impulsar», «prueba»…) → no sube.
+ */
+export type NivelSubida = "sugerido" | "paso" | "ancla" | "receta" | "no-sube";
+
+export const TEXTO_NIVEL: Record<NivelSubida, string> = {
+  sugerido: "Subir precio: la sugerencia de La carta",
+  paso: "Se vende bien y está en meta: un paso de carta",
+  ancla: "Ancla: el cliente lo compara con otros locales, no sube",
+  receta: "Sus insumos pasan la meta y se vende poco: se arregla con la receta, no con el precio",
+  "no-sube": "Se vende poco o es nuevo: no sube en esta ronda",
+};
+
+const PASO_NIVELES: ClaveVeredicto[] = ["cuidar", "mantener", "acompana"];
+
+export function nivelDe(p: Pick<ProductoNuevaCarta, "nombre" | "precio" | "sugerido" | "veredicto">): NivelSubida {
+  if (p.sugerido !== null && p.sugerido > p.precio) return "sugerido";
+  if (p.veredicto === "costo") return "receta";
+  if (!p.veredicto || !PASO_NIVELES.includes(p.veredicto)) return "no-sube";
+  if (riesgoDe(p.nombre) === "alto") return "ancla";
+  const paso = precioRedondo(p.precio, 0);
+  return (paso - p.precio) / p.precio > TOPE_SUBIR.medio * FACTOR_PASO_MAXIMO ? "no-sube" : "paso";
+}
+
+/** Los precios de la subida por niveles. Lo que no sube queda como hoy. */
+export function preciosPorNiveles(productos: ProductoNuevaCarta[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const p of productos) {
+    const n = nivelDe(p);
+    if (n === "sugerido") out[p.ref] = p.sugerido!;
+    else if (n === "paso") out[p.ref] = precioRedondo(p.precio, 0);
+  }
   return out;
 }
 
