@@ -53,6 +53,9 @@ export type FilaNuevaCarta = ProductoNuevaCarta & {
   fcNuevo: number | null;
   /** % de ventas que puede perder y dejar la misma plata (con el costo del escenario). */
   quiebrePct: number | null;
+  /** Margen bruto por unidad (precio − insumos), hoy y con el precio nuevo + el escenario de insumos (S/). */
+  margenHoy: number | null;
+  margenNuevo: number | null;
   /** Plata extra al mes por sede (businessId → S/), con la caída del escenario. */
   extraMes: Record<number, number>;
 };
@@ -120,6 +123,8 @@ export function filaNuevaCarta(p: ProductoNuevaCarta, precios: Record<string, nu
     subidaPct: r1(((nuevo - p.precio) / p.precio) * 100),
     fcHoy: p.costo !== null ? r1((p.costo / p.precio) * 100) : null,
     fcNuevo: k !== null ? r1((k / nuevo) * 100) : null,
+    margenHoy: p.costo !== null ? r2(p.precio - p.costo) : null,
+    margenNuevo: k !== null ? r2(nuevo - k) : null,
     quiebrePct: cambia && k !== null && nuevo > k ? r1(((nuevo - p.precio) / (nuevo - k)) * 100) : null,
     extraMes,
   };

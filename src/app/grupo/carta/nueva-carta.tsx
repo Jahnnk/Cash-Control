@@ -26,6 +26,7 @@ const soles = (n: number) => `S/ ${Math.round(n).toLocaleString("es-PE")}`;
 const conSigno = (n: number) => `${n >= 0 ? "+" : "−"}${soles(Math.abs(n))}`;
 const pts = (n: number) => `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(1)}`;
 const mesTexto = (m: string | null) => (m ? `${MESES[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}` : "");
+const sol2 = (n: number) => `S/ ${n.toFixed(2)}`;
 const un = (n: number) => (n >= 10 ? n.toFixed(0) : n.toFixed(1));
 
 function leerGuardados(): Record<string, number> | null {
@@ -148,6 +149,7 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
               <th className="px-2 py-2 text-right font-medium">Hoy</th>
               <th className="px-2 py-2 text-right font-medium">Nuevo</th>
               <th className="px-2 py-2 text-right font-medium" title="Costo de insumos ÷ precio. Con el escenario de insumos elegido.">Insumos</th>
+              <th className="px-2 py-2 text-right font-medium" title="Margen bruto por unidad = precio − insumos. Hoy → con el precio nuevo y el escenario de insumos elegido.">Margen</th>
               <th className="px-2 py-2 text-right font-medium" title="Unidades por semana: Fonavi · Centro">Por semana F · C</th>
               <th className="px-2 py-2 text-right font-medium">Fonavi al mes</th>
               <th className="px-2 py-2 text-right font-medium">Centro al mes</th>
@@ -156,7 +158,7 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
           </thead>
           <tbody>
             {secciones.length === 0 && (
-              <tr><td colSpan={8} className="px-3 py-6 text-center text-gray-500">Ningún precio cambia. Escribe uno en «Toda la carta» o vuelve a la sugerencia.</td></tr>
+              <tr><td colSpan={9} className="px-3 py-6 text-center text-gray-500">Ningún precio cambia. Escribe uno en «Toda la carta» o vuelve a la sugerencia.</td></tr>
             )}
             {secciones.map(([titulo, fs]) => (
               <SeccionFilas key={titulo} titulo={titulo} filas={fs} onCambiar={cambiar} onAbrir={onAbrir} />
@@ -211,7 +213,7 @@ function TarjetaSede({ s, insumosPct }: { s: ResumenNuevaCarta; insumosPct: numb
 function SeccionFilas({ titulo, filas, onCambiar, onAbrir }: { titulo: string; filas: FilaNuevaCarta[]; onCambiar: (ref: string, t: string, hoy: number) => void; onAbrir: (ref: string) => void }) {
   return (
     <>
-      <tr className="border-t border-gray-100 bg-emerald-50/40"><td colSpan={8} className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-[#004C40]">{titulo}</td></tr>
+      <tr className="border-t border-gray-100 bg-emerald-50/40"><td colSpan={9} className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-[#004C40]">{titulo}</td></tr>
       {filas.map((f) => <Fila key={`${f.ref}:${f.nuevo}`} f={f} onCambiar={onCambiar} onAbrir={onAbrir} />)}
     </>
   );
@@ -241,6 +243,19 @@ function Fila({ f, onCambiar, onAbrir }: { f: FilaNuevaCarta; onCambiar: (ref: s
           <>
             <span className={pasa(f.fcHoy) ? "text-red-700" : ""}>{f.fcHoy.toFixed(0)}%</span>
             {f.fcNuevo !== null && f.fcNuevo !== f.fcHoy && <> → <span className={pasa(f.fcNuevo) ? "text-red-700 font-medium" : "font-medium"}>{f.fcNuevo.toFixed(0)}%</span></>}
+          </>
+        )}
+      </td>
+      <td className="px-2 py-1.5 text-right tabular-nums whitespace-nowrap">
+        {f.margenHoy === null || f.fcHoy === null ? <span className="text-gray-400">—</span> : (
+          <>
+            <div>
+              {sol2(f.margenHoy)}
+              {f.margenNuevo !== null && Math.abs(f.margenNuevo - f.margenHoy) > 0.004 && <> → <span className={`font-medium ${f.margenNuevo < f.margenHoy ? "text-red-700" : "text-emerald-700"}`}>{sol2(f.margenNuevo)}</span></>}
+            </div>
+            <div className="text-[11px] text-gray-500">
+              {(100 - f.fcHoy).toFixed(0)}%{f.fcNuevo !== null && f.fcNuevo !== f.fcHoy && <> → {(100 - f.fcNuevo).toFixed(0)}%</>}
+            </div>
           </>
         )}
       </td>
