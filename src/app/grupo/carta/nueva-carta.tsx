@@ -14,11 +14,12 @@ import { getPartidaCafeterias, type PartidaCafeteria } from "@/app/actions/palan
 import { Segmentado } from "@/components/productos/ui";
 import { armarCarta, type MenuCarta, type ProductoEnCarta } from "@/lib/productos/carta-menu";
 import {
-  calcularNuevaCarta, ESCENARIOS_CAIDA_NC, ESCENARIOS_INSUMOS, leerPrecio, nivelDe, preciosPorNiveles, preciosSugeridos, TEXTO_NIVEL,
+  calcularNuevaCarta, ESCENARIOS_CAIDA_NC, ESCENARIOS_INSUMOS, leerPrecio, nivelDe, preciosPorNiveles, preciosSugeridos, resumenSalida, salidasSugeridas, sugerenciaSalida, TEXTO_NIVEL, TEXTO_SALIDA,
   type FilaNuevaCarta, type ProductoNuevaCarta, type ResumenNuevaCarta,
 } from "@/lib/productos/nueva-carta";
 
 const CLAVE = "yayis:nueva-carta:precios";
+const CLAVE_SALEN = "yayis:nueva-carta:salen";
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic"];
 
 const precioCarta = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0$/, ""));
@@ -37,6 +38,14 @@ function leerGuardados(): Record<string, number> | null {
   } catch { return null; }
 }
 
+function leerSalen(): Set<string> | null {
+  try {
+    const t = window.localStorage.getItem(CLAVE_SALEN);
+    const v = t ? JSON.parse(t) : null;
+    return Array.isArray(v) ? new Set(v.filter((x) => typeof x === "string")) : null;
+  } catch { return null; }
+}
+
 export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[]; onAbrir: (ref: string) => void }) {
   const [menus, setMenus] = useState<{ juntas: Map<string, MenuCarta>; f: Record<string, MenuCarta>; c: Record<string, MenuCarta> } | null>(null);
   const [partidas, setPartidas] = useState<PartidaCafeteria[] | null>(null);
@@ -44,7 +53,9 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
   const [precios, setPrecios] = useState<Record<string, number> | null>(null);
   const [insumosPct, setInsumosPct] = useState<number>(0);
   const [caidaPct, setCaidaPct] = useState<number>(0);
-  const [ver, setVer] = useState<"cambia" | "toda">("cambia");
+  const [ver, setVer] = useState<"cambia" | "sale" | "toda">("cambia");
+  // Qué sale de la carta (16-dic-2026): arranca con la sugerencia; Jahnn decide producto por producto.
+  const [salen, setSalen] = useState<Set<string> | null>(null);
   // Lo que Jahnn tocó se queda a la vista en «Lo que cambia» aunque lo deje igual que hoy (15-dic-2026).
   const [tocados, setTocados] = useState<Set<string>>(() => new Set());
 
@@ -83,16 +94,27 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
     setPrecios(leerGuardados() ?? preciosSugeridos(base));
   }, [base, precios]);
   useEffect(() => {
+    if (!base || salen) return;
+    /* eslint-disable-next-line react-hooks/set-state-in-effect -- arranque único cuando llega la carta */
+    setSalen(leerSalen() ?? new Set(salidasSugeridas(base)));
+  }, [base, salen]);
+  useEffect(() => {
+    if (salen) try { window.localStorage.setItem(CLAVE_SALEN, JSON.stringify([...salen])); } catch { /* sin espacio: solo no se recuerda */ }
+  }, [salen]);
+  useEffect(() => {
     if (precios) try { window.localStorage.setItem(CLAVE, JSON.stringify(precios)); } catch { /* sin espacio: solo no se recuerda */ }
   }, [precios]);
 
   const calculo = useMemo(() => {
-    if (!base || !precios || !partidas) return null;
-    return calcularNuevaCarta(base, precios, partidas, { insumosPct, caidaPct });
-  }, [base, precios, partidas, insumosPct, caidaPct]);
+    if (!base || !precios || !partidas || !salen) return null;
+    // Lo que sale no sube: su precio nuevo no cuenta.
+    const efectivos = Object.fromEntries(Object.entries(precios).filter(([ref]) => !salen.has(ref)));
+    return calcularNuevaCarta(base, efectivos, partidas, { insumosPct, caidaPct });
+  }, [base, precios, partidas, salen, insumosPct, caidaPct]);
+  const salida = useMemo(() => (base && salen ? resumenSalida(base, salen) : null), [base, salen]);
 
   if (error) return <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>;
-  if (!calculo || !base || !precios) {
+  if (!calculo || !base || !precios || !salen || !salida) {
     return <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="w-4 h-4 animate-spin" /> Leyendo las ventas de Fonavi y Centro… (tarda unos segundos)</p>;
   }
 
@@ -106,8 +128,16 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
       return n;
     });
   };
+  const alternarSale = (ref: string) => setSalen((s) => {
+    const n = new Set(s ?? []);
+    if (n.has(ref)) n.delete(ref); else n.add(ref);
+    return n;
+  });
   const cambian = calculo.filas.filter((f) => f.cambia);
-  const filas = ver === "cambia" ? calculo.filas.filter((f) => f.cambia || tocados.has(f.ref)) : calculo.filas;
+  const filas = ver === "cambia" ? calculo.filas.filter((f) => f.cambia || tocados.has(f.ref) || salen.has(f.ref))
+    : ver === "sale" ? calculo.filas.filter((f) => salen.has(f.ref) || sugerenciaSalida(f) !== null)
+    : calculo.filas;
+  const nombresSalen = calculo.filas.filter((f) => salen.has(f.ref)).map((f) => f.nombre);
   const secciones = [...Map.groupBy(filas, (f) => f.titulo).entries()];
 
   return (
@@ -150,8 +180,38 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
       {calculo.sedes.length < 2 && <p className="text-xs text-amber-700">Falta una sede: no tiene 3 meses cerrados con el Excel.</p>}
 
       <div className="flex flex-wrap items-center gap-3">
-        <Segmentado tamano="sm" opciones={[{ valor: "cambia" as const, etiqueta: `Lo que cambia (${cambian.length})` }, { valor: "toda" as const, etiqueta: `Toda la carta (${calculo.filas.length})` }]} valor={ver} onChange={setVer} />
+        <Segmentado tamano="sm" opciones={[
+          { valor: "cambia" as const, etiqueta: `Lo que cambia (${cambian.length + salen.size})` },
+          { valor: "sale" as const, etiqueta: `Qué sale (${salen.size})` },
+          { valor: "toda" as const, etiqueta: `Toda la carta (${calculo.filas.length})` },
+        ]} valor={ver} onChange={setVer} />
       </div>
+
+      {/* Pedido de Jahnn (16-dic-2026): «no solo qué subir, también qué sacar». Plegado, con el resumen visible. */}
+      <details className="rounded-2xl border border-gray-200/80 bg-white px-4 py-3">
+        <summary className="cursor-pointer text-sm">
+          <b>Salen de la carta: {salida.productos} productos</b>
+          <span className="text-gray-500">
+            {" "}· vendían {soles(salida.porSede[2]?.venta ?? 0)} al mes en Fonavi y {soles(salida.porSede[3]?.venta ?? 0)} en Centro
+          </span>
+        </summary>
+        <div className="mt-2 space-y-2 text-xs text-gray-700 leading-relaxed max-w-4xl">
+          {nombresSalen.length > 0 && <p>{nombresSalen.join(" · ")}</p>}
+          <p>
+            Arranca con la sugerencia del sistema: sale lo que se vende poco y deja poco frente al resto de la carta, lo que
+            casi no se vende (menos de medio por semana) y lo que pasa la meta de insumos y se vende menos de 2 por semana.
+            «4 semanas o sale» = se vende poco pero deja buen margen: primero se impulsa. «Ver en Byte» = Byte no le muestra
+            ventas; casi siempre es el nombre sin enlazar. Lo que está en prueba no se toca. Usa el botón <b>Sale / Queda</b> de
+            cada fila para decidir.
+          </p>
+          <p>
+            El EBITDA de las tarjetas supone que el cliente pide otro producto de la carta. Si nadie lo reemplaza, se pierde
+            como máximo lo que dejaban: {soles(salida.porSede[2]?.margen ?? 0)} al mes en Fonavi y {soles(salida.porSede[3]?.margen ?? 0)} en Centro
+            (precio − insumos). Sacarlo de verdad se hace en la ficha del producto: «Retirar de la carta».
+          </p>
+          <button type="button" onClick={() => setSalen(new Set(salidasSugeridas(base)))} className="font-medium text-primary">Volver a la sugerencia de qué sale</button>
+        </div>
+      </details>
 
       {/* Pedido de Jahnn (15-dic-2026): «53% → 53%» no se entendía. La explicación vive en la pantalla y sigue al escenario. */}
       <div className="rounded-xl bg-gray-50 px-3 py-2 text-xs text-gray-700 leading-relaxed max-w-4xl">
@@ -176,15 +236,16 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
               <th className="px-2 py-2 text-right font-medium" title="Unidades por semana: Fonavi · Centro">Por semana F · C</th>
               <th className="px-2 py-2 text-right font-medium">Fonavi al mes</th>
               <th className="px-2 py-2 text-right font-medium">Centro al mes</th>
-              <th className="px-3 py-2 text-right font-medium" title="Cuántas ventas puede perder ese producto y dejar la misma plata.">Aguanta perder</th>
+              <th className="px-2 py-2 text-right font-medium" title="Cuántas ventas puede perder ese producto y dejar la misma plata.">Aguanta perder</th>
+              <th className="px-3 py-2 text-center font-medium" title="¿Se queda en la carta o sale?">Carta</th>
             </tr>
           </thead>
           <tbody>
             {secciones.length === 0 && (
-              <tr><td colSpan={9} className="px-3 py-6 text-center text-gray-500">Ningún precio cambia. Escribe uno en «Toda la carta» o vuelve a la sugerencia.</td></tr>
+              <tr><td colSpan={10} className="px-3 py-6 text-center text-gray-500">Ningún precio cambia. Escribe uno en «Toda la carta» o vuelve a la sugerencia.</td></tr>
             )}
             {secciones.map(([titulo, fs]) => (
-              <SeccionFilas key={titulo} titulo={titulo} filas={fs} insumosPct={insumosPct} onCambiar={cambiar} onAbrir={onAbrir} />
+              <SeccionFilas key={titulo} titulo={titulo} filas={fs} insumosPct={insumosPct} salen={salen} onSalir={alternarSale} onCambiar={cambiar} onAbrir={onAbrir} />
             ))}
           </tbody>
         </table>
@@ -233,34 +294,39 @@ function TarjetaSede({ s, insumosPct }: { s: ResumenNuevaCarta; insumosPct: numb
   );
 }
 
-function SeccionFilas({ titulo, filas, insumosPct, onCambiar, onAbrir }: { titulo: string; filas: FilaNuevaCarta[]; insumosPct: number; onCambiar: (ref: string, t: string, hoy: number) => void; onAbrir: (ref: string) => void }) {
+type PropsFilas = { insumosPct: number; salen: Set<string>; onSalir: (ref: string) => void; onCambiar: (ref: string, t: string, hoy: number) => void; onAbrir: (ref: string) => void };
+
+function SeccionFilas({ titulo, filas, ...props }: { titulo: string; filas: FilaNuevaCarta[] } & PropsFilas) {
   return (
     <>
-      <tr className="border-t border-gray-100 bg-emerald-50/40"><td colSpan={9} className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-[#004C40]">{titulo}</td></tr>
-      {filas.map((f) => <Fila key={`${f.ref}:${f.nuevo}`} f={f} insumosPct={insumosPct} onCambiar={onCambiar} onAbrir={onAbrir} />)}
+      <tr className="border-t border-gray-100 bg-emerald-50/40"><td colSpan={10} className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-[#004C40]">{titulo}</td></tr>
+      {filas.map((f) => <Fila key={`${f.ref}:${f.nuevo}`} f={f} {...props} />)}
     </>
   );
 }
 
-function Fila({ f, insumosPct, onCambiar, onAbrir }: { f: FilaNuevaCarta; insumosPct: number; onCambiar: (ref: string, t: string, hoy: number) => void; onAbrir: (ref: string) => void }) {
+function Fila({ f, insumosPct, salen, onSalir, onCambiar, onAbrir }: { f: FilaNuevaCarta } & PropsFilas) {
   // La fila se monta de nuevo si el precio cambia desde afuera («Volver a la sugerencia»): key con el precio.
   const [texto, setTexto] = useState(precioCarta(f.nuevo));
   const pasa = (pct: number | null) => pct !== null && pct > f.metaPct + 1e-9;
   const nivel = nivelDe(f);
+  const sale = salen.has(f.ref);
+  const sugerencia = sugerenciaSalida(f);
   const cuenta = f.costo === null ? undefined
     : `Hoy: insumos S/ ${f.costo.toFixed(2)} de S/ ${precioCarta(f.precio)} = ${f.fcHoy?.toFixed(0)}%.\n`
       + `Nuevo: insumos S/ ${(f.costo * (1 + insumosPct / 100)).toFixed(2)}${insumosPct > 0 ? ` (+${insumosPct}%)` : ""} de S/ ${precioCarta(f.nuevo)} = ${f.fcNuevo?.toFixed(0)}%.`;
   return (
-    <tr className={`border-t border-gray-100 ${f.cambia ? "" : "text-gray-500"}`}>
+    <tr className={`border-t border-gray-100 ${sale ? "bg-red-50/40 text-gray-400" : f.cambia ? "" : "text-gray-500"}`}>
       <td className="px-3 py-1.5">
-        <button type="button" onClick={() => onAbrir(f.ref)} className="text-left hover:text-[#004C40] hover:underline">{f.nombre}</button>
+        <button type="button" onClick={() => onAbrir(f.ref)} className={`text-left hover:text-[#004C40] hover:underline ${sale ? "line-through" : ""}`}>{f.nombre}</button>
+        {sugerencia && <span className={`ml-1.5 text-[11px] ${sugerencia === "sale" ? "text-red-700" : "text-amber-700"}`} title={TEXTO_SALIDA[sugerencia].largo}>{TEXTO_SALIDA[sugerencia].corto}</span>}
         {f.sugerido !== null && <span className="ml-1.5 text-[11px] text-amber-700" title="La carta sugiere este precio para esta ronda.">sugerido {precioCarta(f.sugerido)}</span>}
         {nivel === "ancla" && <span className="ml-1.5 text-[11px] text-gray-400" title={TEXTO_NIVEL.ancla}>ancla</span>}
         {nivel === "receta" && <span className="ml-1.5 text-[11px] text-gray-400" title={TEXTO_NIVEL.receta}>revisar receta</span>}
       </td>
       <td className="px-2 py-1.5 text-right tabular-nums">{precioCarta(f.precio)}</td>
       <td className="px-2 py-1.5 text-right">
-        <input value={texto} inputMode="decimal" aria-label={`Precio nuevo de ${f.nombre}`}
+        <input value={texto} inputMode="decimal" aria-label={`Precio nuevo de ${f.nombre}`} disabled={sale} title={sale ? "Sale de la carta: su precio no cuenta." : undefined}
           onChange={(e) => setTexto(e.target.value)}
           onBlur={() => { if (leerPrecio(texto) === null) setTexto(precioCarta(f.nuevo)); else onCambiar(f.ref, texto, f.precio); }}
           onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
@@ -291,7 +357,13 @@ function Fila({ f, insumosPct, onCambiar, onAbrir }: { f: FilaNuevaCarta; insumo
       <td className="px-2 py-1.5 text-right tabular-nums text-gray-600 whitespace-nowrap">{un(f.unidades[2] ?? 0)} · {un(f.unidades[3] ?? 0)}</td>
       <td className="px-2 py-1.5 text-right tabular-nums">{f.cambia ? conSigno(f.extraMes[2] ?? 0) : "—"}</td>
       <td className="px-2 py-1.5 text-right tabular-nums">{f.cambia ? conSigno(f.extraMes[3] ?? 0) : "—"}</td>
-      <td className="px-3 py-1.5 text-right tabular-nums text-gray-600">{f.quiebrePct !== null ? `${f.quiebrePct.toFixed(0)}%` : "—"}</td>
+      <td className="px-2 py-1.5 text-right tabular-nums text-gray-600">{f.quiebrePct !== null ? `${f.quiebrePct.toFixed(0)}%` : "—"}</td>
+      <td className="px-3 py-1.5 text-center">
+        <button type="button" onClick={() => onSalir(f.ref)} aria-label={`${sale ? "Dejar en la carta" : "Sacar de la carta"}: ${f.nombre}`}
+          className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${sale ? "bg-red-100 text-red-800" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}>
+          {sale ? "Sale" : "Queda"}
+        </button>
+      </td>
     </tr>
   );
 }

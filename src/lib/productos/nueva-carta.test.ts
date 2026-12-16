@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcularNuevaCarta, filaNuevaCarta, leerPrecio, nivelDe, preciosPorNiveles, preciosSugeridos, type PartidaSede, type ProductoNuevaCarta } from "./nueva-carta";
+import { calcularNuevaCarta, filaNuevaCarta, leerPrecio, nivelDe, preciosPorNiveles, preciosSugeridos, resumenSalida, salidasSugeridas, sugerenciaSalida, type PartidaSede, type ProductoNuevaCarta } from "./nueva-carta";
 
 // Datos de ejemplo (no son precios reales).
 const prod = (p: Partial<ProductoNuevaCarta> = {}): ProductoNuevaCarta => ({
@@ -92,5 +92,27 @@ describe("subida por niveles", () => {
       prod({ ref: "E", veredicto: "costo" }),
     ]);
     expect(precios).toEqual({ A: 11, B: 8.5, C: 16.9 });
+  });
+});
+
+describe("qué sale de la carta", () => {
+  it("sugiere según el veredicto y lo que se vende", () => {
+    expect(sugerenciaSalida(prod({ veredicto: "sacar" }))).toBe("sale");
+    expect(sugerenciaSalida(prod({ veredicto: "sin-ventas", unidades: { 2: 0.1, 3: 0 } }))).toBe("sale");
+    expect(sugerenciaSalida(prod({ veredicto: "sin-ventas", unidades: { 2: 0, 3: 0 } }))).toBe("byte");
+    expect(sugerenciaSalida(prod({ veredicto: "costo", unidades: { 2: 0.5, 3: 0.5 } }))).toBe("sale");
+    expect(sugerenciaSalida(prod({ veredicto: "costo", unidades: { 2: 3, 3: 3 } }))).toBeNull();
+    expect(sugerenciaSalida(prod({ veredicto: "impulsar", unidades: { 2: 0.6, 3: 0.6 } }))).toBe("ultima");
+    expect(sugerenciaSalida(prod({ veredicto: "impulsar", unidades: { 2: 0.2, 3: 0.1 } }))).toBe("sale");
+    expect(sugerenciaSalida(prod({ veredicto: "prueba", unidades: { 2: 0.1, 3: 0 } }))).toBeNull();
+    expect(sugerenciaSalida(prod({ veredicto: "sin-ventas", unidades: { 2: 0, 3: 0 }, titulo: "Adicionales (bebidas)" }))).toBeNull();
+  });
+  it("lista lo que sale y suma lo que vendía", () => {
+    const ps = [prod({ ref: "A", veredicto: "sacar" }), prod({ ref: "B", veredicto: "mantener" })];
+    expect(salidasSugeridas(ps)).toEqual(["A"]);
+    const r = resumenSalida(ps, new Set(["A"]));
+    expect(r.productos).toBe(1);
+    // 7 por semana = 30 al mes × S/ 10 = 300 de venta; margen 30 × (10 − 4) = 180
+    expect(r.porSede[2]).toEqual({ venta: 300, margen: 180, unidades: 30 });
   });
 });

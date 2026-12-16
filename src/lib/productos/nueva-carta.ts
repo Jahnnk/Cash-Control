@@ -154,6 +154,64 @@ export function preciosPorNiveles(productos: ProductoNuevaCarta[]): Record<strin
   return out;
 }
 
+/**
+ * QUÉ SALE DE LA CARTA (pedido de Jahnn, 16-dic-2026: «no solo qué subir, también qué sacar»). La sugerencia
+ * sale del mismo veredicto de La carta, con las ventas de Fonavi + Centro juntas:
+ *   · «sale»:   el veredicto es «Reemplazar o sacar» (se vende poco y deja poco); o casi no se vende (menos de
+ *               medio por semana) y no es un adicional; o pasa la meta de insumos y se vende menos de 2 por semana.
+ *   · «ultima»: se vende menos de 2 por semana pero deja buen margen («Impulsar»): 4 semanas para levantarlo o sale.
+ *   · «byte»:   aparece en la carta pero Byte no le muestra ninguna venta: casi siempre es el nombre sin enlazar.
+ * Lo que está «En prueba» o es de temporada no se toca. Jahnn decide producto por producto; esto solo sugiere.
+ */
+export type SugerenciaSalida = "sale" | "ultima" | "byte";
+export const POCO_POR_SEMANA = 2;
+export const CASI_NADA_POR_SEMANA = 0.5;
+
+export const TEXTO_SALIDA: Record<SugerenciaSalida, { corto: string; largo: string }> = {
+  sale: { corto: "sugerido: sale", largo: "Se vende poco y deja poco frente al resto de la carta (o casi no se vende): la sugerencia es sacarlo." },
+  ultima: { corto: "4 semanas o sale", largo: "Se vende menos de 2 por semana pero deja buen margen: 4 semanas para impulsarlo; si no sube, sale." },
+  byte: { corto: "ver en Byte", largo: "Byte no le muestra ventas: revisa que su nombre esté enlazado antes de decidir." },
+};
+
+const esAdicional = (p: Pick<ProductoNuevaCarta, "seccion" | "titulo">) => /adicional/i.test(`${p.seccion} ${p.titulo}`);
+export const unidadesJuntas = (p: Pick<ProductoNuevaCarta, "unidades">) => Object.values(p.unidades).reduce((a, b) => a + b, 0);
+
+export function sugerenciaSalida(p: Pick<ProductoNuevaCarta, "seccion" | "titulo" | "unidades" | "veredicto">): SugerenciaSalida | null {
+  if (esAdicional(p) || !p.veredicto) return null;
+  const u = unidadesJuntas(p);
+  if (p.veredicto === "sacar") return "sale";
+  if (p.veredicto === "sin-ventas") return u <= 0 ? "byte" : "sale";
+  if (u > 0 && u < CASI_NADA_POR_SEMANA && (p.veredicto === "impulsar" || p.veredicto === "costo")) return "sale";
+  if (p.veredicto === "costo" && u > 0 && u < POCO_POR_SEMANA) return "sale";
+  if (p.veredicto === "impulsar" && u < POCO_POR_SEMANA) return "ultima";
+  return null;
+}
+
+/** Los productos que salen según la sugerencia. */
+export function salidasSugeridas(productos: ProductoNuevaCarta[]): string[] {
+  return productos.filter((p) => sugerenciaSalida(p) === "sale").map((p) => p.ref);
+}
+
+export type ResumenSalida = { productos: number; porSede: Record<number, { venta: number; margen: number; unidades: number }> };
+
+/** Lo que vendían y dejaban (precio − insumos de hoy) al mes los productos que salen, por sede. */
+export function resumenSalida(productos: ProductoNuevaCarta[], salen: Set<string>): ResumenSalida {
+  const porSede: ResumenSalida["porSede"] = {};
+  let n = 0;
+  for (const p of productos) {
+    if (!salen.has(p.ref)) continue;
+    n++;
+    for (const [id, u] of Object.entries(p.unidades)) {
+      const um = u * SEMANAS_MES;
+      const s = (porSede[Number(id)] ??= { venta: 0, margen: 0, unidades: 0 });
+      s.venta = r2(s.venta + um * p.precio);
+      s.margen = r2(s.margen + um * (p.precio - (p.costo ?? 0)));
+      s.unidades = r2(s.unidades + um);
+    }
+  }
+  return { productos: n, porSede };
+}
+
 export function filaNuevaCarta(p: ProductoNuevaCarta, precios: Record<string, number>, esc: Escenario): FilaNuevaCarta {
   const nuevo = precioElegido(p, precios);
   const cambia = Math.abs(nuevo - p.precio) > 1e-9;
