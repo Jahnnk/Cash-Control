@@ -141,6 +141,17 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
         <Segmentado tamano="sm" opciones={[{ valor: "cambia" as const, etiqueta: `Lo que cambia (${cambian.length})` }, { valor: "toda" as const, etiqueta: `Toda la carta (${calculo.filas.length})` }]} valor={ver} onChange={setVer} />
       </div>
 
+      {/* Pedido de Jahnn (15-dic-2026): «53% → 53%» no se entendía. La explicación vive en la pantalla y sigue al escenario. */}
+      <div className="rounded-xl bg-gray-50 px-3 py-2 text-xs text-gray-700 leading-relaxed max-w-4xl">
+        <b>Cómo leer «Insumos»:</b> de cada S/ 100 que paga el cliente, cuántos se van en ingredientes.
+        El número de la <b>izquierda</b> es hoy (precio de hoy). El de la <b>derecha</b> es con tu precio nuevo
+        {insumosPct > 0 ? <> <b>y los insumos {insumosPct}% más caros</b> (el escenario de arriba)</> : " y los insumos como hoy"}.
+        {insumosPct > 0
+          ? " Si los dos números se parecen, la subida de precio solo alcanza para pagar el alza de insumos: no ganas margen, solo no lo pierdes."
+          : " Si baja, cada venta deja más."}
+        {" "}<span className="text-red-700">Rojo</span> = pasa la meta del producto. Pasa el mouse sobre el % para ver la cuenta en soles.
+      </div>
+
       <div className="overflow-x-auto rounded-2xl border border-gray-200/80 bg-white">
         <table className="w-full text-sm">
           <thead className="bg-gray-50 text-[11px] uppercase tracking-wide text-gray-500">
@@ -148,7 +159,7 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
               <th className="px-3 py-2 text-left font-medium">Producto</th>
               <th className="px-2 py-2 text-right font-medium">Hoy</th>
               <th className="px-2 py-2 text-right font-medium">Nuevo</th>
-              <th className="px-2 py-2 text-right font-medium" title="Costo de insumos ÷ precio. Con el escenario de insumos elegido.">Insumos</th>
+              <th className="px-2 py-2 text-right font-medium" title="Costo de insumos ÷ precio. Con el escenario de insumos elegido.">Insumos<div className="normal-case tracking-normal font-normal text-[10px] text-gray-400">hoy → nuevo{insumosPct > 0 ? ` (+${insumosPct}%)` : ""}</div></th>
               <th className="px-2 py-2 text-right font-medium" title="Margen bruto por unidad = precio − insumos. Hoy → con el precio nuevo y el escenario de insumos elegido.">Margen</th>
               <th className="px-2 py-2 text-right font-medium" title="Unidades por semana: Fonavi · Centro">Por semana F · C</th>
               <th className="px-2 py-2 text-right font-medium">Fonavi al mes</th>
@@ -161,7 +172,7 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
               <tr><td colSpan={9} className="px-3 py-6 text-center text-gray-500">Ningún precio cambia. Escribe uno en «Toda la carta» o vuelve a la sugerencia.</td></tr>
             )}
             {secciones.map(([titulo, fs]) => (
-              <SeccionFilas key={titulo} titulo={titulo} filas={fs} onCambiar={cambiar} onAbrir={onAbrir} />
+              <SeccionFilas key={titulo} titulo={titulo} filas={fs} insumosPct={insumosPct} onCambiar={cambiar} onAbrir={onAbrir} />
             ))}
           </tbody>
         </table>
@@ -210,19 +221,23 @@ function TarjetaSede({ s, insumosPct }: { s: ResumenNuevaCarta; insumosPct: numb
   );
 }
 
-function SeccionFilas({ titulo, filas, onCambiar, onAbrir }: { titulo: string; filas: FilaNuevaCarta[]; onCambiar: (ref: string, t: string, hoy: number) => void; onAbrir: (ref: string) => void }) {
+function SeccionFilas({ titulo, filas, insumosPct, onCambiar, onAbrir }: { titulo: string; filas: FilaNuevaCarta[]; insumosPct: number; onCambiar: (ref: string, t: string, hoy: number) => void; onAbrir: (ref: string) => void }) {
   return (
     <>
       <tr className="border-t border-gray-100 bg-emerald-50/40"><td colSpan={9} className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-[#004C40]">{titulo}</td></tr>
-      {filas.map((f) => <Fila key={`${f.ref}:${f.nuevo}`} f={f} onCambiar={onCambiar} onAbrir={onAbrir} />)}
+      {filas.map((f) => <Fila key={`${f.ref}:${f.nuevo}`} f={f} insumosPct={insumosPct} onCambiar={onCambiar} onAbrir={onAbrir} />)}
     </>
   );
 }
 
-function Fila({ f, onCambiar, onAbrir }: { f: FilaNuevaCarta; onCambiar: (ref: string, t: string, hoy: number) => void; onAbrir: (ref: string) => void }) {
+function Fila({ f, insumosPct, onCambiar, onAbrir }: { f: FilaNuevaCarta; insumosPct: number; onCambiar: (ref: string, t: string, hoy: number) => void; onAbrir: (ref: string) => void }) {
   // La fila se monta de nuevo si el precio cambia desde afuera («Volver a la sugerencia»): key con el precio.
   const [texto, setTexto] = useState(precioCarta(f.nuevo));
   const pasa = (pct: number | null) => pct !== null && pct > f.metaPct + 1e-9;
+  const cuenta = f.costo === null ? undefined
+    : `Hoy: insumos S/ ${f.costo.toFixed(2)} de S/ ${precioCarta(f.precio)} = ${f.fcHoy?.toFixed(0)}%.\n`
+      + `Nuevo: insumos S/ ${(f.costo * (1 + insumosPct / 100)).toFixed(2)}${insumosPct > 0 ? ` (+${insumosPct}%)` : ""} de S/ ${precioCarta(f.nuevo)} = ${f.fcNuevo?.toFixed(0)}%.\n`
+      + `Meta: ${f.metaPct}%.`;
   return (
     <tr className={`border-t border-gray-100 ${f.cambia ? "" : "text-gray-500"}`}>
       <td className="px-3 py-1.5">
@@ -238,7 +253,7 @@ function Fila({ f, onCambiar, onAbrir }: { f: FilaNuevaCarta; onCambiar: (ref: s
           className={`w-16 rounded-md border px-1.5 py-0.5 text-right tabular-nums ${f.cambia ? "border-[#098B5F] bg-emerald-50/50 font-semibold text-gray-900" : "border-gray-200"}`} />
         {f.cambia && <div className="text-[11px] text-gray-500 tabular-nums">{f.subidaPct > 0 ? "+" : ""}{f.subidaPct.toFixed(1)}%</div>}
       </td>
-      <td className="px-2 py-1.5 text-right tabular-nums whitespace-nowrap">
+      <td className="px-2 py-1.5 text-right tabular-nums whitespace-nowrap cursor-help" title={cuenta}>
         {f.fcHoy === null ? <span className="text-gray-400">sin costo</span> : (
           <>
             <span className={pasa(f.fcHoy) ? "text-red-700" : ""}>{f.fcHoy.toFixed(0)}%</span>
