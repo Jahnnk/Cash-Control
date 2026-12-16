@@ -14,6 +14,7 @@
  */
 
 import type { ClaveVeredicto } from "./carta-menu";
+import { FAMILIAS, familiaDeProducto, type Familia } from "./panorama";
 import { FACTOR_PASO_MAXIMO, TOPE_SUBIR, precioRedondo, riesgoDe } from "./subida-precios";
 
 export type ProductoNuevaCarta = {
@@ -284,4 +285,115 @@ export function leerPrecio(texto: string): number | null {
   // Acepta «S/ 29» o «s/29»: quita el símbolo de soles y los espacios.
   const n = Number(texto.replace(/s\/\s*/i, "").trim().replace(",", "."));
   return Number.isFinite(n) && n > 0 && n < 10_000 ? r2(n) : null;
+}
+
+/**
+ * SUBIDA POR CATEGORÍA (pedido de Jahnn, 16-dic-2026: «un botón que suba todos los precios por categoría un %;
+ * panes 1%, postres 3 o 5%»). Un % parejo no cabe en la carta (S/ 5.00 +1% = 5.05: o queda en 5.00 o va a 5.50,
+ * +10%). Por eso la meta es el PROMEDIO de la categoría: el sistema elige qué productos suben un paso de carta hasta
+ * que la subida promedio (pesada por lo que se vende en Fonavi + Centro) llegue a la meta.
+ *   · Categoría = las 8 familias de Grupo → Productos (por el nombre).
+ *   · Sugerencia = lo que cubre el alza de insumos del escenario sin perder soles (alza × insumos de la categoría),
+ *     más lo que falta para volver a la meta de insumos si la categoría ya la pasa. Tope 8% (el tope medio).
+ *   · Pueden subir: lo que se vende bien («Subir precio», «cuidar», «mantener», «acompaña»), menos los pasos demasiado
+ *     grandes. Primero los que más pasan su meta de insumos; a igual, el que más se vende. Las ANCLAS (pan, agua,
+ *     americano…) van al final: suben solo si con el resto no se llega (Jahnn pidió panes +1%, y casi todo pan es ancla).
+ */
+export type CategoriaCarta = {
+  familia: Familia;
+  productos: number;
+  /** Venta al mes de la categoría en Fonavi + Centro, a precio de hoy (S/). */
+  ventaMes: number;
+  /** % de la venta de la carta. */
+  pesoPct: number;
+  /** Insumos de lo vendido ÷ venta (%), hoy. null sin recetas. */
+  insumosPct: number | null;
+  /** Meta de insumos de la categoría (promedio pesado por venta). */
+  metaPct: number | null;
+  /** % sugerido para la categoría. */
+  sugeridoPct: number;
+  /** Cuántos productos pueden subir. */
+  elegibles: number;
+};
+
+export const TOPE_CATEGORIA = TOPE_SUBIR.medio * 100;
+const NIVELES_CATEGORIA: ClaveVeredicto[] = ["subir", "cuidar", "mantener", "acompana"];
+const venderMes = (p: Pick<ProductoNuevaCarta, "unidades">) => unidadesJuntas(p) * SEMANAS_MES;
+const redondearMedio = (n: number) => Math.round(n * 2) / 2;
+
+/** El precio al que sube un producto de la categoría, o null si no puede subir en esta ronda. */
+export function pasoCategoria(p: Pick<ProductoNuevaCarta, "nombre" | "precio" | "sugerido" | "veredicto" | "unidades">): number | null {
+  if (venderMes(p) <= 0 || !p.veredicto || !NIVELES_CATEGORIA.includes(p.veredicto)) return null;
+  if (p.sugerido !== null && p.sugerido > p.precio) return p.sugerido;
+  const paso = precioRedondo(p.precio, 0);
+  return (paso - p.precio) / p.precio > TOPE_SUBIR.medio * FACTOR_PASO_MAXIMO ? null : paso;
+}
+
+export function categoriasCarta(productos: ProductoNuevaCarta[], insumosEscenarioPct: number): CategoriaCarta[] {
+  const grupos = Map.groupBy(productos, (p) => familiaDeProducto(p.nombre));
+  const total = productos.reduce((a, p) => a + venderMes(p) * p.precio, 0);
+  const out: CategoriaCarta[] = [];
+  for (const familia of FAMILIAS) {
+    const ps = grupos.get(familia);
+    if (!ps?.length) continue;
+    let venta = 0, ventaConCosto = 0, costo = 0, meta = 0;
+    for (const p of ps) {
+      const v = venderMes(p) * p.precio;
+      venta += v;
+      if (p.costo !== null) { ventaConCosto += v; costo += venderMes(p) * p.costo; meta += v * p.metaPct; }
+    }
+    const fc = ventaConCosto > 0 ? (costo / ventaConCosto) * 100 : null;
+    const m = ventaConCosto > 0 ? meta / ventaConCosto : null;
+    let sug = 0;
+    if (fc !== null && m !== null) {
+      const cubrir = (insumosEscenarioPct * fc) / 100;
+      const fcEsc = fc * (1 + insumosEscenarioPct / 100);
+      const brecha = fcEsc > m ? (fcEsc / m - 1) * 100 - cubrir : 0;
+      sug = Math.min(TOPE_CATEGORIA, Math.max(0, cubrir + Math.max(0, brecha)));
+    }
+    out.push({
+      familia, productos: ps.length, ventaMes: Math.round(venta),
+      pesoPct: total > 0 ? r1((venta / total) * 100) : 0,
+      insumosPct: fc !== null ? r1(fc) : null, metaPct: m !== null ? r1(m) : null,
+      sugeridoPct: redondearMedio(sug),
+      elegibles: ps.filter((p) => pasoCategoria(p) !== null).length,
+    });
+  }
+  return out;
+}
+
+export type ResultadoCategoria = { familia: Familia; metaPct: number; logradoPct: number; suben: number };
+
+/**
+ * Los precios para llegar a la meta de cada categoría. Recorre los elegibles (peor % de insumos contra su meta
+ * primero) y sube uno si deja la categoría más cerca de su meta. Lo que no está en `metas` o tiene 0% no sube.
+ */
+export function preciosPorCategoria(productos: ProductoNuevaCarta[], metas: Partial<Record<Familia, number>>): { precios: Record<string, number>; resultado: ResultadoCategoria[] } {
+  const precios: Record<string, number> = {};
+  const resultado: ResultadoCategoria[] = [];
+  const grupos = Map.groupBy(productos, (p) => familiaDeProducto(p.nombre));
+  for (const familia of FAMILIAS) {
+    const ps = grupos.get(familia);
+    if (!ps?.length) continue;
+    const meta = Math.max(0, metas[familia] ?? 0);
+    const venta = ps.reduce((a, p) => a + venderMes(p) * p.precio, 0);
+    let extra = 0, suben = 0;
+    if (meta > 0 && venta > 0) {
+      const objetivo = (meta / 100) * venta;
+      const ancla = (p: ProductoNuevaCarta) => (riesgoDe(p.nombre) === "alto" ? 1 : 0);
+      const presion = (p: ProductoNuevaCarta) => (p.costo !== null ? p.costo / p.precio / (p.metaPct / 100) : 0);
+      const orden = ps
+        .map((p) => ({ p, nuevo: pasoCategoria(p) }))
+        .filter((x): x is { p: ProductoNuevaCarta; nuevo: number } => x.nuevo !== null)
+        .sort((a, b) => ancla(a.p) - ancla(b.p) || presion(b.p) - presion(a.p) || venderMes(b.p) - venderMes(a.p));
+      for (const { p, nuevo } of orden) {
+        const suma = venderMes(p) * (nuevo - p.precio);
+        if (Math.abs(extra + suma - objetivo) < Math.abs(extra - objetivo)) {
+          extra += suma; suben++; precios[p.ref] = nuevo;
+        }
+      }
+    }
+    resultado.push({ familia, metaPct: meta, logradoPct: venta > 0 ? r1((extra / venta) * 100) : 0, suben });
+  }
+  return { precios, resultado };
 }
