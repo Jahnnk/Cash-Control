@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcularNuevaCarta, filaNuevaCarta, leerPrecio, nivelDe, preciosPorNiveles, preciosSugeridos, resumenSalida, salidasSugeridas, sugerenciaSalida, type PartidaSede, type ProductoNuevaCarta } from "./nueva-carta";
+import { calcularNuevaCarta, categoriasCarta, pasoCategoria, preciosPorCategoria, filaNuevaCarta, leerPrecio, nivelDe, preciosPorNiveles, preciosSugeridos, resumenSalida, salidasSugeridas, sugerenciaSalida, type PartidaSede, type ProductoNuevaCarta } from "./nueva-carta";
 
 // Datos de ejemplo (no son precios reales).
 const prod = (p: Partial<ProductoNuevaCarta> = {}): ProductoNuevaCarta => ({
@@ -114,5 +114,58 @@ describe("qué sale de la carta", () => {
     expect(r.productos).toBe(1);
     // 7 por semana = 30 al mes × S/ 10 = 300 de venta; margen 30 × (10 − 4) = 180
     expect(r.porSede[2]).toEqual({ venta: 300, margen: 180, unidades: 30 });
+  });
+});
+
+describe("subida por categoría", () => {
+  // 7 por semana en cada sede = 60 al mes juntas.
+  const pan = (p: Partial<ProductoNuevaCarta> = {}) => prod({ nombre: "Pan de molde", precio: 5, costo: 1, veredicto: "cuidar", ...p });
+  const postre = (p: Partial<ProductoNuevaCarta> = {}) => prod({ nombre: "Brownie", precio: 8, costo: 3, veredicto: "mantener", ...p });
+
+  it("un paso de carta para lo que se vende bien; receta, sin ventas y pasos grandes no suben", () => {
+    expect(pasoCategoria(pan())).toBe(5.5);
+    expect(pasoCategoria(pan({ sugerido: 6 }))).toBe(6);
+    expect(pasoCategoria(prod({ nombre: "Galleta", precio: 2.5, veredicto: "cuidar" }))).toBeNull(); // 3.00 = +20%
+    expect(pasoCategoria(pan({ veredicto: "costo" }))).toBeNull();
+    expect(pasoCategoria(pan({ unidades: { 2: 0, 3: 0 } }))).toBeNull();
+  });
+
+  it("la sugerencia cubre el alza de insumos y la brecha con la meta, con tope 8%", () => {
+    const cats = categoriasCarta([pan(), postre({ costo: 4 })], 10);
+    const p = cats.find((c) => c.familia === "Panadería")!;
+    const d = cats.find((c) => c.familia === "Postres y pastelería")!;
+    // Pan: insumos 20%, meta 30 → solo cubre: 10% × 20% = 2%.
+    expect(p.insumosPct).toBe(20);
+    expect(p.sugeridoPct).toBe(2);
+    // Postre: insumos 50% → 55% con el alza, meta 30 → tope 8%.
+    expect(d.sugeridoPct).toBe(8);
+    expect(p.pesoPct + d.pesoPct).toBeCloseTo(100, 0);
+  });
+
+  it("como hoy y bajo la meta, la sugerencia es 0", () => {
+    expect(categoriasCarta([pan()], 0)[0].sugeridoPct).toBe(0);
+  });
+
+  it("elige qué productos suben hasta acercarse a la meta de la categoría", () => {
+    const ps = [
+      postre({ ref: "A", precio: 10, costo: 4 }), postre({ ref: "B", precio: 10, costo: 3 }),
+      postre({ ref: "C", precio: 10, costo: 2 }), postre({ ref: "D", precio: 10, costo: 2 }),
+    ];
+    // Un paso = S/ 1 en S/ 10 = 10%; un producto de cuatro iguales = 2.5% de la categoría.
+    const { precios, resultado } = preciosPorCategoria(ps, { "Postres y pastelería": 5 });
+    expect(Object.keys(precios).sort()).toEqual(["A", "B"]); // primero los que más pasan su meta de insumos
+    expect(resultado[0]).toMatchObject({ suben: 2, logradoPct: 5 });
+  });
+
+  it("las anclas suben solo si con el resto no se llega", () => {
+    const otros = [prod({ ref: "P", nombre: "Agua mineral", precio: 10, costo: 1, veredicto: "cuidar" }), prod({ ref: "S", nombre: "Limonada", precio: 10, costo: 1, veredicto: "cuidar" })];
+    expect(Object.keys(preciosPorCategoria(otros, { "Bebidas frías": 5 }).precios)).toEqual(["S"]);
+    expect(Object.keys(preciosPorCategoria(otros, { "Bebidas frías": 10 }).precios).sort()).toEqual(["P", "S"]);
+  });
+
+  it("meta 0 o sin meta: nada sube", () => {
+    const { precios, resultado } = preciosPorCategoria([pan(), postre()], { "Panadería": 0 });
+    expect(precios).toEqual({});
+    expect(resultado.every((r) => r.suben === 0)).toBe(true);
   });
 });
