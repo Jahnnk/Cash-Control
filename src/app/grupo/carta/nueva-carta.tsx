@@ -265,16 +265,24 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
 function TarjetaSede({ s, insumosPct }: { s: ResumenNuevaCarta; insumosPct: number }) {
   const llega = s.metaPct !== null && s.ebitdaNuevo >= s.metaPct;
   const cubre = s.subidaPromedioPct >= s.subidaParaCubrirPct;
+  const neto = s.extraMes - (insumosPct > 0 ? s.costoEscenarioMes : 0);
   return (
     <div className="rounded-2xl border border-gray-200/80 bg-white px-4 py-4">
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="text-base font-semibold text-gray-900">{s.sede}</h3>
         <span className="text-xs text-gray-500">{s.cambian} productos cambian</span>
       </div>
+      {/* Pedido de Jahnn (16-dic-2026): la cifra grande no se movía con el escenario de insumos y parecía que se ganaba
+          lo mismo. Ahora es el resultado NETO contra hoy: lo que deja la subida menos lo que quita el alza de insumos. */}
       <div className="mt-2 flex items-baseline gap-2">
-        <span className={`text-2xl font-semibold tabular-nums ${s.extraMes >= 0 ? "text-emerald-700" : "text-red-700"}`}>{conSigno(s.extraMes)}</span>
-        <span className="text-xs text-gray-500">al mes por la nueva carta</span>
+        <span className={`text-2xl font-semibold tabular-nums ${neto >= 0 ? "text-emerald-700" : "text-red-700"}`}>{conSigno(neto)}</span>
+        <span className="text-xs text-gray-500">{insumosPct > 0 ? "al mes contra hoy" : "al mes por la nueva carta"}</span>
       </div>
+      {insumosPct > 0 && (
+        <p className="mt-0.5 text-xs text-gray-500 tabular-nums">
+          La subida de precios deja <span className="text-emerald-700">{conSigno(s.extraMes)}</span>; el alza de insumos de +{insumosPct}% quita <span className="text-red-700">−{soles(s.costoEscenarioMes)}</span>.
+        </p>
+      )}
       <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
         <dt className="text-gray-500">EBITDA hoy</dt><dd className="text-right tabular-nums">{s.ebitdaHoy.toFixed(1)}%</dd>
         {insumosPct > 0 && (<><dt className="text-gray-500">Con insumos +{insumosPct}%, sin subir</dt><dd className="text-right tabular-nums text-red-700">{s.ebitdaSinSubir.toFixed(1)}%</dd></>)}
