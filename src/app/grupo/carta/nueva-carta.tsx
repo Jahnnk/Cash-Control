@@ -309,8 +309,9 @@ function AlertaPorCosto({ a, hoy, onAbrir }: { a: AlertaCosto; hoy: string; onAb
       </summary>
       <div className="mt-2 space-y-3 text-xs text-gray-700 leading-relaxed">
         <p className="max-w-4xl">
-          Compara el precio de compra de cada insumo hoy contra el de hace {VENTANA_DIAS} días (el {fechaLarga(restarDias(hoy, VENTANA_DIAS))}), con
-          los cambios que se guardan en <b>Grupo → Recetas y costos</b>. Si un insumo sube {UMBRAL_ALZA_PCT}% o más, avisa qué productos
+          Compara el precio de compra de cada insumo hoy contra el de hace {VENTANA_DIAS} días (el {fechaLarga(restarDias(hoy, VENTANA_DIAS))}) o, si
+          es más nuevo, contra el primer precio guardado. Lee los cambios que se guardan en <b>Grupo → Recetas y costos</b>: la alerta
+          solo ve un alza si alguien actualiza ahí el precio de compra. Si un insumo sube {UMBRAL_ALZA_PCT}% o más, avisa qué productos
           lo llevan y cuánto sube su costo. Es la señal para revisar precios: primero la receta o el proveedor, después el precio
           {" "}(ver la regla de la casa). Un cambio también puede ser una corrección de un precio mal escrito: revísalo antes de decidir.
         </p>
@@ -341,6 +342,7 @@ function AlertaPorCosto({ a, hoy, onAbrir }: { a: AlertaCosto; hoy: string; onAb
                           <span className="text-gray-400"> (+{sol2(p.extraUnidad)})</span>
                         </span>
                       ))}
+                      {x.menores > 0 && <span className="text-gray-400">{x.productos.length > 0 ? " · " : ""}{x.menores} {x.menores === 1 ? "producto más" : "productos más"} con menos de S/ 0.01</span>}
                     </td>
                     <td className="px-2 py-1.5 text-right tabular-nums">{conSigno(x.extraMes)}</td>
                   </tr>
