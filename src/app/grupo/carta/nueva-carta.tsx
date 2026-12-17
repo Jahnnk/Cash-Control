@@ -11,6 +11,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { getMenusDeCartaPorSede } from "@/app/actions/productos-panorama";
 import { getPartidaCafeterias, type PartidaCafeteria } from "@/app/actions/palancas";
+import { getDatosAlertaCosto, type DatosAlertaCosto } from "@/app/actions/alerta-costo";
+import { alertaPorCosto, MESES_RONDA, proximaRonda, restarDias, revisarRegla, TOPE_REGLA_PCT, UMBRAL_ALZA_PCT, VENTANA_DIAS, type AlertaCosto } from "@/lib/productos/alerta-costo";
 import { Segmentado } from "@/components/productos/ui";
 import { armarCarta, type MenuCarta, type ProductoEnCarta } from "@/lib/productos/carta-menu";
 import {
@@ -61,6 +63,7 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
   const [menus, setMenus] = useState<{ juntas: Map<string, MenuCarta>; f: Record<string, MenuCarta>; c: Record<string, MenuCarta> } | null>(null);
   const [partidas, setPartidas] = useState<PartidaCafeteria[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [datosAlerta, setDatosAlerta] = useState<DatosAlertaCosto | null>(null);
   const [precios, setPrecios] = useState<Record<string, number> | null>(null);
   const [insumosPct, setInsumosPct] = useState<number>(0);
   const [caidaPct, setCaidaPct] = useState<number>(0);
@@ -81,6 +84,9 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
       const p = await getPartidaCafeterias();
       if (!vivo) return;
       if (p.ok) setPartidas(p.data); else setError(p.error);
+      // La alerta por costo no frena el cuadro: si falla, solo no se muestra.
+      const a = await getDatosAlertaCosto();
+      if (vivo && a.ok) setDatosAlerta(a.datos);
     })();
     return () => { vivo = false; };
   }, []);
@@ -123,6 +129,9 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
     return calcularNuevaCarta(base, efectivos, partidas, { insumosPct, caidaPct });
   }, [base, precios, partidas, salen, insumosPct, caidaPct]);
   const salida = useMemo(() => (base && salen ? resumenSalida(base, salen) : null), [base, salen]);
+  const alerta = useMemo(() => (base && datosAlerta
+    ? alertaPorCosto(datosAlerta.fotos, datosAlerta.hoy, datosAlerta.insumos, base, new Map(datosAlerta.nombres))
+    : null), [base, datosAlerta]);
 
   if (error) return <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>;
   if (!calculo || !base || !precios || !salen || !salida) {
@@ -159,6 +168,8 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
         recuerda en este navegador. El precio real se fija en la ficha de cada producto.
       </p>
 
+      {alerta && datosAlerta && <AlertaPorCosto a={alerta} hoy={datosAlerta.hoy} onAbrir={onAbrir} />}
+
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
         <div>
           <p className="text-xs font-medium text-gray-500 mb-1">Si los insumos suben</p>
@@ -184,6 +195,8 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
         de carta (S/ 0.50 bajo S/ 10, S/ 1 desde S/ 10). Las <b>anclas</b> (lo que el cliente compara con otros locales: agua,
         americano, jugos…) y lo que se arregla con la receta quedan igual.
       </p>
+
+      <ReglaDeLaCasa filas={calculo.filas} hoy={datosAlerta?.hoy ?? null} />
 
       <SubidaPorCategoria base={base} salen={salen} insumosPct={insumosPct} onAplicar={(p) => { setPrecios(p); setTocados(new Set()); }} />
 
@@ -272,6 +285,108 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
         55% torta de Atelier porcionada).
       </p>
     </div>
+  );
+}
+
+const fechaLarga = (f: string) => `${Number(f.slice(8, 10))} ${MESES[Number(f.slice(5, 7)) - 1]} ${f.slice(0, 4)}`;
+
+/**
+ * Pedido de Jahnn (17-dic-2026): «¿cuándo subir?» lo dispara un dato, no una opinión. Avisa los insumos que subieron
+ * 10% o más en 90 días y qué productos de la carta los llevan. Plegado, con el resumen visible.
+ */
+function AlertaPorCosto({ a, hoy, onAbrir }: { a: AlertaCosto; hoy: string; onAbrir: (ref: string) => void }) {
+  const hay = a.alertas.length > 0;
+  return (
+    <details className={`rounded-2xl border px-4 py-3 ${hay ? "border-amber-200 bg-amber-50/40" : "border-gray-200/80 bg-white"}`}>
+      <summary className="cursor-pointer text-sm">
+        <b>Alerta por costo:</b>{" "}
+        {hay ? (
+          <span>
+            {a.alertas.length} {a.alertas.length === 1 ? "insumo subió" : "insumos subieron"} {UMBRAL_ALZA_PCT}% o más en {VENTANA_DIAS} días
+            <span className="text-gray-500"> · {a.productos} productos de la carta los llevan, {a.pasanMeta} pasan su meta · ≈ {conSigno(a.extraMes)} de costo al mes</span>
+          </span>
+        ) : <span className="text-gray-500">ningún insumo de la carta subió {UMBRAL_ALZA_PCT}% o más en {VENTANA_DIAS} días</span>}
+      </summary>
+      <div className="mt-2 space-y-3 text-xs text-gray-700 leading-relaxed">
+        <p className="max-w-4xl">
+          Compara el precio de compra de cada insumo hoy contra el de hace {VENTANA_DIAS} días (el {fechaLarga(restarDias(hoy, VENTANA_DIAS))}), con
+          los cambios que se guardan en <b>Grupo → Recetas y costos</b>. Si un insumo sube {UMBRAL_ALZA_PCT}% o más, avisa qué productos
+          lo llevan y cuánto sube su costo. Es la señal para revisar precios: primero la receta o el proveedor, después el precio
+          {" "}(ver la regla de la casa). Un cambio también puede ser una corrección de un precio mal escrito: revísalo antes de decidir.
+        </p>
+        {hay && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-[11px] uppercase tracking-wide text-gray-500">
+                <tr>
+                  <th className="px-2 py-1.5 text-left font-medium">Insumo</th>
+                  <th className="px-2 py-1.5 text-right font-medium">Antes → hoy</th>
+                  <th className="px-2 py-1.5 text-right font-medium">Alza</th>
+                  <th className="px-2 py-1.5 text-left font-medium" title="En rojo: sus insumos ya pasan la meta. Entre paréntesis: cuánto le sube el costo por unidad.">Productos que lo llevan</th>
+                  <th className="px-2 py-1.5 text-right font-medium" title="Con lo que se vende hoy en Fonavi + Centro (aprox.)">Costo extra al mes</th>
+                </tr>
+              </thead>
+              <tbody>
+                {a.alertas.map((x) => (
+                  <tr key={`${x.origen}|${x.sku}`} className="border-t border-gray-100 align-top">
+                    <td className="px-2 py-1.5">{x.nombre} <span className="text-gray-400">({x.origen === "Atelier" ? "Atelier" : "cafeterías"}, por {x.unidad})</span></td>
+                    <td className="px-2 py-1.5 text-right tabular-nums whitespace-nowrap">{sol2(x.antes)} → {sol2(x.ahora)}<div className="text-[11px] text-gray-400">desde {fechaLarga(x.desde)}</div></td>
+                    <td className="px-2 py-1.5 text-right tabular-nums text-red-700">+{x.alzaPct.toFixed(0)}%</td>
+                    <td className="px-2 py-1.5">
+                      {x.productos.map((p, i) => (
+                        <span key={p.ref}>
+                          {i > 0 && " · "}
+                          <button type="button" onClick={() => onAbrir(p.ref)} className={`hover:underline ${p.pasaMeta ? "text-red-700" : ""}`}
+                            title={`Insumos ${p.insumosPct.toFixed(0)}% del precio (meta ${p.metaPct}%)`}>{p.nombre}</button>
+                          <span className="text-gray-400"> (+{sol2(p.extraUnidad)})</span>
+                        </span>
+                      ))}
+                    </td>
+                    <td className="px-2 py-1.5 text-right tabular-nums">{conSigno(x.extraMes)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {a.sinCarta > 0 && <p className="text-gray-500">Otros {a.sinCarta} insumos subieron {UMBRAL_ALZA_PCT}% o más pero no los lleva ningún producto de esta carta (pueden ser de Atelier o de recetas sin desglose).</p>}
+      </div>
+    </details>
+  );
+}
+
+/**
+ * La regla de la casa para subir precios (17-dic-2026, aprobada por Jahnn). Dice además si los precios del cuadro la
+ * cumplen. Plegada, con el resumen visible.
+ */
+function ReglaDeLaCasa({ filas, hoy }: { filas: FilaNuevaCarta[]; hoy: string | null }) {
+  const fallas = revisarRegla(filas);
+  const motivo = { tope: `sube más de ${TOPE_REGLA_PCT}%`, receta: "se arregla con la receta, no con el precio", ancla: "es un ancla y sube antes que el resto de su sección" } as const;
+  const meses = MESES_RONDA.map((m) => ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "setiembre", "octubre", "noviembre", "diciembre"][m - 1]);
+  return (
+    <details className="rounded-2xl border border-gray-200/80 bg-white px-4 py-3">
+      <summary className="cursor-pointer text-sm">
+        <b>Regla de la casa para subir precios</b>
+        <span className={fallas.length ? "text-amber-700" : "text-emerald-700"}>
+          {" "}· {fallas.length ? `${fallas.length} ${fallas.length === 1 ? "precio no la cumple" : "precios no la cumplen"}` : "tu cuadro la cumple"}
+        </span>
+        {hoy && <span className="text-gray-500"> · próxima ronda: domingo {fechaLarga(proximaRonda(hoy))}</span>}
+      </summary>
+      <div className="mt-2 space-y-2 text-xs text-gray-700 leading-relaxed max-w-4xl">
+        <ol className="list-decimal pl-5 space-y-1">
+          <li><b>Dos rondas al año, en fechas fijas:</b> el primer domingo de {meses.join(" y de ")} (las semanas de Byte empiezan el domingo). Fuera de esas fechas solo si la alerta por costo lo pide.</li>
+          <li><b>Ningún producto sube más de {TOPE_REGLA_PCT}%</b> en una ronda.</li>
+          <li><b>Las anclas suben al final:</b> lo que el cliente compara con otros locales (agua, americano, pan, jugos…) sube solo si ya sube el resto de su sección.</li>
+          <li><b>Primero la receta:</b> si un producto pasa la meta por su receta («revisar receta»), se arregla la receta o el proveedor, no el precio.</li>
+          <li><b>4 semanas después</b> de cada ronda se mira cuánto se vende cada producto que subió antes de decidir la siguiente.</li>
+        </ol>
+        {fallas.length > 0 && (
+          <ul className="space-y-0.5 text-amber-800">
+            {fallas.map((f) => <li key={f.ref}>{filas.find((x) => x.ref === f.ref)?.nombre}: {motivo[f.motivo]}.</li>)}
+          </ul>
+        )}
+      </div>
+    </details>
   );
 }
 
