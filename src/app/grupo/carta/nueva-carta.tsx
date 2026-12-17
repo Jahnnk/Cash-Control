@@ -12,6 +12,7 @@ import { Loader2 } from "lucide-react";
 import { getMenusDeCartaPorSede } from "@/app/actions/productos-panorama";
 import { getPartidaCafeterias, type PartidaCafeteria } from "@/app/actions/palancas";
 import { getDatosAlertaCosto, type DatosAlertaCosto } from "@/app/actions/alerta-costo";
+import { sincronizarConControlCaja } from "@/app/actions/proveedores";
 import { alertaPorCosto, MESES_RONDA, proximaRonda, restarDias, revisarRegla, TOPE_REGLA_PCT, UMBRAL_ALZA_PCT, VENTANA_DIAS, type AlertaCosto } from "@/lib/productos/alerta-costo";
 import { Segmentado } from "@/components/productos/ui";
 import { armarCarta, type MenuCarta, type ProductoEnCarta } from "@/lib/productos/carta-menu";
@@ -84,7 +85,10 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
       const p = await getPartidaCafeterias();
       if (!vivo) return;
       if (p.ok) setPartidas(p.data); else setError(p.error);
-      // La alerta por costo no frena el cuadro: si falla, solo no se muestra.
+      // La alerta por costo no frena el cuadro: si falla, solo no se muestra. Antes trae las compras nuevas de
+      // Control de Caja (como mucho una vez por hora, igual que Precios de compra).
+      await sincronizarConControlCaja({ siHaceFalta: true }).catch(() => null);
+      if (!vivo) return;
       const a = await getDatosAlertaCosto();
       if (vivo && a.ok) setDatosAlerta(a.datos);
     })();
@@ -130,7 +134,7 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
   }, [base, precios, partidas, salen, insumosPct, caidaPct]);
   const salida = useMemo(() => (base && salen ? resumenSalida(base, salen) : null), [base, salen]);
   const alerta = useMemo(() => (base && datosAlerta
-    ? alertaPorCosto(datosAlerta.fotos, datosAlerta.hoy, datosAlerta.insumos, base, new Map(datosAlerta.nombres))
+    ? alertaPorCosto(datosAlerta.fotos, datosAlerta.hoy, datosAlerta.insumos, base, new Map(datosAlerta.nombres), datosAlerta.compras)
     : null), [base, datosAlerta]);
 
   if (error) return <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>;
@@ -168,7 +172,7 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
         recuerda en este navegador. El precio real se fija en la ficha de cada producto.
       </p>
 
-      {alerta && datosAlerta && <AlertaPorCosto a={alerta} hoy={datosAlerta.hoy} onAbrir={onAbrir} />}
+      {alerta && datosAlerta && <AlertaPorCosto a={alerta} d={datosAlerta} onAbrir={onAbrir} />}
 
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
         <div>
@@ -294,8 +298,11 @@ const fechaLarga = (f: string) => `${Number(f.slice(8, 10))} ${MESES[Number(f.sl
  * Pedido de Jahnn (17-dic-2026): «¿cuándo subir?» lo dispara un dato, no una opinión. Avisa los insumos que subieron
  * 10% o más en 90 días y qué productos de la carta los llevan. Plegado, con el resumen visible.
  */
-function AlertaPorCosto({ a, hoy, onAbrir }: { a: AlertaCosto; hoy: string; onAbrir: (ref: string) => void }) {
+function AlertaPorCosto({ a, d, onAbrir }: { a: AlertaCosto; d: DatosAlertaCosto; onAbrir: (ref: string) => void }) {
   const hay = a.alertas.length > 0;
+  const hoy = d.hoy;
+  const compras = a.alertas.filter((x) => x.fuente === "compra").length;
+  const comprasViejas = !d.ultimaCompra || d.ultimaCompra < restarDias(hoy, 30);
   return (
     <details className={`rounded-2xl border px-4 py-3 ${hay ? "border-amber-200 bg-amber-50/40" : "border-gray-200/80 bg-white"}`}>
       <summary className="cursor-pointer text-sm">
@@ -309,9 +316,11 @@ function AlertaPorCosto({ a, hoy, onAbrir }: { a: AlertaCosto; hoy: string; onAb
       </summary>
       <div className="mt-2 space-y-3 text-xs text-gray-700 leading-relaxed">
         <p className="max-w-4xl">
-          Compara el precio de compra de cada insumo hoy contra el de hace {VENTANA_DIAS} días (el {fechaLarga(restarDias(hoy, VENTANA_DIAS))}) o, si
-          es más nuevo, contra el primer precio guardado. Lee los cambios que se guardan en <b>Grupo → Recetas y costos</b>: la alerta
-          solo ve un alza si alguien actualiza ahí el precio de compra. Si un insumo sube {UMBRAL_ALZA_PCT}% o más, avisa qué productos
+          Mira dos cosas. <b>1.</b> El precio de cada insumo en <b>Recetas y costos</b> hoy contra el de hace {VENTANA_DIAS} días
+          (el {fechaLarga(restarDias(hoy, VENTANA_DIAS))}) o, si es más nuevo, contra el primer precio guardado. <b>2.</b> Lo que de verdad
+          se pagó en la última compra registrada en <b>Control de Caja</b> (últimos {VENTANA_DIAS} días) contra el precio de la receta:
+          si se compró {UMBRAL_ALZA_PCT}% más caro, la receta está atrasada. Para pasarlo a la receta: Grupo → Recetas y costos →
+          Precios de insumos, botón «Usar» (solo dirección). Si un insumo sube {UMBRAL_ALZA_PCT}% o más, avisa qué productos
           lo llevan y cuánto sube su costo. Es la señal para revisar precios: primero la receta o el proveedor, después el precio
           {" "}(ver la regla de la casa). Un cambio también puede ser una corrección de un precio mal escrito: revísalo antes de decidir.
         </p>
@@ -329,9 +338,15 @@ function AlertaPorCosto({ a, hoy, onAbrir }: { a: AlertaCosto; hoy: string; onAb
               </thead>
               <tbody>
                 {a.alertas.map((x) => (
-                  <tr key={`${x.origen}|${x.sku}`} className="border-t border-gray-100 align-top">
-                    <td className="px-2 py-1.5">{x.nombre} <span className="text-gray-400">({x.origen === "Atelier" ? "Atelier" : "cafeterías"}, por {x.unidad})</span></td>
-                    <td className="px-2 py-1.5 text-right tabular-nums whitespace-nowrap">{sol2(x.antes)} → {sol2(x.ahora)}<div className="text-[11px] text-gray-400">desde {fechaLarga(x.desde)}</div></td>
+                  <tr key={`${x.fuente}|${x.origen}|${x.sku}`} className="border-t border-gray-100 align-top">
+                    <td className="px-2 py-1.5">
+                      {x.nombre} <span className="text-gray-400">({x.origen === "Atelier" ? "Atelier" : "cafeterías"}, por {x.unidad})</span>
+                      {x.fuente === "compra" && <div className="text-[11px] text-amber-700">Compra más cara que la receta · {x.proveedor}</div>}
+                    </td>
+                    <td className="px-2 py-1.5 text-right tabular-nums whitespace-nowrap">
+                      {sol2(x.antes)} → {sol2(x.ahora)}
+                      <div className="text-[11px] text-gray-400">{x.fuente === "compra" ? `receta → compra del ${fechaLarga(x.desde)}` : `desde ${fechaLarga(x.desde)}`}</div>
+                    </td>
                     <td className="px-2 py-1.5 text-right tabular-nums text-red-700">+{x.alzaPct.toFixed(0)}%</td>
                     <td className="px-2 py-1.5">
                       {x.productos.map((p, i) => (
@@ -351,6 +366,13 @@ function AlertaPorCosto({ a, hoy, onAbrir }: { a: AlertaCosto; hoy: string; onAb
             </table>
           </div>
         )}
+        <p className={comprasViejas ? "text-amber-800" : "text-gray-500"}>
+          Compras de Control de Caja: {d.ultimaCompra ? <>la última registrada es del <b>{fechaLarga(d.ultimaCompra)}</b></> : "todavía no hay compras registradas"}
+          {" "}· {d.conectados} {d.conectados === 1 ? "insumo conectado" : "insumos conectados"} con lo que se compra
+          {compras > 0 && <> · {compras} {compras === 1 ? "compra más cara" : "compras más caras"} que la receta</>}.
+          {comprasViejas && " Para que la alerta vea el alza del Niño, el administrador debe registrar cada compra con su precio en Control de Caja."}
+          {d.conectados < 30 && <> Conecta más insumos en <a href="/grupo/precios-compra" className="font-medium text-primary underline">Precios de compra</a>: sin conexión, la compra no se compara con la receta.</>}
+        </p>
         {a.sinCarta > 0 && <p className="text-gray-500">Otros {a.sinCarta} insumos subieron {UMBRAL_ALZA_PCT}% o más pero no los lleva ningún producto de esta carta (pueden ser de Atelier o de recetas sin desglose).</p>}
       </div>
     </details>
