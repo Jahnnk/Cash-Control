@@ -12,6 +12,8 @@ import { logout } from "@/app/actions/auth";
 import { NOMBRE_APP, type BotonPuerta } from "@/lib/puerta";
 import type { PendientesInicio } from "@/lib/acuerdos-inicio";
 import { AvisoTareas } from "./aviso-tareas";
+import { AvisoPrecios } from "./aviso-precios";
+import type { AvisoPrecios as DatosAvisoPrecios } from "@/app/actions/precios-por-revisar";
 
 const ICONO: Record<string, ComponentType<{ className?: string }>> = {
   dashboard: LayoutDashboard, acuerdos: ClipboardList, precios: Tags, panel: Trophy, verificacion: Timer,
@@ -26,8 +28,9 @@ const COLOR: Record<BotonPuerta["app"], string> = {
   produccion: "bg-violet-50 text-violet-600",
 };
 
-export function PuertaVista({ nombre, botones, esDireccion, tareas = null, hrefTareas = "/grupo/acuerdos" }: {
+export function PuertaVista({ nombre, botones, esDireccion, tareas = null, hrefTareas = "/grupo/acuerdos", precios = null }: {
   nombre: string | null; botones: BotonPuerta[]; esDireccion: boolean; tareas?: PendientesInicio | null; hrefTareas?: string;
+  precios?: DatosAvisoPrecios | null;
 }) {
   const otras = botones.some((b) => b.externa);
   return (
@@ -44,6 +47,7 @@ export function PuertaVista({ nombre, botones, esDireccion, tareas = null, hrefT
       <BannerSaludo nombre={nombre} bajada={esDireccion ? "Todo Yayi's desde una sola puerta." : "Todo lo que usas, en un solo lugar."} />
 
       {tareas && <AvisoTareas p={tareas} href={hrefTareas} />}
+      {precios && <AvisoPrecios a={precios} />}
 
       <nav aria-label="Tus aplicaciones" className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {botones.map((b) => {

@@ -76,7 +76,7 @@ export function restarDias(fecha: string, dias: number): string {
 /**
  * Dos señales, las dos con `UMBRAL_ALZA_PCT` o más y con los productos de la carta que llevan el insumo:
  *   · «receta»: el precio de la receta hoy contra el de hace `VENTANA_DIAS` días (o el primero guardado, si es más nuevo).
- *   · «compra»: la última compra de Control de Caja (de los últimos `VENTANA_DIAS` días) contra el precio de la receta.
+ *   · «compra»: el precio típico de las compras de Control de Caja (ya filtrado por «Precios por revisar») contra la receta.
  */
 export function alertaPorCosto(
   fotos: FotoConArchivo[], hoy: string, insumos: InsumosDeProducto[], productos: ProductoNuevaCarta[],
@@ -137,14 +137,14 @@ export function alertaPorCosto(
     });
   }
   // Compras de Control de Caja (17-dic-2026, decisión de Jahnn: Luis registra sus compras ahí y Jahnn confirma el
-  // precio en Recetas). Si la última compra de los últimos 90 días cuesta 10% más que la receta, el costo de la carta
-  // todavía no lo sabe: lo que suma = costo × peso × diferencia.
+  // precio en Recetas). Llegan ya filtradas por «Precios por revisar» (precio típico, margen por tipo de insumo y
+  // S/ 20 al mes): aquí solo se ve qué productos toca. Lo que suma = costo × peso × diferencia.
   for (const c of compras) {
     const k = clave(c.origen, c.sku);
     const v = vigente.get(k);
     if (!v || !(v.precio > 0) || c.fecha < corte) continue;
     const alzaPct = r1((c.precio / v.precio - 1) * 100);
-    if (alzaPct < UMBRAL_ALZA_PCT) continue;
+    if (!(alzaPct > 0)) continue;
     if (!usos.has(k)) { sinCarta++; continue; }
     alertas.push({
       fuente: "compra", proveedor: c.proveedor, origen: c.origen, sku: c.sku, nombre: nombres.get(k) ?? v.nombre, unidad: v.unidad,

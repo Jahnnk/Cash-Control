@@ -13,6 +13,7 @@ import { Pastilla, Segmentado, nombreMes } from "@/components/productos/ui";
 import { DIAS_PRECIO_VIEJO, categoriaDelSku, diasEntre, esCritico, factorPresentacion, precioPorPresentacion, tonoEdad, ultimoCambio, type Presentacion } from "@/lib/insumos-ficha";
 import { Ficha, type AccionesFicha } from "./ficha";
 import { InsumoNuevo } from "./insumo-nuevo";
+import { PreciosPorRevisar } from "./precios-por-revisar";
 import { soles, solesRedondo, TONO_EDAD, textoEdad } from "./piezas";
 
 type Origen = "Atelier" | "Cafetería";
@@ -124,6 +125,8 @@ export function InsumosVista({ datos, acciones, onCreado }: {
       </div>
 
       {nuevo && <InsumoNuevo origen={origen} nombreInicial={q.trim()} onCerrar={() => setNuevo(false)} onCreado={async (nombre) => { setNuevo(false); setQ(nombre); setFiltro("todos"); await onCreado(); }} />}
+
+      <PreciosPorRevisar revision={datos.revision} insumos={datos.insumos} acciones={acciones} />
 
       {/* Las 4 cifras: también son filtros. */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
