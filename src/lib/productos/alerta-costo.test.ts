@@ -27,6 +27,14 @@ describe("alertaPorCosto", () => {
     expect(a.pasanMeta).toBe(1);
   });
 
+  it("no lista los productos a los que el alza les sube menos de un céntimo", () => {
+    const poco = [{ ref: "CF-1", origen: "Cafetería" as const, aportes: [{ sku: "IN-1", costo: 0.01 }, { sku: "IN-2", costo: 4 }] }];
+    const fotos = [foto({ fecha: "2026-01-01", precio: 10 }), foto({ fecha: "2026-03-01", precio: 12.5 })];
+    const a = alertaPorCosto(fotos, "2026-03-10", poco, [prod()]);
+    expect(a.alertas[0]).toMatchObject({ productos: [], menores: 1 });
+    expect(a.productos).toBe(0);
+  });
+
   it("compara contra el precio de hace 90 días, no contra el primero", () => {
     const fotos = [foto({ fecha: "2026-01-01", precio: 8 }), foto({ fecha: "2026-02-01", precio: 12 }), foto({ fecha: "2026-06-01", precio: 12.5 })];
     // Hace 90 días (desde el 10-jun) valía 12: sube 4%, no avisa.

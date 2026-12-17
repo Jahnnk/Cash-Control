@@ -13,6 +13,8 @@ import { SEMANAS_MES, type FilaNuevaCarta, type ProductoNuevaCarta } from "./nue
 /** Desde cuánto un alza de insumo dispara la alerta. */
 export const UMBRAL_ALZA_PCT = 10;
 export const VENTANA_DIAS = 90;
+/** Un producto al que el alza le sube menos de un céntimo por unidad no se lista (solo se cuenta). */
+export const MINIMO_POR_UNIDAD = 0.01;
 
 /** Lo que lleva un producto de la carta: insumo (por SKU de su hoja) y cuánto pesa en su costo. */
 export type InsumosDeProducto = { ref: string; origen: "Atelier" | "Cafetería"; aportes: { sku: string; costo: number }[] };
@@ -38,6 +40,8 @@ export type AlertaInsumo = {
   ahora: number;
   alzaPct: number;
   productos: ProductoAfectado[];
+  /** Productos que lo llevan pero les sube menos de un céntimo por unidad. */
+  menores: number;
   /** Costo extra al mes en Fonavi + Centro con lo que se vende hoy (S/). */
   extraMes: number;
 };
@@ -114,9 +118,10 @@ export function alertaPorCosto(
       const insumosPct = r1(((p.costo ?? 0) / p.precio) * 100);
       return { ref: p.ref, nombre: p.nombre, extraUnidad, insumosPct, metaPct: p.metaPct, pasaMeta: insumosPct > p.metaPct };
     }).sort((x, y) => Number(y.pasaMeta) - Number(x.pasaMeta) || y.extraUnidad - x.extraUnidad);
+    const visibles = afectados.filter((p) => p.extraUnidad >= MINIMO_POR_UNIDAD);
     alertas.push({
       origen: v.origen, sku: v.sku, nombre: nombres.get(k) ?? v.nombre, unidad: v.unidad,
-      desde: a.fecha, antes: a.precio, ahora: v.precio, alzaPct, productos: afectados, extraMes: Math.round(extraMes),
+      desde: a.fecha, antes: a.precio, ahora: v.precio, alzaPct, productos: visibles, menores: afectados.length - visibles.length, extraMes: Math.round(extraMes),
     });
   }
   alertas.sort((x, y) => y.extraMes - x.extraMes || y.alzaPct - x.alzaPct);
