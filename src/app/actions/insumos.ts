@@ -24,6 +24,8 @@ import type { MejorProveedor } from "@/lib/proveedores";
 import { getRentabilidadProductos } from "@/app/actions/productos-panorama";
 import { CAFETERIAS } from "@/lib/productos/cafeterias";
 import { productosParaSimular } from "@/lib/productos/simulador-insumos";
+import { preciosPorRevisar, type ResultadoRevision } from "@/lib/precios-por-revisar";
+import { guardarGastoSiHaceFalta, leerComprasReales, leerTemporales } from "@/lib/precios-por-revisar-sql";
 import {
   CATEGORIAS, categoriaDelSku, criticosPorGasto, esCritico, factorPresentacion, historialPorDia, mesesCerrados, ultimoCambio,
   unidadesPresentacion, type CambioPrecio, type Presentacion, type PuntoPrecio, type UnidadPresentacion,
@@ -87,6 +89,8 @@ export type DatosInsumos = {
   gastoTotalMes: number;
   categorias: string[];
   hoy: string;
+  /** Precios por revisar (17-dic-2026): la receta contra el precio típico de las compras de Control de Caja. */
+  revision: ResultadoRevision;
 };
 
 type Ficha = {
@@ -235,7 +239,13 @@ export async function getInsumos(): Promise<{ ok: true; datos: DatosInsumos } | 
       });
 
     const categorias = [...new Set([...CATEGORIAS, ...insumos.map((i) => i.categoria)])].sort((a, b) => a.localeCompare(b, "es"));
-    return { ok: true, datos: { insumos, meses: gastos.conDatos, gastoTotalMes: r2(gastoTotalMes), categorias, hoy } };
+    // Precios por revisar: el gasto se guarda (como mucho una vez al día) para el aviso del Inicio.
+    const [compras, temporales] = await Promise.all([leerComprasReales(sql, hoy), leerTemporales(sql), guardarGastoSiHaceFalta(sql, gastoActivos)]);
+    const revision = preciosPorRevisar(
+      insumos.filter((i) => !i.archivado).map((i) => ({ origen: i.origen, sku: i.sku, nombre: i.nombre, unidad: i.unidad, categoria: i.categoria, precio: i.precio, gastoMes: i.gastoMes })),
+      compras, hoy, temporales,
+    );
+    return { ok: true, datos: { insumos, meses: gastos.conDatos, gastoTotalMes: r2(gastoTotalMes), categorias, hoy, revision } };
   } catch (e) {
     console.error("[getInsumos] failed:", e);
     return { ok: false, error: "No se pudo leer la lista de insumos." };

@@ -318,9 +318,9 @@ function AlertaPorCosto({ a, d, onAbrir }: { a: AlertaCosto; d: DatosAlertaCosto
         <p className="max-w-4xl">
           Mira dos cosas. <b>1.</b> El precio de cada insumo en <b>Recetas y costos</b> hoy contra el de hace {VENTANA_DIAS} días
           (el {fechaLarga(restarDias(hoy, VENTANA_DIAS))}) o, si es más nuevo, contra el primer precio guardado. <b>2.</b> Lo que de verdad
-          se pagó en la última compra registrada en <b>Control de Caja</b> (últimos {VENTANA_DIAS} días) contra el precio de la receta:
-          si se compró {UMBRAL_ALZA_PCT}% más caro, la receta está atrasada. Para pasarlo a la receta: Grupo → Recetas y costos →
-          Precios de insumos, botón «Usar» (solo dirección). Si un insumo sube {UMBRAL_ALZA_PCT}% o más, avisa qué productos
+          se paga en <b>Control de Caja</b> contra el precio de la receta, con los mismos filtros de <b>Grupo → Insumos → Precios por
+          revisar</b>: el precio típico de las últimas compras (un pico de una semana no cuenta), más de 10% en lo fresco o 5% en lo
+          demás, y S/ 20 al mes o más. Para pasarlo a la receta: botón «Actualizar receta» en esa lista (solo dirección). Si un insumo sube {UMBRAL_ALZA_PCT}% o más, avisa qué productos
           lo llevan y cuánto sube su costo. Es la señal para revisar precios: primero la receta o el proveedor, después el precio
           {" "}(ver la regla de la casa). Un cambio también puede ser una corrección de un precio mal escrito: revísalo antes de decidir.
         </p>

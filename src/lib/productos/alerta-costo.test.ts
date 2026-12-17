@@ -58,12 +58,13 @@ describe("alertaPorCosto", () => {
     expect(a.alertas[0].productos[0].extraUnidad).toBe(0.4);
   });
 
-  it("no avisa compras viejas ni las que cuestan casi lo mismo que la receta", () => {
+  // El margen y el mínimo en soles los pone «Precios por revisar»; aquí solo se descartan las viejas y las que bajan.
+  it("no avisa compras viejas ni las que cuestan menos que la receta", () => {
     const fotos = [foto({ fecha: "2026-01-01", precio: 10 })];
     const vieja = [{ origen: "Cafetería" as const, sku: "IN-1", precio: 15, fecha: "2025-10-01", proveedor: "P" }];
-    const igual = [{ origen: "Cafetería" as const, sku: "IN-1", precio: 10.5, fecha: "2026-03-05", proveedor: "P" }];
+    const baja = [{ origen: "Cafetería" as const, sku: "IN-1", precio: 9, fecha: "2026-03-05", proveedor: "P" }];
     expect(alertaPorCosto(fotos, "2026-03-10", insumos, [prod()], new Map(), vieja).alertas).toHaveLength(0);
-    expect(alertaPorCosto(fotos, "2026-03-10", insumos, [prod()], new Map(), igual).alertas).toHaveLength(0);
+    expect(alertaPorCosto(fotos, "2026-03-10", insumos, [prod()], new Map(), baja).alertas).toHaveLength(0);
   });
 
   it("cuenta aparte lo que subió pero no lleva ningún producto de la carta", () => {
