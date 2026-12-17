@@ -80,7 +80,7 @@ export async function getFichaProducto(pedido: Pedido): Promise<{ ok: true; fich
   if (!puedeLeerDireccion(role)) return { ok: false, error: "Solo dirección." };
   if (!pedido?.cartaRef && !pedido?.recetaRef && !pedido?.nombreByte) return { ok: false, error: "Falta el producto." };
   try {
-    const [catalogo, { costos, vinculos }, cambios, b2b, excelCarta, alcances, cafe] = await Promise.all([
+    const [catalogo, { costos, vinculos }, cambios, b2b, excelCarta, alcances, cafe, internos] = await Promise.all([
       leerCatalogo(sql, ATELIER),
       leerCartaConCostos(sql),
       leerCambiosCarta(sql),
@@ -88,6 +88,8 @@ export async function getFichaProducto(pedido: Pedido): Promise<{ ok: true; fich
       (sql`SELECT ref, precio::float AS precio, costo::float AS costo, seccion FROM costos_carta` as unknown as Promise<{ ref: string; precio: number | null; costo: number; seccion: string | null }[]>).catch(() => []),
       (sql`SELECT ref, publico, b2b FROM alcance_venta` as unknown as Promise<{ ref: string; publico: boolean; b2b: boolean }[]>).catch(() => []),
       leerCatalogoCafeteria(sql).catch(() => null),
+      // Precio interno de lo de Atelier que no está en la carta (galletas de cortesía, frosting en manga): 17-dic-2026.
+      (sql`SELECT ref, precio::float AS precio FROM precios_internos` as unknown as Promise<{ ref: string; precio: number }[]>).catch(() => []),
     ]);
     const efectivo = catalogo.efectivo;
     const b2bByte = await leerPreciosB2BByte(sql, efectivo).catch(() => new Map<string, PrecioB2BByte>());
@@ -124,7 +126,8 @@ export async function getFichaProducto(pedido: Pedido): Promise<{ ok: true; fich
     const enCarta = !!carta;
     const deByte = deAtelier && receta ? b2bByte.get(receta.ref) ?? (receta.reemplaza ? b2bByte.get(receta.reemplaza) : undefined) ?? null : null;
     const precios = {
-      interno: deAtelier && enCarta && carta!.costo > 0 ? carta!.costo : null,
+      interno: deAtelier && enCarta && carta!.costo > 0 ? carta!.costo
+        : deAtelier && receta ? internos.find((x) => x.ref === (receta.reemplaza ?? receta.ref) || x.ref === receta.ref)?.precio ?? null : null,
       carta: enCarta && carta!.precio && carta!.precio > 0 ? carta!.precio : null,
       b2b: deByte ? deByte.precio : deAtelier ? b2bDe([receta?.ref, receta?.reemplaza, carta?.ref]) : null,
     };

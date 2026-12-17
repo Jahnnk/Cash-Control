@@ -150,7 +150,7 @@ function Ruta({ f, onGuardar, onAlcance }: { f: DatosFicha; onGuardar?: GuardarP
   }
   const s = sugeridosAtelier(f.costo, f.precios.interno);
   return <RutaPreciosAtelier costo={f.costo} interno={ruta(f.precios.interno, s.interno)} carta={ruta(f.precios.carta, s.carta)} b2b={rutaB2B(f.b2bByte, f.precios.b2b, s.b2b)}
-    editables={{ interno: !!f.cartaRef, carta: !!f.cartaRef, b2b: !!f.b2bRef }} onGuardar={onGuardar}
+    editables={{ interno: !!f.cartaRef || !!f.b2bRef, carta: !!f.cartaRef, b2b: !!f.b2bRef }} onGuardar={onGuardar}
     alPublico={!!(f.precios.carta && f.precios.carta > 0)} aB2B={!!f.b2bByte || !!(f.precios.b2b && f.precios.b2b > 0)}
     alcance={f.alcance} onAlcance={onAlcance} />;
 }
