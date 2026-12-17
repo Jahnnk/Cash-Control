@@ -49,6 +49,23 @@ describe("alertaPorCosto", () => {
     expect(alertaPorCosto(fotos, "2026-03-10", insumos, [prod()]).alertas).toHaveLength(0);
   });
 
+  it("avisa la compra de Control de Caja que cuesta 10% más que la receta", () => {
+    const fotos = [foto({ fecha: "2026-01-01", precio: 10 })];
+    const compras = [{ origen: "Cafetería" as const, sku: "IN-1", precio: 12, fecha: "2026-03-05", proveedor: "Proveedor A" }];
+    const a = alertaPorCosto(fotos, "2026-03-10", insumos, [prod()], new Map(), compras);
+    expect(a.alertas[0]).toMatchObject({ fuente: "compra", proveedor: "Proveedor A", antes: 10, ahora: 12, alzaPct: 20 });
+    // La receta todavía no lo sabe: costo 4, el insumo pesa la mitad → 2 × 20% = 0.40 por unidad.
+    expect(a.alertas[0].productos[0].extraUnidad).toBe(0.4);
+  });
+
+  it("no avisa compras viejas ni las que cuestan casi lo mismo que la receta", () => {
+    const fotos = [foto({ fecha: "2026-01-01", precio: 10 })];
+    const vieja = [{ origen: "Cafetería" as const, sku: "IN-1", precio: 15, fecha: "2025-10-01", proveedor: "P" }];
+    const igual = [{ origen: "Cafetería" as const, sku: "IN-1", precio: 10.5, fecha: "2026-03-05", proveedor: "P" }];
+    expect(alertaPorCosto(fotos, "2026-03-10", insumos, [prod()], new Map(), vieja).alertas).toHaveLength(0);
+    expect(alertaPorCosto(fotos, "2026-03-10", insumos, [prod()], new Map(), igual).alertas).toHaveLength(0);
+  });
+
   it("cuenta aparte lo que subió pero no lleva ningún producto de la carta", () => {
     const fotos = [foto({ sku: "IN-9", fecha: "2026-01-01" }), foto({ sku: "IN-9", fecha: "2026-03-01", precio: 20 })];
     const a = alertaPorCosto(fotos, "2026-03-10", insumos, [prod()]);

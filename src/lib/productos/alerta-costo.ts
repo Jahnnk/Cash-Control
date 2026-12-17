@@ -19,6 +19,9 @@ export const MINIMO_POR_UNIDAD = 0.01;
 /** Lo que lleva un producto de la carta: insumo (por SKU de su hoja) y cuánto pesa en su costo. */
 export type InsumosDeProducto = { ref: string; origen: "Atelier" | "Cafetería"; aportes: { sku: string; costo: number }[] };
 
+/** La última compra real de un insumo (Control de Caja), en la unidad del insumo. */
+export type CompraInsumo = { origen: "Atelier" | "Cafetería"; sku: string; precio: number; fecha: string; proveedor: string };
+
 export type ProductoAfectado = {
   ref: string;
   nombre: string;
@@ -31,6 +34,10 @@ export type ProductoAfectado = {
 };
 
 export type AlertaInsumo = {
+  /** «receta»: el precio de la receta subió. «compra»: Control de Caja compró más caro que la receta (falta actualizarla). */
+  fuente: "receta" | "compra";
+  /** Para «compra»: a quién se compró. */
+  proveedor?: string;
   origen: "Atelier" | "Cafetería";
   sku: string;
   nombre: string;
@@ -67,12 +74,13 @@ export function restarDias(fecha: string, dias: number): string {
 }
 
 /**
- * Cada insumo: su precio de hoy contra el de hace `VENTANA_DIAS` días (o el primero que se guardó, si es más nuevo).
- * Solo los que subieron `UMBRAL_ALZA_PCT` o más; con los productos de la carta que lo llevan.
+ * Dos señales, las dos con `UMBRAL_ALZA_PCT` o más y con los productos de la carta que llevan el insumo:
+ *   · «receta»: el precio de la receta hoy contra el de hace `VENTANA_DIAS` días (o el primero guardado, si es más nuevo).
+ *   · «compra»: la última compra de Control de Caja (de los últimos `VENTANA_DIAS` días) contra el precio de la receta.
  */
 export function alertaPorCosto(
   fotos: FotoConArchivo[], hoy: string, insumos: InsumosDeProducto[], productos: ProductoNuevaCarta[],
-  nombres: Map<string, string> = new Map(),
+  nombres: Map<string, string> = new Map(), compras: CompraInsumo[] = [],
 ): AlertaCosto {
   const corte = restarDias(hoy, VENTANA_DIAS);
   const ahora = preciosVigentes(fotos);
@@ -98,20 +106,10 @@ export function alertaPorCosto(
     }
   }
 
-  const alertas: AlertaInsumo[] = [];
-  let sinCarta = 0;
-  for (const v of ahora) {
-    const k = clave(v.origen, v.sku);
-    const a = antes.get(k) ?? primero.get(k);
-    if (!a || a.unidad !== v.unidad || !(a.precio > 0) || a.fecha >= v.fecha) continue;
-    const alzaPct = r1((v.precio / a.precio - 1) * 100);
-    if (alzaPct < UMBRAL_ALZA_PCT) continue;
-    const lista = usos.get(k) ?? [];
-    if (lista.length === 0) { sinCarta++; continue; }
-    // El costo de hoy ya trae el alza: lo que el insumo sumó = su parte del costo × alza ÷ (1 + alza).
-    const f = alzaPct / (100 + alzaPct);
+  // Lo que un alza le suma a cada producto: su costo × el peso del insumo × f.
+  const afectar = (k: string, f: number) => {
     let extraMes = 0;
-    const afectados = lista.map(({ p, peso }) => {
+    const afectados = (usos.get(k) ?? []).map(({ p, peso }) => {
       const extraUnidad = r2((p.costo ?? 0) * peso * f);
       const u = Object.values(p.unidades).reduce((x, y) => x + y, 0) * SEMANAS_MES;
       extraMes += u * extraUnidad;
@@ -119,9 +117,38 @@ export function alertaPorCosto(
       return { ref: p.ref, nombre: p.nombre, extraUnidad, insumosPct, metaPct: p.metaPct, pasaMeta: insumosPct > p.metaPct };
     }).sort((x, y) => Number(y.pasaMeta) - Number(x.pasaMeta) || y.extraUnidad - x.extraUnidad);
     const visibles = afectados.filter((p) => p.extraUnidad >= MINIMO_POR_UNIDAD);
+    return { productos: visibles, menores: afectados.length - visibles.length, extraMes: Math.round(extraMes) };
+  };
+
+  const alertas: AlertaInsumo[] = [];
+  let sinCarta = 0;
+  const vigente = new Map(ahora.map((v) => [clave(v.origen, v.sku), v]));
+  for (const v of ahora) {
+    const k = clave(v.origen, v.sku);
+    const a = antes.get(k) ?? primero.get(k);
+    if (!a || a.unidad !== v.unidad || !(a.precio > 0) || a.fecha >= v.fecha) continue;
+    const alzaPct = r1((v.precio / a.precio - 1) * 100);
+    if (alzaPct < UMBRAL_ALZA_PCT) continue;
+    if (!usos.has(k)) { sinCarta++; continue; }
+    // El costo de hoy ya trae el alza: lo que el insumo sumó = su parte del costo × alza ÷ (1 + alza).
     alertas.push({
-      origen: v.origen, sku: v.sku, nombre: nombres.get(k) ?? v.nombre, unidad: v.unidad,
-      desde: a.fecha, antes: a.precio, ahora: v.precio, alzaPct, productos: visibles, menores: afectados.length - visibles.length, extraMes: Math.round(extraMes),
+      fuente: "receta", origen: v.origen, sku: v.sku, nombre: nombres.get(k) ?? v.nombre, unidad: v.unidad,
+      desde: a.fecha, antes: a.precio, ahora: v.precio, alzaPct, ...afectar(k, alzaPct / (100 + alzaPct)),
+    });
+  }
+  // Compras de Control de Caja (17-dic-2026, decisión de Jahnn: Luis registra sus compras ahí y Jahnn confirma el
+  // precio en Recetas). Si la última compra de los últimos 90 días cuesta 10% más que la receta, el costo de la carta
+  // todavía no lo sabe: lo que suma = costo × peso × diferencia.
+  for (const c of compras) {
+    const k = clave(c.origen, c.sku);
+    const v = vigente.get(k);
+    if (!v || !(v.precio > 0) || c.fecha < corte) continue;
+    const alzaPct = r1((c.precio / v.precio - 1) * 100);
+    if (alzaPct < UMBRAL_ALZA_PCT) continue;
+    if (!usos.has(k)) { sinCarta++; continue; }
+    alertas.push({
+      fuente: "compra", proveedor: c.proveedor, origen: c.origen, sku: c.sku, nombre: nombres.get(k) ?? v.nombre, unidad: v.unidad,
+      desde: c.fecha, antes: v.precio, ahora: r2(c.precio), alzaPct, ...afectar(k, alzaPct / 100),
     });
   }
   alertas.sort((x, y) => y.extraMes - x.extraMes || y.alzaPct - x.alzaPct);
