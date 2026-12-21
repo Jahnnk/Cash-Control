@@ -247,3 +247,28 @@ export function nombrarFaltantes(faltan: EstadoReporte[]): string {
   if (n.length === 1) return n[0];
   return `${n.slice(0, -1).join(", ")} y ${n[n.length - 1]}`;
 }
+
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "setiembre", "octubre", "noviembre", "diciembre"];
+
+/**
+ * Cortesías solo se acepta del mes en curso (21-dic-2026). Caso real: en
+ * Fonavi se subió un «Byte Restaurantes.xlsx» viejo, de octubre, en
+ * diciembre. El sistema lo aceptó y lo contó como «subido esta semana», y el
+ * panel quedó en verde aunque faltaba el de diciembre. Rotación ya tenía este
+ * candado. Devuelve el mensaje para el admin, o null si el archivo vale.
+ */
+export function errorMesDeCortesias(
+  periodStart: string | null,
+  periodEnd: string | null,
+  hoy: string,
+): string | null {
+  if (!periodStart || !periodEnd) return null;
+  const mes = hoy.slice(0, 7);
+  if (periodStart.slice(0, 7) === mes && periodEnd.slice(0, 7) === mes) return null;
+  const nombre = (f: string) => `${MESES[Number(f.slice(5, 7)) - 1]} de ${f.slice(0, 4)}`;
+  const deQue = periodStart.slice(0, 7) === periodEnd.slice(0, 7)
+    ? nombre(periodStart)
+    : `${nombre(periodStart)} a ${nombre(periodEnd)}`;
+  return `Ese archivo de Cortesías es de ${deQue}, no de este mes. ` +
+    `Descárgalo de Byte con el rango del 1 de ${MESES[Number(mes.slice(5, 7)) - 1]} a hoy y vuelve a subirlo.`;
+}

@@ -12,7 +12,7 @@
 import { describe, it, expect } from "vitest";
 import {
   REPORTES_SEMANALES, claveDesdeNota, evaluarReportesSemanales,
-  sabadoDeLaSemana, nombrarFaltantes, reportesDeLaSede, cargaDeVentas, cargasDeCobros, type CargaRegistrada,
+  sabadoDeLaSemana, nombrarFaltantes, reportesDeLaSede, cargaDeVentas, cargasDeCobros, errorMesDeCortesias, type CargaRegistrada,
 } from "./reportes-semanales";
 
 // Sábado 22 de agosto de 2026. El sábado anterior fue el 15.
@@ -216,5 +216,22 @@ describe("qué reportes le tocan a cada sede", () => {
     const a = evaluarReportesSemanales([], "2026-08-22", 1);
     expect(a.completo).toBe(false);
     expect(a.nuncaSubidos.map((r) => r.clave)).toEqual(["reporte_ventas", "consolidado", "rotacion"]);
+  });
+});
+
+describe("Cortesías solo del mes en curso", () => {
+  it("acepta un archivo de este mes", () => {
+    expect(errorMesDeCortesias("2026-12-03", "2026-12-19", "2026-12-21")).toBeNull();
+  });
+  it("rechaza un archivo viejo (caso Fonavi, 20-dic-2026)", () => {
+    const e = errorMesDeCortesias("2026-10-02", "2026-10-16", "2026-12-21");
+    expect(e).toContain("octubre de 2026");
+    expect(e).toContain("del 1 de diciembre a hoy");
+  });
+  it("rechaza un archivo que cruza de un mes al otro", () => {
+    expect(errorMesDeCortesias("2026-11-28", "2026-12-05", "2026-12-21")).toContain("noviembre de 2026 a diciembre de 2026");
+  });
+  it("sin fechas no opina (lo frena el «Sin eventos»)", () => {
+    expect(errorMesDeCortesias(null, null, "2026-12-21")).toBeNull();
   });
 });
