@@ -167,7 +167,8 @@ export async function guardarReceta(input: RecetaInput): Promise<{ ok: true; ref
     ingredientes: (input.detalle.ingredientes ?? []).map((i) => ({
       ref: i.ref, nombre: String(i.nombre ?? "").trim(), unidad: String(i.unidad ?? "").trim().toLowerCase(), cantidad: Number(i.cantidad),
       ...(panadero && Number(i.pct) > 0 ? { pct: Number(i.pct) } : {}),
-      ...((panadero?.produccion || prodDirecto) && Number(i.prod) > 0 ? { prod: Number(i.prod) } : {}),
+      // La pareja de Producción se guarda siempre: los rellenos no están conectados, pero se abren en la empanada.
+      ...(Number(i.prod) > 0 ? { prod: Number(i.prod) } : {}),
       ...(typeof i.cocina === "string" && i.cocina.trim() ? { cocina: i.cocina.replace(/\s+/g, " ").trim().slice(0, 60) } : {}),
     })),
     ...(panadero ? { panadero } : {}),

@@ -151,7 +151,7 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
     const item: CostoPreparacion = { ref: r.insumo.sku, tipo: "insumo", nombre: r.insumo.nombre, categoria: "Insumos nuevos", unidad: r.insumo.unidad as CostoPreparacion["unidad"], costo: r.insumo.precio };
     setCreados((prev) => [...prev, item]);
     setFilas((prev) => prev.map((f, j) => (j !== nuevo.fila ? f : {
-      ...f, texto: item.nombre, item, ref: item.ref, unidad: UNIDADES[item.unidad].includes(f.unidad) ? f.unidad : UNIDADES[item.unidad][0],
+      ...f, texto: item.nombre, item, ref: item.ref, prod: null, unidad: UNIDADES[item.unidad].includes(f.unidad) ? f.unidad : UNIDADES[item.unidad][0],
     })));
     setNuevo(null);
     showToast(`${item.nombre}: creado y agregado a la receta.`);
@@ -172,7 +172,7 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
       .map((f) => ({
         ref: f.ref, nombre: f.item?.nombre ?? f.texto.trim(), unidad: f.unidad, cantidad: Number(f.cantidad),
         ...(pan && Number(f.pct) > 0 ? { pct: Number(f.pct) } : {}),
-        ...((pan ? prodId : prodDirecto) && f.prod ? { prod: f.prod } : {}),
+        ...(f.prod ? { prod: f.prod } : {}),
         ...(f.cocina?.trim() ? { cocina: f.cocina.trim() } : {}),
       })),
     ...(borrador.detalle.byte?.length ? { byte: borrador.detalle.byte } : {}),
@@ -410,6 +410,12 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
           </div>
 
           <div>
+            {!pan && prodDirecto && (
+              <p className="mb-2 text-[11px] text-primary bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+                Conectada con la app de Producción: al guardar, Producción toma estos gramos (la hoja de Luis).
+                {filas.some((f) => f.item?.tipo === "insumo" && !f.prod) && " Los insumos nuevos hay que agregarlos también en Producción."}
+              </p>
+            )}
             <div className="text-[11px] uppercase tracking-wide text-gray-500 mb-1.5">
               {pan ? "Ingredientes (con % = parte de la masa; sin % = cantidad fija por bandeja)" : tipo === "producto" ? "Ingredientes (cantidades para toda la receta; en negativo lo que se quita, ej. −153 g de leche entera)" : "Ingredientes (cantidades para toda la receta)"}
             </div>
@@ -444,9 +450,10 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
                             elegido={!!f.item}
                             catalogo={elegibles}
                             placeholder="ej. Harina pastelera"
-                            onTexto={(t) => setFila(i, { texto: t, item: null, ref: null })}
+                            // Otro insumo en la fila: se suelta su pareja de Producción (21-dic-2026).
+                            onTexto={(t) => setFila(i, { texto: t, item: null, ref: null, prod: null })}
                             onElegir={(item) => setFila(i, {
-                              texto: item.nombre, item, ref: item.reemplaza ?? item.ref,
+                              texto: item.nombre, item, ref: item.reemplaza ?? item.ref, prod: (item.reemplaza ?? item.ref) === f.ref ? f.prod : null,
                               unidad: UNIDADES[item.unidad].includes(f.unidad) ? f.unidad : UNIDADES[item.unidad][0],
                             })}
                           />
