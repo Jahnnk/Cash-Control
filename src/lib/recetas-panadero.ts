@@ -119,24 +119,51 @@ export type RecetaDirectaParaProduccion = {
 const aGramos = (cantidad: number, unidad: string) => (unidad === "kg" || unidad === "l" ? cantidad * 1000 : cantidad);
 
 /**
+ * Una línea sin pareja en Producción que es otra receta de aquí (el relleno de una empanada) se ABRE en sus insumos,
+ * en proporción a lo que pesa: 1,170 g de relleno que pesa 1,170 g aportan cada insumo entero (21-dic-2026).
+ * Producción tiene la empanada con los insumos del relleno sueltos. Hasta 5 niveles.
+ */
+function abrir(
+  lineas: { prod: number | null; nombre: string; g: number; ref: string }[],
+  recetas: Map<number, DetalleReceta>,
+  nivel = 0
+): { prod: number | null; nombre: string; g: number; ref: string }[] {
+  if (nivel >= 5) return lineas;
+  return lineas.flatMap((l) => {
+    const m = /^REC:(\d+)$/.exec(l.ref);
+    const sub = l.prod === null && m ? recetas.get(Number(m[1])) : undefined;
+    if (!sub) return [l];
+    const peso = sub.ingredientes.reduce((s, i) => s + aGramos(i.cantidad, i.unidad), 0);
+    if (!(peso > 0)) return [l];
+    const partes = sub.ingredientes.map((i) => ({
+      prod: i.prod ?? null, nombre: i.nombre, ref: i.ref ?? "", g: (aGramos(i.cantidad, i.unidad) * l.g) / peso,
+    }));
+    return abrir(partes, recetas, nivel + 1);
+  });
+}
+
+/**
  * Recetas en gramos conectadas. Un PRODUCTO (el croissant) se reparte por su rendimiento: Producción guarda lo de
- * 1 croissant. Una PREPARACIÓN (la masa, el empaste) va tal cual: allá es lo de 1 tanda.
+ * 1 croissant. Una PREPARACIÓN (la masa, el empaste) va tal cual: allá es lo de 1 tanda. `filas` pueden ser todas
+ * las recetas: salen solo las conectadas, y las demás sirven para abrir los rellenos.
  */
 export function recetasDirectasParaProduccion(
   filas: { id: number; nombre: string; tipo: string; detalle: DetalleReceta; por: string | null; el: string }[]
 ): RecetaDirectaParaProduccion[] {
+  const recetas = new Map(filas.map((f) => [f.id, f.detalle]));
   const out: RecetaDirectaParaProduccion[] = [];
   for (const f of filas) {
     const d = f.detalle;
     const produccion = Number(d.produccion);
     if (!Number.isInteger(produccion) || produccion <= 0 || esPanadero(d)) continue;
     const porUnidad = f.tipo === "producto" && d.rendimiento && d.rendimiento > 0 ? d.rendimiento : 1;
+    const lineas = abrir(
+      d.ingredientes.map((i) => ({ prod: i.prod ?? null, nombre: i.nombre, ref: i.ref ?? "", g: aGramos(i.cantidad, i.unidad) })),
+      recetas
+    );
     out.push({
       ref: `REC:${f.id}`, nombre: f.nombre, produccion, porUnidad,
-      lineas: d.ingredientes.map((i) => ({
-        prod: i.prod ?? null, nombre: i.nombre,
-        cantidad: Math.round((aGramos(i.cantidad, i.unidad) / porUnidad) * 10000) / 10000,
-      })),
+      lineas: lineas.map((l) => ({ prod: l.prod, nombre: l.nombre, cantidad: Math.round((l.g / porUnidad) * 10000) / 10000 })),
       actualizadoPor: f.por, actualizadoEl: String(f.el),
     });
   }

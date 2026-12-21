@@ -35,10 +35,11 @@ export async function GET(req: Request) {
       WHERE business_id = 1 AND (detalle -> 'panadero' ->> 'produccion') IS NOT NULL
       ORDER BY id`) as { id: number; nombre: string; detalle: DetalleReceta; por: string | null; el: string }[];
     // Recetas en gramos conectadas (21-dic-2026, croissant): `directas`. Las versiones viejas de Producción las ignoran.
+    // Se leen todas: las no conectadas (los rellenos de las empanadas) sirven para abrir sus insumos.
     const directas = (await sql`
       SELECT id, nombre, tipo, detalle, actualizado_por AS "por", actualizado_el AS "el"
       FROM recetas_sistema
-      WHERE business_id = 1 AND (detalle ->> 'produccion') IS NOT NULL
+      WHERE business_id = 1
       ORDER BY id`) as { id: number; nombre: string; tipo: string; detalle: DetalleReceta; por: string | null; el: string }[];
     return Response.json(
       { recetas: recetasParaProduccion(filas), directas: recetasDirectasParaProduccion(directas) },

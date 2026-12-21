@@ -101,3 +101,26 @@ describe("recetas en gramos conectadas con Producción (croissant, 21-dic-2026)"
     expect(out[1].lineas[1]).toEqual({ prod: null, nombre: "Harina Pastelera Premium", cantidad: 25 });
   });
 });
+
+describe("empanadas: el relleno se abre en sus insumos (21-dic-2026)", () => {
+  const fila = (id: number, nombre: string, tipo: string, detalle: DetalleReceta) => ({ id, nombre, tipo, detalle, por: null, el: "2026-12-21" });
+  it("la empanada lleva la masa (con pareja) y el relleno abierto, por empanada", () => {
+    const out = recetasDirectasParaProduccion([
+      fila(170, "Empanada Mixta", "producto", { rendimiento: 18, merma: 0, produccion: 38, ingredientes: [
+        { ref: "SUB:masa", nombre: "Masa de Empanada", unidad: "g", cantidad: 1428.12, prod: 312 },
+        { ref: "REC:169", nombre: "Relleno Mixta", unidad: "g", cantidad: 900 },
+      ] }),
+      fila(169, "Relleno Mixta", "preparacion", { rendimiento: null, merma: 0, ingredientes: [
+        { ref: "LC014", nombre: "Leche", unidad: "l", cantidad: 0.3, prod: 180 },
+        { ref: "QS004", nombre: "Queso", unidad: "kg", cantidad: 0.3, prod: 34 },
+      ] }),
+    ]);
+    expect(out).toHaveLength(1);
+    // 900 g de un relleno que pesa 600 g: ×1.5; ÷ 18 empanadas
+    expect(out[0].lineas).toEqual([
+      { prod: 312, nombre: "Masa de Empanada", cantidad: 79.34 },
+      { prod: 180, nombre: "Leche", cantidad: 25 },
+      { prod: 34, nombre: "Queso", cantidad: 25 },
+    ]);
+  });
+});
