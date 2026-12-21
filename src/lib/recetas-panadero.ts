@@ -100,3 +100,45 @@ export function recetasParaProduccion(filas: { id: number; nombre: string; detal
   }
   return out;
 }
+
+/** Lo que lee Producción de cada receta en GRAMOS conectada (21-dic-2026, croissant). */
+export type RecetaDirectaParaProduccion = {
+  ref: string;
+  nombre: string;
+  /** Id de la receta en Producción. */
+  produccion: number;
+  /** Producción guarda los gramos por UNIDAD: los de un producto se dividen por esto (8 croissants por masa). */
+  porUnidad: number;
+  /** Cada insumo, en g (o ml, o und) por unidad. `prod` = insumo de Producción (null si no existe allá). */
+  lineas: { prod: number | null; nombre: string; cantidad: number }[];
+  actualizadoPor: string | null;
+  actualizadoEl: string;
+};
+
+/** kg y l pasan a g y ml; g, ml y und quedan igual. */
+const aGramos = (cantidad: number, unidad: string) => (unidad === "kg" || unidad === "l" ? cantidad * 1000 : cantidad);
+
+/**
+ * Recetas en gramos conectadas. Un PRODUCTO (el croissant) se reparte por su rendimiento: Producción guarda lo de
+ * 1 croissant. Una PREPARACIÓN (la masa, el empaste) va tal cual: allá es lo de 1 tanda.
+ */
+export function recetasDirectasParaProduccion(
+  filas: { id: number; nombre: string; tipo: string; detalle: DetalleReceta; por: string | null; el: string }[]
+): RecetaDirectaParaProduccion[] {
+  const out: RecetaDirectaParaProduccion[] = [];
+  for (const f of filas) {
+    const d = f.detalle;
+    const produccion = Number(d.produccion);
+    if (!Number.isInteger(produccion) || produccion <= 0 || esPanadero(d)) continue;
+    const porUnidad = f.tipo === "producto" && d.rendimiento && d.rendimiento > 0 ? d.rendimiento : 1;
+    out.push({
+      ref: `REC:${f.id}`, nombre: f.nombre, produccion, porUnidad,
+      lineas: d.ingredientes.map((i) => ({
+        prod: i.prod ?? null, nombre: i.nombre,
+        cantidad: Math.round((aGramos(i.cantidad, i.unidad) / porUnidad) * 10000) / 10000,
+      })),
+      actualizadoPor: f.por, actualizadoEl: String(f.el),
+    });
+  }
+  return out;
+}

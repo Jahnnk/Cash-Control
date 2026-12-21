@@ -3,7 +3,8 @@
  *
  * Cash Control es el dueño de las recetas de Atelier. Las recetas en «% panadero» conectadas con una receta de
  * Producción (detalle.panadero.produccion) salen aquí con su peso de masa y sus %; Producción las copia a sus tablas
- * (su hoja y su plan siguen calculando igual). Solo LEE.
+ * (su hoja y su plan siguen calculando igual). Desde el 21-dic-2026 también salen las recetas en GRAMOS conectadas
+ * (detalle.produccion: el croissant y sus preparaciones). Solo LEE.
  *
  * Acceso: cabecera `x-token` igual a RECETAS_SYNC_TOKEN (la misma clave que usa Cash Control para leer Producción).
  * Ruta pública en el middleware: sin la clave responde 401.
@@ -11,7 +12,7 @@
 
 import { timingSafeEqual } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
-import { recetasParaProduccion } from "@/lib/recetas-panadero";
+import { recetasDirectasParaProduccion, recetasParaProduccion } from "@/lib/recetas-panadero";
 import type { DetalleReceta } from "@/lib/costos-preparaciones";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +34,16 @@ export async function GET(req: Request) {
       FROM recetas_sistema
       WHERE business_id = 1 AND (detalle -> 'panadero' ->> 'produccion') IS NOT NULL
       ORDER BY id`) as { id: number; nombre: string; detalle: DetalleReceta; por: string | null; el: string }[];
-    return Response.json({ recetas: recetasParaProduccion(filas) }, { headers: { "Cache-Control": "no-store" } });
+    // Recetas en gramos conectadas (21-dic-2026, croissant): `directas`. Las versiones viejas de Producción las ignoran.
+    const directas = (await sql`
+      SELECT id, nombre, tipo, detalle, actualizado_por AS "por", actualizado_el AS "el"
+      FROM recetas_sistema
+      WHERE business_id = 1 AND (detalle ->> 'produccion') IS NOT NULL
+      ORDER BY id`) as { id: number; nombre: string; tipo: string; detalle: DetalleReceta; por: string | null; el: string }[];
+    return Response.json(
+      { recetas: recetasParaProduccion(filas), directas: recetasDirectasParaProduccion(directas) },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (e) {
     console.error("[api:recetas-panadero]", e);
     return Response.json({ error: "No pude leer las recetas." }, { status: 500 });

@@ -95,6 +95,8 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
   const [bandejas, setBandejas] = useState("1");
   // Receta conectada con Producción (26-nov-2026): Producción copia de aquí el peso y los %.
   const prodId = borrador.detalle.panadero?.produccion ?? null;
+  // Receta en gramos conectada con Producción (21-dic-2026, croissant): se guarda su enlace y el de cada insumo.
+  const prodDirecto = borrador.detalle.produccion ?? null;
   // Precios de venta: se cambian aquí mismo en la ruta (fase 2, 25-nov-2026).
   const [precios, setPrecios] = useState<PreciosVenta | undefined>(preciosIniciales);
   // El B2B va en la receta del Excel si esta la reemplaza; si no, en la receta del sistema.
@@ -170,7 +172,7 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
       .map((f) => ({
         ref: f.ref, nombre: f.item?.nombre ?? f.texto.trim(), unidad: f.unidad, cantidad: Number(f.cantidad),
         ...(pan && Number(f.pct) > 0 ? { pct: Number(f.pct) } : {}),
-        ...(pan && prodId && f.prod ? { prod: f.prod } : {}),
+        ...((pan ? prodId : prodDirecto) && f.prod ? { prod: f.prod } : {}),
         ...(f.cocina?.trim() ? { cocina: f.cocina.trim() } : {}),
       })),
     ...(borrador.detalle.byte?.length ? { byte: borrador.detalle.byte } : {}),
@@ -180,6 +182,7 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
       recomendaciones: fichaTexto.recomendaciones.trim() || null,
       vidaUtil: fichaTexto.vidaUtil.trim() || null,
     } } : {}),
+    ...(!pan && prodDirecto ? { produccion: prodDirecto } : {}),
     ...(pan ? { panadero: { pesoMasa: Number(pesoMasa) || 0, piezas: Number(piezas) > 0 ? Number(piezas) : null, ...(prodId ? { produccion: prodId } : {}) } } : {}),
   });
   // Gramos de 1 bandeja por fila (las filas con % los calculan; el orden de `detalle` es el de las filas con algo).

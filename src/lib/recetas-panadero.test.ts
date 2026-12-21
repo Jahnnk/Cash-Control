@@ -2,7 +2,7 @@
  * Panes en % panadero (26-nov-2026): el caso de la focaccia V4 de la hoja de Luis.
  */
 import { describe, it, expect } from "vitest";
-import { aplicarPanadero, erroresPanadero, harinaBase, produccion, recetasParaProduccion, sumaPct } from "./recetas-panadero";
+import { aplicarPanadero, erroresPanadero, harinaBase, produccion, recetasDirectasParaProduccion, recetasParaProduccion, sumaPct } from "./recetas-panadero";
 import { costoDeReceta, erroresDeReceta } from "./recetas";
 import type { DetalleReceta } from "./costos-preparaciones";
 
@@ -74,5 +74,30 @@ describe("lo que lee Producción", () => {
     d.panadero!.produccion = [5, 6];
     const r = recetasParaProduccion([{ id: 12, nombre: "Masa de Hamburguesa", detalle: d, por: null, el: "x" }]);
     expect(r.map((x) => x.produccion)).toEqual([5, 6]);
+  });
+});
+
+describe("recetas en gramos conectadas con Producción (croissant, 21-dic-2026)", () => {
+  const fila = (id: number, nombre: string, tipo: string, detalle: DetalleReceta) => ({ id, nombre, tipo, detalle, por: "jahnn", el: "2026-12-21" });
+  it("el producto se reparte por su rendimiento; la preparación va tal cual; kg pasa a g", () => {
+    const out = recetasDirectasParaProduccion([
+      fila(193, "Croissant Clásico", "producto", { rendimiento: 8, merma: 0, produccion: 77, ingredientes: [
+        { ref: "REC:189", nombre: "Masa Croissant", unidad: "g", cantidad: 880, prod: 401 },
+        { ref: "REC:191", nombre: "Empaste Croissant", unidad: "kg", cantidad: 0.25, prod: 402 },
+      ] }),
+      fila(191, "Empaste Croissant", "preparacion", { rendimiento: null, merma: 0, produccion: 78, ingredientes: [
+        { ref: "AC006", nombre: "Mantequilla para laminado", unidad: "g", cantidad: 225, prod: 300 },
+        { ref: "HR010", nombre: "Harina Pastelera Premium", unidad: "g", cantidad: 25 },
+      ] }),
+      fila(5, "Sin conectar", "producto", { rendimiento: 10, merma: 0, ingredientes: [] }),
+    ]);
+    expect(out.map((r) => r.produccion)).toEqual([77, 78]);
+    expect(out[0].porUnidad).toBe(8);
+    expect(out[0].lineas).toEqual([
+      { prod: 401, nombre: "Masa Croissant", cantidad: 110 },
+      { prod: 402, nombre: "Empaste Croissant", cantidad: 31.25 },
+    ]);
+    expect(out[1].porUnidad).toBe(1);
+    expect(out[1].lineas[1]).toEqual({ prod: null, nombre: "Harina Pastelera Premium", cantidad: 25 });
   });
 });
