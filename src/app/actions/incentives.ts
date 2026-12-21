@@ -41,6 +41,8 @@ import {
   type WorkerSales,
 } from "@/lib/incentives/engine";
 import type { ParsedEvent, ParsedWorkerSales } from "@/lib/incentives/byte-control-parsers";
+import { errorMesDeCortesias } from "@/lib/incentivos/reportes-semanales";
+import { getToday } from "@/lib/utils";
 
 const sql = neon(process.env.DATABASE_URL!);
 
@@ -597,6 +599,10 @@ export async function importControlReport(input: {
     }
 
     if (input.events.length === 0) return { ok: false, error: "Sin eventos en el archivo." };
+    if (input.kind === "cortesias") {
+      const errMes = errorMesDeCortesias(input.periodStart, input.periodEnd, getToday());
+      if (errMes) return { ok: false, error: errMes };
+    }
     const kindDb = input.kind === "anulaciones" ? "anulacion" : input.kind === "cortesias" ? "cortesia" : "cambio_precio";
     const ps = input.periodStart!;
     const pe = input.periodEnd!;
