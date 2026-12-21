@@ -110,6 +110,12 @@ export type DetalleReceta = {
   paraLlevar?: boolean;
   /** Pasos, recomendaciones y vida útil para el recetario (27-nov-2026). */
   ficha?: FichaTecnica;
+  /**
+   * Recetas en GRAMOS conectadas con Producción (21-dic-2026, croissant): id de la receta allá. Producción copia los
+   * gramos de cada insumo (los de un producto, divididos por su rendimiento). Las de «% panadero» usan
+   * `panadero.produccion`. null/ausente = sin conectar.
+   */
+  produccion?: number | null;
   panadero?: {
     pesoMasa: number;
     piezas: number | null;

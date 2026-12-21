@@ -158,6 +158,8 @@ export async function guardarReceta(input: RecetaInput): Promise<{ ok: true; ref
     piezas: pan.piezas !== null && pan.piezas !== undefined ? Number(pan.piezas) : null,
     ...(idsProduccion(pan).length > 0 ? { produccion: idsProduccion(pan).length === 1 ? idsProduccion(pan)[0] : idsProduccion(pan) } : {}),
   } : null;
+  // Receta en gramos conectada con Producción (21-dic-2026): se conserva el enlace.
+  const prodDirecto = !panadero && Number(input.detalle.produccion) > 0 ? Number(input.detalle.produccion) : null;
   // En % panadero las cantidades se recalculan aquí desde los % (no se confía en las del navegador).
   const detalle: DetalleReceta = aplicarPanadero({
     rendimiento: input.detalle.rendimiento && input.detalle.rendimiento > 0 ? Number(input.detalle.rendimiento) : null,
@@ -165,10 +167,11 @@ export async function guardarReceta(input: RecetaInput): Promise<{ ok: true; ref
     ingredientes: (input.detalle.ingredientes ?? []).map((i) => ({
       ref: i.ref, nombre: String(i.nombre ?? "").trim(), unidad: String(i.unidad ?? "").trim().toLowerCase(), cantidad: Number(i.cantidad),
       ...(panadero && Number(i.pct) > 0 ? { pct: Number(i.pct) } : {}),
-      ...(panadero?.produccion && Number(i.prod) > 0 ? { prod: Number(i.prod) } : {}),
+      ...((panadero?.produccion || prodDirecto) && Number(i.prod) > 0 ? { prod: Number(i.prod) } : {}),
       ...(typeof i.cocina === "string" && i.cocina.trim() ? { cocina: i.cocina.replace(/\s+/g, " ").trim().slice(0, 60) } : {}),
     })),
     ...(panadero ? { panadero } : {}),
+    ...(prodDirecto ? { produccion: prodDirecto } : {}),
     ...(Array.isArray(input.detalle.byte) && input.detalle.byte.length > 0 ? { byte: input.detalle.byte.map(String) } : {}),
     ...(input.detalle.paraLlevar === true && input.tipo === "producto" ? { paraLlevar: true } : {}),
     ...(() => { const f = fichaLimpia(input.detalle.ficha); return f ? { ficha: f } : {}; })(),
