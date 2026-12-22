@@ -20,12 +20,13 @@ const UNIDAD_COCINA: Record<string, string> = { g: "gr", kg: "kg", ml: "ml", l: 
 /** «153.061 g» → «153 gr»; «0.25 und» → «¼ und». La medida de cocina, si la hay, manda. */
 export function lineaDe(i: DetalleReceta["ingredientes"][number]): LineaFicha | null {
   if (!(i.cantidad > 0)) return null; // lo que «se quita» no va en la ficha
-  if (i.cocina?.trim()) return { nombre: i.nombre, cantidad: i.cocina.trim(), unidad: "" };
+  const nombre = i.uso?.trim() ? `${i.nombre} (${i.uso.trim()})` : i.nombre;
+  if (i.cocina?.trim()) return { nombre, cantidad: i.cocina.trim(), unidad: "" };
   const fracciones: Record<string, string> = { "0.25": "¼", "0.5": "½", "0.75": "¾" };
   const n = i.cantidad;
   const texto = fracciones[String(Math.round(n * 100) / 100)]
     ?? (n >= 10 ? String(Math.round(n)) : String(Math.round(n * 10) / 10)).replace(".", ",");
-  return { nombre: i.nombre, cantidad: texto, unidad: UNIDAD_COCINA[i.unidad] ?? i.unidad };
+  return { nombre, cantidad: texto, unidad: UNIDAD_COCINA[i.unidad] ?? i.unidad };
 }
 
 function fichaDe(r: RecetaSistema): BaseFicha {

@@ -75,6 +75,13 @@ export type Ingrediente = {
   prod?: number | null;
   /** Cómo se mide en cocina, para el recetario (27-nov-2026): «4 líneas», «2 rebanadas», «c/n». El costo usa la cantidad. */
   cocina?: string | null;
+  /**
+   * Para qué se usa, cuando el mismo insumo va en dos filas (22-dic-2026, ají de gallina: ajo para la sartén y ajo para
+   * la olla). La hoja de Producción lo muestra en renglones separados; el costo y el stock no cambian.
+   */
+  uso?: string | null;
+  /** Gramos que pesa 1 cucharadita: la hoja de Producción muestra cucharaditas en vez de gramos. El costo usa la cantidad. */
+  cdta?: number | null;
 };
 
 /** Lo que la receta necesita para salir en el recetario de cocina (fichas técnicas, 27-nov-2026). No toca el costo. */

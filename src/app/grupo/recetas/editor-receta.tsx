@@ -40,7 +40,9 @@ type Fila = { id: string; texto: string; item: CostoPreparacion | null; ref: str
   /** Insumo de Producción de esta fila (recetas conectadas): se conserva aunque se cambie el insumo de aquí. */
   prod?: number | null;
   /** Medida de cocina para el recetario: «4 líneas», «c/n». */
-  cocina?: string };
+  cocina?: string;
+  /** Hoja de Producción: para qué se usa («sartén») y gramos de 1 cucharadita. */
+  uso?: string; cdta?: string };
 const filaVacia = (): Fila => ({ id: crypto.randomUUID(), texto: "", item: null, ref: null, cantidad: "", unidad: "g", pct: "", cocina: "" });
 const gramos = (n: number) => n.toLocaleString("es-PE", { maximumFractionDigits: n < 100 ? 1 : 0 });
 
@@ -131,7 +133,7 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
   const [filas, setFilas] = useState<Fila[]>(() => {
     const f = borrador.detalle.ingredientes.map((g) => {
       const item = g.ref ? porRef.get(g.ref) ?? null : null;
-      return { id: crypto.randomUUID(), texto: item?.nombre ?? g.nombre, item, ref: item ? g.ref : null, cantidad: String(g.cantidad), unidad: g.unidad, pct: g.pct ? String(g.pct) : "", prod: g.prod ?? null, cocina: g.cocina ?? "" };
+      return { id: crypto.randomUUID(), texto: item?.nombre ?? g.nombre, item, ref: item ? g.ref : null, cantidad: String(g.cantidad), unidad: g.unidad, pct: g.pct ? String(g.pct) : "", prod: g.prod ?? null, cocina: g.cocina ?? "", uso: g.uso ?? "", cdta: g.cdta ? String(g.cdta) : "" };
     });
     return f.length > 0 ? f : [filaVacia()];
   });
@@ -174,6 +176,8 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
         ...(pan && Number(f.pct) > 0 ? { pct: Number(f.pct) } : {}),
         ...(f.prod ? { prod: f.prod } : {}),
         ...(f.cocina?.trim() ? { cocina: f.cocina.trim() } : {}),
+        ...(f.uso?.trim() ? { uso: f.uso.trim() } : {}),
+        ...(Number(f.cdta) > 0 ? { cdta: Number(f.cdta) } : {}),
       })),
     ...(borrador.detalle.byte?.length ? { byte: borrador.detalle.byte } : {}),
     ...(sede === "cafeterias" && tipo === "producto" && llevar ? { paraLlevar: true } : {}),
@@ -453,7 +457,8 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
                             // Otro insumo en la fila: se suelta su pareja de Producción (21-dic-2026).
                             onTexto={(t) => setFila(i, { texto: t, item: null, ref: null, prod: null })}
                             onElegir={(item) => setFila(i, {
-                              texto: item.nombre, item, ref: item.reemplaza ?? item.ref, prod: (item.reemplaza ?? item.ref) === f.ref ? f.prod : null,
+                              texto: item.nombre, item, ref: item.reemplaza ?? item.ref, // El mismo insumo en otra fila (ajo para la sartén y para la olla): comparte su pareja de Producción.
+                              prod: (item.reemplaza ?? item.ref) === f.ref ? f.prod : filas.find((o) => o.prod && o.ref === (item.reemplaza ?? item.ref))?.prod ?? null,
                               unidad: UNIDADES[item.unidad].includes(f.unidad) ? f.unidad : UNIDADES[item.unidad][0],
                             })}
                           />
@@ -470,6 +475,17 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
                               aria-label={`Medida en cocina de ${f.texto || "ingrediente"}`}
                               className="mt-1 w-full rounded border border-dashed border-gray-300 px-2 py-0.5 text-[11px] text-gray-700" />
                           )}
+                          {!pan && f.prod && (verFicha || f.uso || f.cdta) ? (
+                            <div className="mt-1 flex gap-1">
+                              <input value={f.uso ?? ""} onChange={(e) => setFila(i, { uso: e.target.value })} placeholder="Uso: ej. sartén, olla"
+                                aria-label={`Uso de ${f.texto || "ingrediente"} en la hoja de producción`}
+                                className="min-w-0 flex-1 rounded border border-dashed border-gray-300 px-2 py-0.5 text-[11px] text-gray-700" />
+                              <input type="number" min="0" step="any" value={f.cdta ?? ""} onChange={(e) => setFila(i, { cdta: e.target.value })} placeholder="g por cdta"
+                                title="Gramos de 1 cucharadita. Si lo llenas, la hoja de producción muestra cucharaditas en vez de gramos."
+                                aria-label={`Gramos por cucharadita de ${f.texto || "ingrediente"}`}
+                                className="w-24 rounded border border-dashed border-gray-300 px-2 py-0.5 text-[11px] text-gray-700" />
+                            </div>
+                          ) : null}
                           {f.item ? null : f.texto.trim() ? (
                             <button type="button" onClick={() => { setErrorNuevo(null); setNuevo({ fila: i, nombre: f.texto.trim(), precio: { compra: "kg", gramos: "", precio: "" } }); }}
                               className="text-[11px] text-amber-800 mt-0.5 px-0.5 underline decoration-dotted">

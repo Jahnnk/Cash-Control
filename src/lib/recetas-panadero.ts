@@ -101,6 +101,16 @@ export function recetasParaProduccion(filas: { id: number; nombre: string; detal
   return out;
 }
 
+/** `uso` y `cdta` (22-dic-2026) solo viajan si la fila los tiene: «sartén», y los gramos de 1 cucharadita. */
+export type LineaDirecta = { prod: number | null; nombre: string; cantidad: number; uso?: string; cdta?: number };
+type LineaAbierta = { prod: number | null; nombre: string; g: number; ref: string; uso?: string; cdta?: number };
+
+/** Lo que solo sirve para mostrar la fila en la hoja. */
+const muestra = (i: Pick<Ingrediente, "uso" | "cdta">): { uso?: string; cdta?: number } => ({
+  ...(i.uso?.trim() ? { uso: i.uso.trim() } : {}),
+  ...(Number(i.cdta) > 0 ? { cdta: Number(i.cdta) } : {}),
+});
+
 /** Lo que lee Producción de cada receta en GRAMOS conectada (21-dic-2026, croissant). */
 export type RecetaDirectaParaProduccion = {
   ref: string;
@@ -110,7 +120,7 @@ export type RecetaDirectaParaProduccion = {
   /** Producción guarda los gramos por UNIDAD: los de un producto se dividen por esto (8 croissants por masa). */
   porUnidad: number;
   /** Cada insumo, en g (o ml, o und) por unidad. `prod` = insumo de Producción (null si no existe allá). */
-  lineas: { prod: number | null; nombre: string; cantidad: number }[];
+  lineas: LineaDirecta[];
   actualizadoPor: string | null;
   actualizadoEl: string;
 };
@@ -124,10 +134,10 @@ const aGramos = (cantidad: number, unidad: string) => (unidad === "kg" || unidad
  * Producción tiene la empanada con los insumos del relleno sueltos. Hasta 5 niveles.
  */
 function abrir(
-  lineas: { prod: number | null; nombre: string; g: number; ref: string }[],
+  lineas: LineaAbierta[],
   recetas: Map<number, DetalleReceta>,
   nivel = 0
-): { prod: number | null; nombre: string; g: number; ref: string }[] {
+): LineaAbierta[] {
   if (nivel >= 5) return lineas;
   return lineas.flatMap((l) => {
     const m = /^REC:(\d+)$/.exec(l.ref);
@@ -136,7 +146,7 @@ function abrir(
     const peso = sub.ingredientes.reduce((s, i) => s + aGramos(i.cantidad, i.unidad), 0);
     if (!(peso > 0)) return [l];
     const partes = sub.ingredientes.map((i) => ({
-      prod: i.prod ?? null, nombre: i.nombre, ref: i.ref ?? "", g: (aGramos(i.cantidad, i.unidad) * l.g) / peso,
+      prod: i.prod ?? null, nombre: i.nombre, ref: i.ref ?? "", g: (aGramos(i.cantidad, i.unidad) * l.g) / peso, ...muestra(i),
     }));
     return abrir(partes, recetas, nivel + 1);
   });
@@ -158,12 +168,12 @@ export function recetasDirectasParaProduccion(
     if (!Number.isInteger(produccion) || produccion <= 0 || esPanadero(d)) continue;
     const porUnidad = f.tipo === "producto" && d.rendimiento && d.rendimiento > 0 ? d.rendimiento : 1;
     const lineas = abrir(
-      d.ingredientes.map((i) => ({ prod: i.prod ?? null, nombre: i.nombre, ref: i.ref ?? "", g: aGramos(i.cantidad, i.unidad) })),
+      d.ingredientes.map((i) => ({ prod: i.prod ?? null, nombre: i.nombre, ref: i.ref ?? "", g: aGramos(i.cantidad, i.unidad), ...muestra(i) })),
       recetas
     );
     out.push({
       ref: `REC:${f.id}`, nombre: f.nombre, produccion, porUnidad,
-      lineas: lineas.map((l) => ({ prod: l.prod, nombre: l.nombre, cantidad: Math.round((l.g / porUnidad) * 10000) / 10000 })),
+      lineas: lineas.map((l) => ({ prod: l.prod, nombre: l.nombre, cantidad: Math.round((l.g / porUnidad) * 10000) / 10000, ...muestra(l) })),
       actualizadoPor: f.por, actualizadoEl: String(f.el),
     });
   }

@@ -170,6 +170,8 @@ export async function guardarReceta(input: RecetaInput): Promise<{ ok: true; ref
       // La pareja de Producción se guarda siempre: los rellenos no están conectados, pero se abren en la empanada.
       ...(Number(i.prod) > 0 ? { prod: Number(i.prod) } : {}),
       ...(typeof i.cocina === "string" && i.cocina.trim() ? { cocina: i.cocina.replace(/\s+/g, " ").trim().slice(0, 60) } : {}),
+      ...(typeof i.uso === "string" && i.uso.trim() ? { uso: i.uso.replace(/\s+/g, " ").trim().slice(0, 40) } : {}),
+      ...(Number(i.cdta) > 0 ? { cdta: Number(i.cdta) } : {}),
     })),
     ...(panadero ? { panadero } : {}),
     ...(prodDirecto ? { produccion: prodDirecto } : {}),
