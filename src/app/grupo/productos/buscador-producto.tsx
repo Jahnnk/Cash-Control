@@ -13,6 +13,7 @@ import { claveProducto } from "@/lib/productos/historial-producto";
 import { CUADRANTES, fichaDeProducto, type Cuadrante } from "@/lib/productos/matriz-carta";
 import { sugerirProducto, type AccionProducto, type Sugerencia } from "@/lib/productos/sugerencia-producto";
 import { buscarEnHistorial, resumenProducto, type HistorialProductos, type ResumenSede } from "@/lib/productos/historial-producto";
+import { buscador } from "@/lib/productos/busqueda";
 import { Segmentado } from "@/components/productos/ui";
 import { FichaProducto } from "@/components/productos/ficha-producto";
 import { mesLargo, textoTramo } from "@/lib/productos/texto-tramo";
@@ -136,7 +137,12 @@ export function QueHacer({ s, precio, costo, margen, margenPct, cuadrante }: { s
   );
 }
 
-export function BuscadorProducto({ month, sedeFija = null }: { month: string; sedeFija?: number | null }) {
+/** Un producto de la carta, para encontrarlo por su sección y aunque todavía no tenga ventas (22-dic-2026). */
+export type ProductoDeCarta = { ref: string; nombre: string; seccion: string | null; precio: number | null; byte: { nombre: string }[] };
+
+export function BuscadorProducto({ month, sedeFija = null, carta = [], onAbrirCarta }: {
+  month: string; sedeFija?: number | null; carta?: ProductoDeCarta[]; onAbrirCarta?: (ref: string) => void;
+}) {
   const [hist, setHist] = useState<{ mes: string; data: HistorialProductos | null } | null>(null);
   const [cargando, setCargando] = useState(false);
   const [texto, setTexto] = useState("");
@@ -169,7 +175,15 @@ export function BuscadorProducto({ month, sedeFija = null }: { month: string; se
   }
   const candidatos = cand?.mes === month ? cand.data : undefined;
 
-  const sugerencias = useMemo(() => (data && texto.trim() && !elegido ? buscarEnHistorial(data.productos, texto) : []), [data, texto, elegido]);
+  // La sección de cada nombre de Byte: «croissant» encuentra lo de «Croissants Artesanales» aunque el nombre no lo diga.
+  const secciones = useMemo(() => new Map(carta.flatMap((c) => (c.seccion ? c.byte.map((b) => [claveProducto(b.nombre), c.seccion!] as const) : []))), [carta]);
+  const sugerencias = useMemo(() => (data && texto.trim() && !elegido ? buscarEnHistorial(data.productos, texto, 8, secciones) : []), [data, texto, elegido, secciones]);
+  // Lo que está en la carta pero Byte aún no vendió: abre su ficha.
+  const sinVentas = useMemo(() => {
+    if (!onAbrirCarta || !texto.trim() || elegido) return [];
+    const coincide = buscador(texto);
+    return carta.filter((c) => c.byte.length === 0 && coincide(c.nombre, c.seccion)).slice(0, 8);
+  }, [carta, texto, elegido, onAbrirCarta]);
   const producto = data && elegido ? data.productos.find((p) => p.clave === elegido) ?? null : null;
   const resumen = useMemo(() => (data && elegido ? resumenProducto(data, elegido, periodo) : []), [data, elegido, periodo]);
   const enCafeterias = !!producto && (!!producto.ventas[2] || !!producto.ventas[3]);
@@ -206,23 +220,32 @@ export function BuscadorProducto({ month, sedeFija = null }: { month: string; se
         {texto && !cargando && (
           <button type="button" onClick={() => { setTexto(""); setElegido(null); }} className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-gray-400 hover:text-gray-700" aria-label="Borrar la búsqueda"><X className="h-4 w-4" /></button>
         )}
-        {sugerencias.length > 0 && (
-          <ul className="absolute z-20 mt-1 w-full overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg" role="listbox">
+        {(sugerencias.length > 0 || sinVentas.length > 0) && (
+          <ul className="absolute z-20 mt-1 max-h-96 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-lg" role="listbox">
             {sugerencias.map((p) => (
               <li key={p.clave}>
                 <button type="button" role="option" aria-selected={false} onClick={() => { setElegido(p.clave); setTexto(p.nombre); if (p.ventas[2] || p.ventas[3]) cargarCandidatos(); }}
                   className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-gray-50">
-                  <span className="min-w-0 truncate text-gray-800">{p.nombre}</span>
+                  <span className="min-w-0 truncate text-gray-800">{p.nombre}{secciones.get(p.clave) && <span className="text-[11px] text-gray-400"> · {secciones.get(p.clave)}</span>}</span>
                   <span className="shrink-0 text-[11px] text-gray-400">
                     {data!.sedes.filter((s) => p.ventas[s.id]).map((s) => s.nombre).join(" · ")}{p.eliminado && " · eliminado en Byte"}
                   </span>
                 </button>
               </li>
             ))}
+            {sinVentas.map((c) => (
+              <li key={c.ref}>
+                <button type="button" role="option" aria-selected={false} onClick={() => { setTexto(""); onAbrirCarta!(c.ref); }}
+                  className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-gray-50">
+                  <span className="min-w-0 truncate text-gray-800">{c.nombre}{c.seccion && <span className="text-[11px] text-gray-400"> · {c.seccion}</span>}</span>
+                  <span className="shrink-0 text-[11px] text-gray-400">sin ventas aún{!c.precio && " · sin precio"}</span>
+                </button>
+              </li>
+            ))}
           </ul>
         )}
       </div>
-      {data && texto.trim() && !elegido && sugerencias.length === 0 && <p className="mt-2 text-xs text-gray-500">No encontré «{texto}» en los reportes de rotación de los últimos 12 meses.</p>}
+      {data && texto.trim() && !elegido && sugerencias.length === 0 && sinVentas.length === 0 && <p className="mt-2 text-xs text-gray-500">No encontré «{texto}» en los reportes de rotación de los últimos 12 meses.</p>}
       {data === null && <p className="mt-2 text-xs text-red-700">No se pudo leer el historial de productos.</p>}
 
       {producto && data && (

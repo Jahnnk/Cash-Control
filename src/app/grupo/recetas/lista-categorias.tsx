@@ -9,14 +9,17 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, Search } from "lucide-react";
+import { buscador } from "@/lib/productos/busqueda";
 import { Pastilla, type Tono } from "@/components/productos/ui";
 
 export type FilaLista = {
   clave: string;
   nombre: string;
   categoria: string | null;
-  /** Texto extra donde buscar (nombre en la carta…). */
+  /** Texto extra donde buscar (nombre y sección en la carta…). */
   buscar?: string;
+  /** Sus ingredientes: lo que solo coincide aquí sale aparte, en «También lo llevan». */
+  ingredientes?: string[];
   archivada: boolean;
   /** El contenido de la fila (nombre, costo, botones). */
   contenido: ReactNode;
@@ -59,7 +62,8 @@ export function ListaPorCategorias({ filas, orden = [], placeholder }: {
 }) {
   const [q, setQ] = useState("");
   const [abiertos, setAbiertos] = useState<Set<string>>(new Set());
-  const palabras = sinTildes(q).trim().split(/\s+/).filter(Boolean);
+  const buscando = q.trim() !== "";
+  const coincide = buscador(q);
 
   const grupos = useMemo(() => {
     const m = new Map<string, FilaLista[]>();
@@ -73,9 +77,12 @@ export function ListaPorCategorias({ filas, orden = [], placeholder }: {
       .sort((a, b) => pos(a[0]) - pos(b[0]) || a[0].localeCompare(b[0]));
   }, [filas, orden]);
 
-  const encontrados = palabras.length === 0 ? [] : filas
-    .filter((f) => palabras.every((p) => sinTildes(`${f.nombre} ${f.buscar ?? ""}`).includes(p)))
-    .sort((a, b) => Number(a.archivada) - Number(b.archivada) || a.nombre.localeCompare(b.nombre));
+  const porNombre = (a: FilaLista, b: FilaLista) => Number(a.archivada) - Number(b.archivada) || a.nombre.localeCompare(b.nombre);
+  const directo = (f: FilaLista) => coincide(f.nombre, f.buscar, etiquetaCategoria(f.categoria));
+  const encontrados = !buscando ? [] : filas.filter(directo).sort(porNombre);
+  // «croissant» también encuentra el sánguche que lo lleva (22-dic-2026): aparte, y diciendo qué ingrediente es.
+  const loLlevan = !buscando ? [] : filas.filter((f) => !directo(f)).map((f) => ({ f, con: (f.ingredientes ?? []).filter((n) => coincide(n)) }))
+    .filter((x) => x.con.length > 0).sort((a, b) => porNombre(a.f, b.f));
 
   const alternar = (g: string) => setAbiertos((s) => { const n = new Set(s); if (n.has(g)) n.delete(g); else n.add(g); return n; });
 
@@ -87,11 +94,11 @@ export function ListaPorCategorias({ filas, orden = [], placeholder }: {
           className="w-full border border-gray-200 rounded-xl pl-9 pr-3 py-2 text-sm" />
       </label>
 
-      {palabras.length > 0 ? (
+      {buscando ? (
         <>
-          <p className="text-[11px] text-gray-500">{encontrados.length === 1 ? "1 resultado" : `${encontrados.length} resultados`}</p>
-          <ul className="divide-y divide-gray-100 border border-gray-100 rounded-xl">
-            {encontrados.length === 0 && <li className="px-4 py-6 text-sm text-gray-500 text-center">Nada con ese nombre.</li>}
+          <p className="text-[11px] text-gray-500">{encontrados.length === 0 ? (loLlevan.length > 0 ? "Ninguno por nombre o categoría" : "0 resultados") : encontrados.length === 1 ? "1 resultado" : `${encontrados.length} resultados`}</p>
+          <ul className={`divide-y divide-gray-100 border border-gray-100 rounded-xl ${encontrados.length === 0 && loLlevan.length > 0 ? "hidden" : ""}`}>
+            {encontrados.length === 0 && loLlevan.length === 0 && <li className="px-4 py-6 text-sm text-gray-500 text-center">Nada con ese nombre, categoría ni ingrediente.</li>}
             {encontrados.map((f) => (
               <li key={f.clave} className="px-4 py-2.5">
                 <div className="mb-0.5"><Pastilla tono={f.archivada ? "gris" : tonoCategoria(f.categoria)}>{f.archivada ? ARCHIVADOS : etiquetaCategoria(f.categoria)}</Pastilla></div>
@@ -99,6 +106,22 @@ export function ListaPorCategorias({ filas, orden = [], placeholder }: {
               </li>
             ))}
           </ul>
+          {loLlevan.length > 0 && (
+            <>
+              <p className="text-[11px] text-gray-500">También lo llevan como ingrediente · {loLlevan.length}</p>
+              <ul className="divide-y divide-gray-100 border border-gray-100 rounded-xl">
+                {loLlevan.map(({ f, con }) => (
+                  <li key={f.clave} className="px-4 py-2.5">
+                    <div className="mb-0.5 flex flex-wrap items-center gap-2">
+                      <Pastilla tono={f.archivada ? "gris" : tonoCategoria(f.categoria)}>{f.archivada ? ARCHIVADOS : etiquetaCategoria(f.categoria)}</Pastilla>
+                      <span className="text-[11px] text-gray-500">lleva {con.join(", ")}</span>
+                    </div>
+                    {f.contenido}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </>
       ) : (
         <div className="space-y-2">

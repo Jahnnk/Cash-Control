@@ -6,13 +6,13 @@
  * Solo mira: los precios se cambian en la ficha (tocar el formato). Motor: lib/productos/viaje-producto.ts.
  */
 
+import { buscador } from "@/lib/productos/busqueda";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Loader2, Search } from "lucide-react";
 import { getViajesProducto } from "@/app/actions/viaje-producto";
 import { META_VIAJE, type FormatoViaje, type PasoViaje, type ViajeProducto } from "@/lib/productos/viaje-producto";
 import { ORDEN_CARTA, tituloSeccion } from "@/lib/productos/carta-menu";
 
-const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const s2 = (n: number) => `S/ ${n.toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 
@@ -116,10 +116,10 @@ export function ViajeProductos({ onAbrir }: { onAbrir: (ref: string) => void }) 
 
   // Por sección, en el orden de la carta impresa (la del primer formato).
   const grupos = useMemo(() => {
-    const t = sinTildes(q.trim());
+    const coincide = buscador(q);
     const m = new Map<string, ViajeProducto[]>();
     for (const v of viajes ?? []) {
-      if (t && !sinTildes(`${v.nombre} ${v.formatos.map((f) => f.nombre).join(" ")}`).includes(t)) continue;
+      if (!coincide(v.nombre, ...v.formatos.flatMap((f) => [f.nombre, f.seccion]))) continue;
       const s = v.formatos[0]?.seccion ?? "Otros";
       m.set(s, [...(m.get(s) ?? []), v]);
     }

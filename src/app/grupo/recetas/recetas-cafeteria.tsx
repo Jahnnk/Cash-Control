@@ -106,7 +106,7 @@ export function RecetasCafeteria({ abiertaDesdeInicio = false }: { abiertaDesdeI
   const filasLista: FilaLista[] = filas.filter((f) => (!soloRevisar || f.revisar.length > 0) && (!soloSinRevisar || !revisadas[claveRev(f.item)])).map(({ item: i, carta, revisar }) => {
     const archivada = archivadas.has(i.ref);
     return {
-      clave: i.ref, nombre: i.nombre, categoria: i.categoria, buscar: carta?.nombre, archivada,
+      clave: i.ref, nombre: i.nombre, categoria: i.categoria, buscar: carta ? `${carta.nombre} ${carta.seccion ?? ""}` : undefined, ingredientes: (i.detalle?.ingredientes ?? []).map((g) => g.nombre), archivada,
       contenido: (
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
