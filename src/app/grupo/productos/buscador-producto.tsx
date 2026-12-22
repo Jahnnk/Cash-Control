@@ -178,12 +178,16 @@ export function BuscadorProducto({ month, sedeFija = null, carta = [], onAbrirCa
   // La sección de cada nombre de Byte: «croissant» encuentra lo de «Croissants Artesanales» aunque el nombre no lo diga.
   const secciones = useMemo(() => new Map(carta.flatMap((c) => (c.seccion ? c.byte.map((b) => [claveProducto(b.nombre), c.seccion!] as const) : []))), [carta]);
   const sugerencias = useMemo(() => (data && texto.trim() && !elegido ? buscarEnHistorial(data.productos, texto, 8, secciones) : []), [data, texto, elegido, secciones]);
-  // Lo que está en la carta pero Byte aún no vendió: abre su ficha.
+  // Lo que está en la carta pero sin ventas de Byte: abre su ficha. Un nombre repetido sale una vez (el que tiene sección).
   const sinVentas = useMemo(() => {
-    if (!onAbrirCarta || !texto.trim() || elegido) return [];
+    if (!onAbrirCarta || !texto.trim() || elegido || !data) return [];
+    const vistos = new Set(data.productos.map((p) => p.clave));
     const coincide = buscador(texto);
-    return carta.filter((c) => c.byte.length === 0 && coincide(c.nombre, c.seccion)).slice(0, 8);
-  }, [carta, texto, elegido, onAbrirCarta]);
+    return carta.filter((c) => c.byte.length === 0 && coincide(c.nombre, c.seccion))
+      .sort((a, b) => Number(!a.seccion) - Number(!b.seccion))
+      .filter((c) => { const k = claveProducto(c.nombre); if (vistos.has(k)) return false; vistos.add(k); return true; })
+      .slice(0, 8);
+  }, [carta, texto, elegido, onAbrirCarta, data]);
   const producto = data && elegido ? data.productos.find((p) => p.clave === elegido) ?? null : null;
   const resumen = useMemo(() => (data && elegido ? resumenProducto(data, elegido, periodo) : []), [data, elegido, periodo]);
   const enCafeterias = !!producto && (!!producto.ventas[2] || !!producto.ventas[3]);
