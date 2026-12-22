@@ -123,4 +123,25 @@ describe("empanadas: el relleno se abre en sus insumos (21-dic-2026)", () => {
       { prod: 34, nombre: "Queso", cantidad: 25 },
     ]);
   });
+
+  it("el mismo insumo en dos usos viaja en dos líneas, con su uso y su cucharadita (22-dic-2026)", () => {
+    const fila = (id: number, nombre: string, tipo: string, detalle: DetalleReceta) => ({ id, nombre, tipo, detalle, por: null, el: "2026-12-22" });
+    const out = recetasDirectasParaProduccion([
+      fila(172, "Empanada de Ají", "producto", { rendimiento: 18, merma: 0, produccion: 39, ingredientes: [
+        { ref: "REC:171", nombre: "Relleno", unidad: "g", cantidad: 34.52 },
+      ] }),
+      fila(171, "Relleno", "preparacion", { rendimiento: null, merma: 0, ingredientes: [
+        { ref: "ES006", nombre: "Ajo molido", unidad: "g", cantidad: 2.7778, prod: 62, uso: " sartén ", cdta: 3.0864 },
+        { ref: "ES006", nombre: "Ajo molido", unidad: "g", cantidad: 2.2222, prod: 62, uso: "olla", cdta: 3.0864 },
+        { ref: "AC003", nombre: "Aceite Vegetal", unidad: "ml", cantidad: 11.88, prod: 53, uso: "sartén" },
+        { ref: "AC003", nombre: "Aceite Vegetal", unidad: "ml", cantidad: 17.64, prod: 53 },
+      ] }),
+    ]);
+    expect(out[0].lineas).toEqual([
+      { prod: 62, nombre: "Ajo molido", cantidad: 0.1543, uso: "sartén", cdta: 3.0864 },
+      { prod: 62, nombre: "Ajo molido", cantidad: 0.1235, uso: "olla", cdta: 3.0864 },
+      { prod: 53, nombre: "Aceite Vegetal", cantidad: 0.66, uso: "sartén" },
+      { prod: 53, nombre: "Aceite Vegetal", cantidad: 0.98 },
+    ]);
+  });
 });
