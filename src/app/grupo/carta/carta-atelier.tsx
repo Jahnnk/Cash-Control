@@ -7,6 +7,7 @@
  * Motor: lib/productos/carta-atelier.ts.
  */
 
+import { buscador } from "@/lib/productos/busqueda";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, Search } from "lucide-react";
 import { getPreciosVenta, getRecetas } from "@/app/actions/recetas";
@@ -14,7 +15,6 @@ import { armarCartaAtelier, type Canal, type ProductoAtelier } from "@/lib/produ
 import { etiquetaCategoria } from "@/app/grupo/recetas/lista-categorias";
 import { EditorDesdeFicha } from "@/components/productos/editor-desde-ficha";
 
-const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const s2 = (n: number) => `S/ ${n.toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 
@@ -50,10 +50,10 @@ export function CartaAtelier() {
   }, [cargar]);
 
   const grupos = useMemo(() => {
-    const q = sinTildes(buscar.trim());
+    const coincide = buscador(buscar);
     const m = new Map<string, ProductoAtelier[]>();
     for (const p of lista ?? []) {
-      if (q && !sinTildes(p.nombre).includes(q)) continue;
+      if (!coincide(p.nombre, etiquetaCategoria(p.categoria))) continue;
       const k = etiquetaCategoria(p.categoria);
       m.set(k, [...(m.get(k) ?? []), p]);
     }

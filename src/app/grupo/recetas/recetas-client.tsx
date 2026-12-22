@@ -116,7 +116,7 @@ export function RecetasClient() {
   const filas: FilaLista[] = todasRecetas.filter((i) => !soloSinRevisar || !revisadas[claveRev(i)]).map((i) => {
     const archivada = archivadas.has(i.ref);
     return {
-      clave: i.ref, nombre: i.nombre, categoria: i.tipo === "preparacion" && !i.categoria ? "Sub-recetas" : i.categoria, archivada,
+      clave: i.ref, nombre: i.nombre, categoria: i.tipo === "preparacion" && !i.categoria ? "Sub-recetas" : i.categoria, ingredientes: (i.detalle?.ingredientes ?? []).map((g) => g.nombre), archivada,
       contenido: (
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">

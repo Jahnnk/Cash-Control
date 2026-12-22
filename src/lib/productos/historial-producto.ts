@@ -9,6 +9,8 @@
  *   · Un mes cuyo reporte no cuadra con Byte (lib/productos/confiabilidad.ts) se muestra marcado y no entra a los totales.
  */
 
+import { buscador } from "./busqueda";
+
 export type FilaRotacion = { mes: string; nombre: string; unidades: number; ingresos: number };
 export type MesSede = { mes: string; total: number; desde: string | null; hasta: string | null; confiable: boolean };
 
@@ -62,15 +64,18 @@ export function armarHistorial(input: {
 
 const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-/** Los productos cuyo nombre tiene todas las palabras buscadas (sin tildes ni mayúsculas); primero los que empiezan igual. */
-export function buscarEnHistorial(productos: ProductoHistorial[], texto: string, max = 8): ProductoHistorial[] {
-  const palabras = sinTildes(texto).split(/\s+/).filter(Boolean);
-  if (palabras.length === 0) return [];
-  const q = palabras.join(" ");
+/**
+ * Los productos que coinciden con lo buscado (lib/productos/busqueda.ts), por su nombre o por su sección de la carta
+ * (`secciones`: clave → sección). Primero los que lo dicen en el nombre, y de esos los que empiezan igual.
+ */
+export function buscarEnHistorial(productos: ProductoHistorial[], texto: string, max = 8, secciones?: Map<string, string>): ProductoHistorial[] {
+  const q = sinTildes(texto).split(/\s+/).filter(Boolean).join(" ");
+  if (!q) return [];
+  const coincide = buscador(texto);
   return productos
-    .map((p) => ({ p, n: sinTildes(p.nombre) }))
-    .filter(({ n }) => palabras.every((w) => n.includes(w)))
-    .sort((a, b) => Number(b.n.startsWith(q)) - Number(a.n.startsWith(q)) || Number(a.p.eliminado) - Number(b.p.eliminado) || a.n.length - b.n.length)
+    .filter((p) => coincide(p.nombre, secciones?.get(p.clave)))
+    .map((p) => ({ p, n: sinTildes(p.nombre), enNombre: coincide(p.nombre) }))
+    .sort((a, b) => Number(b.enNombre) - Number(a.enNombre) || Number(b.n.startsWith(q)) - Number(a.n.startsWith(q)) || Number(a.p.eliminado) - Number(b.p.eliminado) || a.n.length - b.n.length)
     .slice(0, max)
     .map(({ p }) => p);
 }

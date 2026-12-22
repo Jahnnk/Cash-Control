@@ -24,8 +24,8 @@ import { mesLima } from "@/lib/productos/carta-sistema";
 import {
   armarCarta, ORDEN_VEREDICTOS, VEREDICTOS, type ClaveVeredicto, type LineaCarta, type MenuCarta, type ProductoEnCarta,
 } from "@/lib/productos/carta-menu";
+import { buscador } from "@/lib/productos/busqueda";
 
-const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 /** Precio como en la carta impresa: 25, 2.5, 15.9. */
 const precioCarta = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0$/, ""));
 const soles = (n: number) => `S/ ${n.toLocaleString("es-PE", { maximumFractionDigits: 0 })}`;
@@ -125,8 +125,12 @@ export default function CartaPage() {
     await cargar();
   };
   const enFicha = ficha ? porRef.get(ficha) ?? null : null;
-  const busca = sinTildes(q.trim());
-  const visible = (l: LineaCarta) => !busca || sinTildes(l.nombre).includes(busca);
+  // Por nombre o por sección: «croissant» encuentra todo lo de «Croissants Artesanales» (22-dic-2026).
+  const busca = q.trim() !== "";
+  const coincide = buscador(q);
+  const visible = (l: LineaCarta) => coincide(l.nombre, l.seccion);
+  // Sin precio no salen en la carta: al buscarlos se avisa, en vez de parecer que no existen.
+  const sinPrecio = busca ? (crudos ?? []).filter((p) => !p.precio && coincide(p.nombre, p.seccion)) : [];
   const resaltada = (l: LineaCarta) => filtro === null || l.veredicto === filtro;
   const leyendo = menus === undefined;
 
@@ -149,7 +153,7 @@ export default function CartaPage() {
       </div>
 
       {/* Fase 1 de unir Productos a La carta (11-dic-2026): buscar cualquier producto vendido, esté o no en la carta. */}
-      <BuscadorProducto month={new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" }).slice(0, 7)} />
+      <BuscadorProducto month={new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" }).slice(0, 7)} carta={crudos ?? undefined} onAbrirCarta={setFicha} />
 
       <Segmentado opciones={[{ valor: "carta" as const, etiqueta: "Cafeterías" }, { valor: "atelier" as const, etiqueta: "Atelier" }, { valor: "viaje" as const, etiqueta: "Viaje del producto" }, { valor: "datos" as const, etiqueta: "Ventas y datos" }, { valor: "nueva" as const, etiqueta: "Cuadro de precios" }]} valor={vista} onChange={setVista} />
 
@@ -222,6 +226,13 @@ export default function CartaPage() {
           </div>
           {filtro && <p className="rounded-xl bg-gray-50 px-3 py-2 text-sm text-gray-700"><b>{VEREDICTOS[filtro].texto}:</b> {VEREDICTOS[filtro].ayuda}</p>}
 
+          {sinPrecio.length > 0 && (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              Falta el precio, por eso no sale en la carta:{" "}
+              {sinPrecio.map((p, i) => <span key={p.ref}>{i > 0 && ", "}<button type="button" onClick={() => setFicha(p.ref)} className="font-medium underline decoration-dotted">{p.nombre}</button></span>)}
+            </p>
+          )}
+
           {/* La carta: dos columnas como las páginas de la carta impresa. */}
           <div className="rounded-2xl border border-gray-200/80 bg-white px-4 py-6 sm:px-8">
             <p className="text-center text-xs tracking-[0.3em] text-[#098B5F]/70 mb-6">YAYI&apos;S · MASA MADRE &amp; CAFÉ</p>
@@ -259,7 +270,7 @@ export default function CartaPage() {
           {carta.fuera.length > 0 && (
             <SeccionDesplegable titulo="Solo mostrador"
               subtitulo="Se venden en el mostrador pero no salen en la carta de mesa: panes, bollería, tortas enteras, bolsas de infusión. Se cambia en la ficha: «Dónde se vende»."
-              resumen={<span className="text-xs text-gray-500">{carta.fuera.length} productos</span>}>
+              resumen={<span className="text-xs text-gray-500">{busca ? `${carta.fuera.filter(visible).length} coinciden con «${q.trim()}»` : `${carta.fuera.length} productos`}</span>}>
               {/* Agrupado por sección (Bollería, Panadería…); lo que no tiene sección, al final. */}
               <div className="space-y-4 max-w-2xl">
                 {[...Map.groupBy(carta.fuera.filter(visible), (l) => l.seccion ?? "Sin sección").entries()]
@@ -278,7 +289,7 @@ export default function CartaPage() {
             <SeccionDesplegable titulo="Retirados de la carta" subtitulo="Archivados en Productos: no se evalúan. Puedes volver a ponerlos."
               resumen={<span className="text-xs text-gray-500">{retirados.length} productos</span>}>
               <ul className="divide-y divide-gray-100 max-w-2xl">
-                {retirados.filter((p) => !busca || sinTildes(p.nombre).includes(busca)).map((p) => (
+                {retirados.filter((p) => coincide(p.nombre, p.seccion)).map((p) => (
                   <li key={p.ref} className="flex items-center justify-between gap-3 py-2 text-sm">
                     <span className="text-gray-700">{p.nombre}{p.seccion ? <span className="text-xs text-gray-400"> · {p.seccion}</span> : null}</span>
                     <button type="button" disabled={ocupado} onClick={() => void reactivar(p)} className="text-xs font-medium text-primary disabled:opacity-50">Volver a la carta</button>
