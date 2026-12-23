@@ -24,7 +24,7 @@ import { ventasAnioPasadoManual } from "@/lib/ventas-anio-pasado-sql";
 import { getBasePalancas } from "./palancas";
 
 const sql = neon(process.env.DATABASE_URL!);
-const SEDES = [{ id: 3, nombre: "Centro" }, { id: 2, nombre: "Fonavi" }, { id: 1, nombre: "Atelier" }];
+const SEDES = [{ id: 1, nombre: "Atelier" }, { id: 2, nombre: "Fonavi" }, { id: 3, nombre: "Centro" }];
 /** El primer mes con Excel de las tres sedes: antes no hay costos ni gastos para un EBITDA. */
 const PRIMER_MES_EBITDA = "2026-04";
 /** El primer año que se puede elegir. */
@@ -128,7 +128,7 @@ export async function getObjetivosAnio(anio: number): Promise<{ ok: true; data: 
     const malo = trimestres.find((t) => !t.ok);
     if (malo && !malo.ok) return { ok: false, error: malo.error };
     const tri = trimestres.map((t) => (t.ok ? t.data : null)).filter((t): t is MetasTrimestre => t !== null);
-    // El orden de las sedes en Objetivos: Centro, Fonavi, Atelier.
+    // El orden de las sedes en Objetivos: Atelier, Fonavi, Centro (23-dic-2026, pedido de Jahnn).
     const orden = SEDES.map((x) => x.id);
     for (const t of tri) t.sedes.sort((a, b) => orden.indexOf(a.businessId) - orden.indexOf(b.businessId));
 
