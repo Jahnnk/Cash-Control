@@ -16,7 +16,7 @@ import { getSessionRole, requireFullSession } from "@/lib/session-access";
 import { claveInsumo, leerArchivados, leerCatalogo, leerPreciosVigentes } from "@/lib/catalogo-costos-sql";
 import { leerCartaConCostos } from "@/lib/carta-sql";
 import { leerNombresOriginales, leerParejas } from "@/lib/insumos-parejas-sql";
-import { normalizarNombre } from "@/lib/insumos-ficha";
+import { insumosParecidos, normalizarNombre } from "@/lib/insumos-ficha";
 import { ARCHIVO_SISTEMA } from "@/lib/productos/precios-vigentes";
 import { skuInsumoNuevo } from "@/lib/precios-sugeridos";
 import { guardarReceta } from "@/app/actions/recetas";
@@ -28,6 +28,9 @@ const sql = neon(process.env.DATABASE_URL!);
 
 type Origen = "Atelier" | "Cafetería";
 export type InsumoOpcion = { sku: string; nombre: string; unidad: string; precio: number };
+
+/** Un insumo que ya existe y se parece al que se quiere crear. `igual` = las mismas palabras. */
+export type InsumoParecido = InsumoOpcion & { origen: Origen; igual: boolean; archivado: boolean; /** El mismo en la otra lista, si allá tiene otro precio. */ otroPrecio: number | null };
 
 export type OpcionesNuevaReceta = {
   /** Lista de costos de Atelier (insumos, preparaciones y productos; Excel + sistema). */
@@ -73,9 +76,9 @@ const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLo
  */
 export async function crearInsumoNuevo(input: {
   origen: Origen; nombre: string; unidad: string; precio: number;
-  /** Ya se avisó que está en la otra lista y se quiere crear igual. */
+  /** Ya se mostraron los parecidos y es otro insumo: se crea. */
   confirmado?: boolean;
-}): Promise<{ ok: true; insumo: InsumoOpcion } | { ok: false; error: string; enOtraLista?: { lista: string; nombre: string; unidad: string; precio: number } }> {
+}): Promise<{ ok: true; insumo: InsumoOpcion } | { ok: false; error: string; parecidos?: InsumoParecido[]; bloqueado?: boolean }> {
   if (!(await requireFullSession())) return { ok: false, error: "Solo dirección." };
   const origen = input?.origen;
   if (origen !== "Atelier" && origen !== "Cafetería") return { ok: false, error: "Elige si es de Atelier o de la cafetería." };
@@ -87,18 +90,24 @@ export async function crearInsumoNuevo(input: {
   if (!Number.isFinite(precio) || precio <= 0 || precio > 100000) return { ok: false, error: "Escribe un precio mayor que cero." };
   try {
     const { vigentes } = await leerPreciosVigentes(sql);
+    // El mismo nombre en su lista nunca se repite; uno parecido (plural, tildes, una letra) o de la otra lista
+    // (Atelier ↔ cafeterías) se muestra con su precio y Jahnn decide si es otro (23-dic-2026).
     const mismo = vigentes.find((v) => v.origen === origen && sinTildes(v.nombre) === sinTildes(nombre));
-    if (mismo) {
-      const archivado = (await leerArchivados(sql)).has(claveInsumo(mismo.origen, mismo.sku));
-      return { ok: false, error: archivado
-        ? `«${mismo.nombre}» ya existe pero está archivado: desarchívalo en Grupo → Insumos.`
-        : `«${mismo.nombre}» ya existe: búscalo en la lista.` };
-    }
-    // El mismo insumo en la otra lista (Atelier ↔ cafeterías): se avisa antes de crearlo.
-    const otro = input.confirmado ? undefined : vigentes.find((v) => v.origen !== origen && normalizarNombre(v.nombre) === normalizarNombre(nombre));
-    if (otro) {
-      const lista = otro.origen === "Atelier" ? "Atelier" : "las cafeterías";
-      return { ok: false, error: `No se creó: «${otro.nombre}» ya está en la lista de ${lista}.`, enOtraLista: { lista, nombre: otro.nombre, unidad: otro.unidad, precio: otro.precio } };
+    if (mismo || !input.confirmado) {
+      const archivados = await leerArchivados(sql);
+      const propios = vigentes.filter((v) => v.origen === origen);
+      // El que está en las dos listas sale una vez, el de esta lista, con el precio de la otra si es distinto.
+      const enOtra = new Map(vigentes.filter((v) => v.origen !== origen).map((v) => [normalizarNombre(v.nombre), v]));
+      const nombresPropios = new Set(propios.map((v) => normalizarNombre(v.nombre)));
+      const otros = [...enOtra].filter(([n]) => !nombresPropios.has(n)).map(([, v]) => v);
+      const otroPrecio = (v: (typeof vigentes)[number]) => {
+        const o = v.origen === origen ? enOtra.get(normalizarNombre(v.nombre)) : undefined;
+        return o && o.unidad === v.unidad && Math.abs(o.precio - v.precio) >= 0.005 ? o.precio : null;
+      };
+      const parecidos = insumosParecidos(nombre, mismo ? [mismo] : [...propios, ...otros], 6).map(({ item: v, igual }): InsumoParecido => ({
+        sku: v.sku, nombre: v.nombre, unidad: v.unidad, precio: v.precio, origen: v.origen as Origen, igual, archivado: archivados.has(claveInsumo(v.origen, v.sku)), otroPrecio: otroPrecio(v),
+      }));
+      if (mismo || parecidos.length > 0) return { ok: false, error: mismo ? `«${mismo.nombre}» ya existe.` : "Ya hay insumos parecidos.", parecidos, bloqueado: !!mismo };
     }
     const usados = (await sql`SELECT DISTINCT sku FROM insumos_precios WHERE origen = ${origen}`) as { sku: string }[];
     const sku = skuInsumoNuevo(origen, usados.map((u) => u.sku));

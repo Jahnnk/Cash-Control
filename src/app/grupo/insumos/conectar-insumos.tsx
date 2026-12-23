@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, Layers, Loader2, Search } from "lucide-react";
 import { conectarInsumosExactos, getConectarInsumos, guardarParejaProduccion, type DatosConectarInsumos } from "@/app/actions/recetas-produccion";
-import { crearInsumoConAviso } from "@/lib/crear-insumo-con-aviso";
+import { useCrearInsumo } from "@/components/productos/crear-insumo";
 import { BuscadorCosto, soles4 } from "@/components/buscador-costo";
 import { Pastilla, Segmentado } from "@/components/productos/ui";
 import { textoEquivalencia, unidadesCalzan, type Candidato, type EstadoInsumo, type FilaInsumo } from "@/lib/insumos-produccion";
@@ -313,12 +313,17 @@ function EditorConexion({ f, opciones, ocupado, onCancelar, onGuardar, onCreado 
     await onGuardar(f, elegido.ref, factor);
   }
 
+  const creador = useCrearInsumo();
   async function crear() {
     setCreando(true);
     setError(null);
     if (!factor) { setCreando(false); setError("Escribe la equivalencia."); return; }
-    const r = await crearInsumoConAviso({ origen: "Atelier", nombre: nuevo.nombre, unidad: nuevo.unidad, precio: num(nuevo.precio) });
-    if (!r.ok) { setCreando(false); setError(r.error); return; }
+    const r = await creador.crear({ origen: "Atelier", nombre: nuevo.nombre, unidad: nuevo.unidad, precio: num(nuevo.precio) });
+    if (r.tipo !== "creado") {
+      setCreando(false);
+      setError(r.tipo === "error" ? r.error : "No se creó. Si es uno de los que ya existen, conéctalo con «Elegir de Cash Control».");
+      return;
+    }
     const ok = await onGuardar(f, r.insumo.sku, factor);
     setCreando(false);
     if (ok) onCreado(r.insumo.nombre);
@@ -362,10 +367,11 @@ function EditorConexion({ f, opciones, ocupado, onCancelar, onGuardar, onCreado 
         </div>
       )}
       {error && <p className="text-xs text-red-700">{error}</p>}
+      {creador.aviso}
       <div className="flex gap-2">
         <button type="button" disabled={ocupado || creando} onClick={() => void (modo === "elegir" ? conectar() : crear())}
           className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white bg-primary rounded-lg disabled:opacity-50">
-          {(ocupado || creando) && <Loader2 className="w-3 h-3 animate-spin" />} {modo === "elegir" ? "Conectar" : "Crear y conectar"}
+          {(ocupado || (creando && !creador.aviso)) && <Loader2 className="w-3 h-3 animate-spin" />} {modo === "elegir" ? "Conectar" : "Crear y conectar"}
         </button>
         <button type="button" onClick={onCancelar} className="px-3 py-1.5 text-xs text-gray-600">Cancelar</button>
       </div>

@@ -3,7 +3,7 @@
 /** Grupo → Insumos → «Insumo nuevo»: uno que no está en el Excel (ej. jengibre en polvo), con su precio desde hoy. */
 
 import { useState } from "react";
-import { crearInsumoConAviso } from "@/lib/crear-insumo-con-aviso";
+import { useCrearInsumo } from "@/components/productos/crear-insumo";
 
 type Origen = "Atelier" | "Cafetería";
 type Unidad = "kg" | "l" | "und";
@@ -20,12 +20,16 @@ export function InsumoNuevo({ origen, nombreInicial, onCerrar, onCreado }: {
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // «Ver» lleva a la lista, buscando el que ya existe.
+  const creador = useCrearInsumo({ puedeUsar: (p) => p.origen === origen, textoUsar: "Ver" });
+
   const crear = async () => {
     setGuardando(true);
     setError(null);
-    const r = await crearInsumoConAviso({ origen, nombre, unidad, precio: Number(precio.replace(",", ".")) });
+    const r = await creador.crear({ origen, nombre, unidad, precio: Number(precio.replace(",", ".")) });
     setGuardando(false);
-    if (!r.ok) { setError(r.error); return; }
+    if (r.tipo === "error") { setError(r.error); return; }
+    if (r.tipo === "cancelado") return;
     await onCreado(r.insumo.nombre);
   };
 
@@ -51,10 +55,11 @@ export function InsumoNuevo({ origen, nombreInicial, onCerrar, onCreado }: {
         </label>
       </div>
       {error && <p className="text-xs text-red-700">{error}</p>}
+      {creador.aviso}
       <div className="flex gap-2">
         <button type="button" disabled={guardando} onClick={() => void crear()}
           className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-light disabled:opacity-50">
-          {guardando ? "Creando…" : "Crear insumo"}
+          {guardando && !creador.aviso ? "Creando…" : "Crear insumo"}
         </button>
         <button type="button" onClick={onCerrar} className="px-3 py-1.5 text-xs text-gray-600">Cancelar</button>
       </div>
