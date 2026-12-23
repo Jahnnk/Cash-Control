@@ -128,6 +128,13 @@ export async function leerDondeSeVende(sql: Sql): Promise<{ ref: string; soloMos
  * en el sistema (fase 1, 18-nov-2026): lo que prepara la cafetería sube con sus precios; lo de Atelier ya sube
  * por la lista de Atelier (leerCatalogo) y aquí solo se ajusta su desglose, para que el simulador parta de hoy.
  */
+/** Parte del costo que viene de productos de Atelier en el desglose (torta entera que la cafetería porciona). */
+function parteAtelierDe(desglose: { sku: string | null; costo: number }[] | null | undefined): number {
+  const total = (desglose ?? []).reduce((t, x) => t + x.costo, 0);
+  if (!desglose || total <= 0) return 0;
+  return desglose.filter((x) => x.sku && /^AT[-R]/i.test(x.sku)).reduce((t, x) => t + x.costo, 0) / total;
+}
+
 export async function leerCartaConCostos(sql: Sql): Promise<{ costos: CostoCarta[]; vinculos: Map<string, string> }> {
   const [costos, vinculos, catalogoAtelier, { vigentes, factores }, cambios, recetasCafeteria] = await Promise.all([
     leerCarta(sql),
@@ -189,5 +196,6 @@ export async function leerCartaConCostos(sql: Sql): Promise<{ costos: CostoCarta
       : r?.tipo === "tienda" ? (c.costo > 0 ? c.costo : null)
       : c.ref.startsWith("AT-") ? (insumosAtelier.get(c.ref) ?? null) : c.costo;
   }
+  for (const c of costos) c.parteAtelier ??= parteAtelierDe(c.desglose);
   return { costos, vinculos: new Map(vinculos.map((v) => [v.clave, v.ref])) };
 }

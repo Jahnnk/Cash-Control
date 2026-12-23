@@ -74,13 +74,20 @@ export function sugeridoCafeteria(costo: number): number {
  *   · lo hace Atelier              costo de insumos ≤ 40% × 55% = 22% del precio de carta: la misma cuenta de la
  *                                  ruta (interno con 60% de margen y la sede con 55% de food cost)
  *
+ *   · lo arma la cafetería, pero más de la mitad de su costo es algo de Atelier a precio interno (croissant relleno,
+ *     cheesecake, torta porcionada): costo ≤ 55% del precio de carta (decisión de Jahnn, 23-dic-2026; viaInterno)
+ *
  * Se mide con el costo de INSUMOS (la mirada del Grupo). La mirada de la cafetería (lo que paga a Atelier por
  * su precio interno) se compara con foodCostAtelierEnCarta (55%).
  */
-export function metaCostoCarta(deAtelier: boolean): number {
+export function metaCostoCarta(deAtelier: boolean, viaInterno = false): number {
+  if (!deAtelier && viaInterno) return METAS.foodCostAtelierEnCarta;
   const m = deAtelier ? (1 - METAS.margenInterno) * METAS.foodCostAtelierEnCarta : METAS.foodCostCafeteria;
   return Math.round(m * 10000) / 10000;
 }
+
+/** ¿Más de la mitad del costo de lo que arma la cafetería es algo de Atelier? (parte de 0 a 1) */
+export const esViaInterno = (parteAtelier: number | null | undefined) => (parteAtelier ?? 0) > 0.5;
 
 /** Margen de la meta: «en la meta» hasta 5 puntos por debajo de ella; más abajo, «holgado». */
 export const HOLGURA_META_PTS = 5;
@@ -88,8 +95,8 @@ export const HOLGURA_META_PTS = 5;
 export type FrenteMeta = "pasa" | "en-meta" | "holgado";
 
 /** Dónde queda un producto frente a la meta: costoPct = costo de insumos ÷ precio × 100. */
-export function frenteMeta(costoPct: number, deAtelier: boolean): FrenteMeta {
-  const meta = metaCostoCarta(deAtelier) * 100;
+export function frenteMeta(costoPct: number, deAtelier: boolean, viaInterno = false): FrenteMeta {
+  const meta = metaCostoCarta(deAtelier, viaInterno) * 100;
   if (costoPct > meta + 1e-9) return "pasa";
   if (costoPct > meta - HOLGURA_META_PTS + 1e-9) return "en-meta";
   return "holgado";
@@ -99,8 +106,9 @@ export function frenteMeta(costoPct: number, deAtelier: boolean): FrenteMeta {
  * El precio de carta que pide la meta: el mismo sugerido de la ruta de precios (en Atelier, con el precio interno
  * sugerido), redondeado de S/ 0.50 en S/ 0.50.
  */
-export function cartaPorMeta(costoInsumos: number, deAtelier: boolean): number {
-  return deAtelier ? sugeridosAtelier(costoInsumos, null).carta : sugeridoCafeteria(costoInsumos);
+export function cartaPorMeta(costoInsumos: number, deAtelier: boolean, viaInterno = false): number {
+  if (deAtelier) return sugeridosAtelier(costoInsumos, null).carta;
+  return viaInterno ? precioPorFoodCost(costoInsumos, METAS.foodCostAtelierEnCarta) : sugeridoCafeteria(costoInsumos);
 }
 
 /** Prefijo de los insumos creados en el sistema: SIS-A001 (Atelier), SIS-C001 (Cafetería). */

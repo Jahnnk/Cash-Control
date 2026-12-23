@@ -52,6 +52,7 @@ describe("riesgo por tipo de producto", () => {
   it("necesidad frente a la meta única: cafetería 30% (media hasta 25%), Atelier 22% (media hasta 17%)", () => {
     expect([40, 30.1, 30, 25.1, 25].map((c) => necesidadDe(c, false))).toEqual(["alta", "alta", "media", "media", "baja"]);
     expect([22.1, 22, 17.1, 17].map((c) => necesidadDe(c, true))).toEqual(["alta", "media", "media", "baja"]);
+    expect([55.1, 55, 50.1, 50].map((c) => necesidadDe(c, false, true))).toEqual(["alta", "media", "media", "baja"]);
   });
 });
 

@@ -20,7 +20,7 @@ import type { CostoPreparacion, DetalleReceta } from "@/lib/costos-preparaciones
 import { Segmentado } from "@/components/productos/ui";
 import { CamposPrecio, EditarInsumo } from "./insumo-en-receta";
 import { RutaPreciosAtelier, RutaPreciosCafeteria, type PrecioRuta, rutaB2B } from "@/components/productos/ruta-precios";
-import { METAS, sugeridoCafeteria, sugeridosAtelier } from "@/lib/precios-sugeridos";
+import { METAS, esViaInterno, sugeridoCafeteria, sugeridosAtelier } from "@/lib/precios-sugeridos";
 import type { PreciosVenta } from "@/app/actions/recetas";
 import { crearProductoCartaCafeteria, guardarAlcanceVenta, guardarPrecioVenta, guardarSeccionCarta, quitarProductoNuevo } from "@/app/actions/carta";
 import { comprasPara, precioPorBase, type PrecioCompra } from "@/lib/precio-compra";
@@ -228,7 +228,7 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
   }, [sede, llevar, catalogo]);
   // Meta de margen de la sede en cafeterías: si más de la mitad del costo viene de productos de Atelier (cheesecake =
   // base + mermelada), la de los productos de Atelier en la carta (food cost 55%); si no, la de cocina propia (30%).
-  const metaCafeteria = parteDeAtelier(detalle, (ref) => porRef.get(ref)) > 0.5 ? 1 - METAS.foodCostAtelierEnCarta : 1 - METAS.foodCostCafeteria;
+  const metaCafeteria = esViaInterno(parteDeAtelier(detalle, (ref) => porRef.get(ref))) ? 1 - METAS.foodCostAtelierEnCarta : 1 - METAS.foodCostCafeteria;
   const excel = borrador.reemplaza;
   // Ruta de precios: el guardado si lo hay; si no, el sugerido con el costo de ahora.
   const sug = tipo === "producto" && c.costo !== null && c.faltantes.length === 0 ? sugeridosAtelier(c.costo, precios?.interno ?? null) : null;

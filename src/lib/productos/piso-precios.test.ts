@@ -24,6 +24,13 @@ describe("el piso de precios", () => {
     expect([17, 17.1, 22, 22.1].map((c) => estadoFrenteMeta(c, true))).toEqual(["holgado", "sano", "sano", "bajo"]);
   });
 
+  it("lo que la cafetería arma con algo de Atelier usa 55% (sano hasta 50%)", () => {
+    expect([50, 50.1, 55, 55.1].map((c) => estadoFrenteMeta(c, false, true))).toEqual(["holgado", "sano", "sano", "bajo"]);
+    const r = pisoDePrecios(sede([{ ...prod("Relleno de prueba", 10, 4, 100), viaInterno: true }, { ...prod("Porción de prueba", 10, 6, 100), viaInterno: true }]));
+    expect(r.filas.find((f) => f.nombre === "Relleno de prueba")).toMatchObject({ metaPct: 55, piso: 7.27, estado: "holgado", subida: 0 });
+    expect(r.filas.find((f) => f.nombre === "Porción de prueba")).toMatchObject({ metaPct: 55, precioSugerido: 11, estado: "bajo", subida: 1 });
+  });
+
   it("el piso es costo ÷ 0.30 y el sugerido es el de la ruta (de S/ 0.50 en S/ 0.50)", () => {
     const r = pisoDePrecios(sede([prod("Sánguche de Pavo", 12, 5.12, 100)]));
     expect(r.filas[0]).toMatchObject({ piso: 17.07, precioSugerido: 17.5, subida: 5.5, extraMes: 550, estado: "bajo", costoPct: 42.7, metaPct: 30, margenPct: 57.3 });

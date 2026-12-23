@@ -3,7 +3,7 @@
 /**
  * «Piso de precios» (Grupo → Productos → El mes). De la asesoría con el coach de negocios
  * (15-oct-2026): un precio mínimo por producto. Desde el 25-nov-2026 usa la meta única de la ruta de precios
- * (costo de insumos ≤ 30% del precio en la cafetería, ≤ 22% en lo de Atelier). Muestra qué productos
+ * (costo de insumos ≤ 30% del precio en la cafetería, ≤ 22% en lo de Atelier, ≤ 55% en lo que se arma con algo de Atelier). Muestra qué productos
  * de la carta venden por debajo del piso, a cuánto subirlos y lo que dejaría al mes si se vendiera
  * igual. Se apoya en «¿Dónde ganamos plata?»: mismos precios (Byte) y costos (Excel de pricing),
  * nada nuevo que cargar. Reglas: lib/productos/piso-precios.ts. Va plegada.
@@ -127,7 +127,7 @@ function Cuerpo({ d }: { d: PisoSede }) {
       )}
 
       <div className="rounded-lg bg-gray-50 border border-gray-100 px-3.5 py-3 text-[11px] text-gray-600 leading-relaxed space-y-1.5">
-        <p><strong>La meta</strong> es la misma de la ruta de precios en Recetas y costos: el costo de insumos, hasta <strong>30% del precio</strong> en lo que se prepara en la cafetería y hasta <strong>22%</strong> en lo que hace Atelier (Atelier le gana 60% con el precio interno y la cafetería paga hasta 55% del precio de carta: 40% × 55% = 22%). Un producto está «bajo el piso» si su costo pasa la meta; entonces se sugiere el precio de carta de la ruta, redondeado de S/ 0.50 en S/ 0.50. «Sano» = hasta 5 puntos por debajo de la meta; «Holgado» = más.</p>
+        <p><strong>La meta</strong> es la misma de la ruta de precios en Recetas y costos: el costo de insumos, hasta <strong>30% del precio</strong> en lo que se prepara en la cafetería y hasta <strong>22%</strong> en lo que hace Atelier (Atelier le gana 60% con el precio interno y la cafetería paga hasta 55% del precio de carta: 40% × 55% = 22%). Lo que la cafetería arma sobre todo con algo de Atelier, como un croissant relleno, puede llegar a <strong>55%</strong>. Un producto está «bajo el piso» si su costo pasa la meta; entonces se sugiere el precio de carta de la ruta, redondeado de S/ 0.50 en S/ 0.50. «Sano» = hasta 5 puntos por debajo de la meta; «Holgado» = más.</p>
         <p><strong>«Dejaría al mes»</strong> es una cuenta: la subida por unidad × lo que se vendió. No es una predicción: un precio más alto puede vender menos. Sirve para ordenar por dónde empezar. El precio es el que Byte cobró en promedio (con promociones y descuentos); el costo sale del Excel de pricing, igual que en «¿Dónde ganamos plata?».</p>
         <p><strong>El costo es el de insumos</strong> (lo que el coach llama food cost): la receta de la cafetería o, en lo que hace Atelier, el costo de Atelier. No es el precio interno al que Atelier se lo vende a la cafetería: ese ya trae el margen de Atelier; por eso su meta es más baja. Toca el nombre para ver su receta y su ruta de precios.{d.sinInsumos > 0 ? ` ${d.sinInsumos} ${d.sinInsumos === 1 ? "producto no tiene" : "productos no tienen"} costo de insumos conocido y no entran.` : ""}</p>
       </div>
@@ -166,7 +166,7 @@ export function PisoPrecios({ month, sede }: { month: string; sede: number }) {
   return (
     <SeccionDesplegable
       titulo="Piso de precios"
-      subtitulo="El precio mínimo de cada producto, con la misma meta de la ruta de precios: costo de insumos hasta 30% del precio (22% en lo de Atelier)."
+      subtitulo="El precio mínimo de cada producto, con la misma meta de la ruta de precios: costo de insumos hasta 30% del precio (22% en lo de Atelier; 55% en lo que se arma con algo de Atelier)."
       resumen={resumen}
     >
       {listo?.error ? <p className="text-sm text-gray-500">{listo.error}</p>

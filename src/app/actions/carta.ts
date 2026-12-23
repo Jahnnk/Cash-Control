@@ -57,13 +57,6 @@ function mesesAtras(n: number): string[] {
   });
 }
 
-/** Parte del costo que viene de productos de Atelier en el desglose (torta entera que la cafetería porciona). */
-function parteAtelierDe(desglose: { sku: string | null; costo: number }[] | null | undefined): number {
-  const total = (desglose ?? []).reduce((t, x) => t + x.costo, 0);
-  if (!desglose || total <= 0) return 0;
-  return desglose.filter((x) => x.sku && /^AT[-R]/i.test(x.sku)).reduce((t, x) => t + x.costo, 0) / total;
-}
-
 export async function getCarta(): Promise<{ ok: true; productos: ProductoCarta[]; secciones: string[] } | { ok: false; error: string }> {
   if (!(await requireFullSession())) return { ok: false, error: "Solo dirección." };
   try {
@@ -100,7 +93,7 @@ export async function getCarta(): Promise<{ ok: true; productos: ProductoCarta[]
           excel: ex ? { precio: ex.precio, costo: ex.costo, seccion: ex.seccion } : null,
           marca: marcaDe(cambio), actualizadoEl: cambio?.actualizadoEl ?? null, receta: cambio?.nuevo ? cambio.receta ?? null : null,
           byte: (byte.get(c.ref) ?? []).sort((a, b) => a.nombre.localeCompare(b.nombre, "es")),
-          parteAtelier: c.parteAtelier ?? parteAtelierDe(c.desglose),
+          parteAtelier: c.parteAtelier ?? 0,
         };
       })
       // Lo que está fuera de la carta (exhibidor) va al final.
