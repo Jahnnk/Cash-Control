@@ -15,6 +15,7 @@ import { guardarReceta, eliminarReceta } from "@/app/actions/recetas";
 import { traerInsumosDeAtelier } from "@/app/actions/nueva-receta";
 import { useCrearInsumo } from "@/components/productos/crear-insumo";
 import { REF_LISTA_ATELIER, costoDeReceta, costoIngrediente, refDeReceta, type RecetaSistema } from "@/lib/recetas";
+import { parteDeAtelier } from "@/lib/recetas-cafeteria";
 import type { CostoPreparacion, DetalleReceta } from "@/lib/costos-preparaciones";
 import { Segmentado } from "@/components/productos/ui";
 import { CamposPrecio, EditarInsumo } from "./insumo-en-receta";
@@ -211,13 +212,6 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
   const prod = pan && base !== null ? produccion(detalle, nBandejas) : null;
   const c = costoDeReceta(tipo, detalle, (ref) => porRef.get(ref) ?? null);
   const unidadCosto = tipo === "preparacion" ? "kg" : "und";
-  // Meta de margen de la sede en cafeterías: si más de la mitad del costo viene de productos de Atelier (cheesecake =
-  // base + mermelada), la de los productos de Atelier en la carta (food cost 55%); si no, la de cocina propia (30%).
-  const costoAtelier = filas.reduce((t, f) => {
-    if (!f.item || !f.item.ref.startsWith("AT-")) return t;
-    const k = costoIngrediente(f.item, Number(f.cantidad), f.unidad);
-    return t + (k ?? 0);
-  }, 0);
   // GRAND (27-nov-2026): la receta «GRAND: <esta bebida>» tiene solo lo extra; el recargo de la carta es +S/ 2.
   const grand = useMemo(() => {
     if (sede !== "cafeterias") return null;
@@ -232,7 +226,9 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
     const v350 = vaso(350), v500 = vaso(500);
     return { vaso350: v350 && v350.costo > 0 ? v350.costo : null, vaso500: v500 && v500.costo > 0 ? v500.costo : null };
   }, [sede, llevar, catalogo]);
-  const metaCafeteria = c.total > 0 && costoAtelier / c.total > 0.5 ? 1 - METAS.foodCostAtelierEnCarta : 1 - METAS.foodCostCafeteria;
+  // Meta de margen de la sede en cafeterías: si más de la mitad del costo viene de productos de Atelier (cheesecake =
+  // base + mermelada), la de los productos de Atelier en la carta (food cost 55%); si no, la de cocina propia (30%).
+  const metaCafeteria = parteDeAtelier(detalle, (ref) => porRef.get(ref)) > 0.5 ? 1 - METAS.foodCostAtelierEnCarta : 1 - METAS.foodCostCafeteria;
   const excel = borrador.reemplaza;
   // Ruta de precios: el guardado si lo hay; si no, el sugerido con el costo de ahora.
   const sug = tipo === "producto" && c.costo !== null && c.faltantes.length === 0 ? sugeridosAtelier(c.costo, precios?.interno ?? null) : null;

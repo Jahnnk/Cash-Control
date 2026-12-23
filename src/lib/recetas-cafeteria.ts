@@ -16,7 +16,7 @@
 
 import type { CostoPreparacion, DetalleReceta, Ingrediente } from "@/lib/costos-preparaciones";
 import type { Bloque } from "@/lib/costos-preparaciones-excel";
-import { refDeReceta } from "@/lib/recetas";
+import { costoIngrediente, refDeReceta } from "@/lib/recetas";
 
 /** business_id con que se guardan las recetas de las cafeterías (Fonavi = 2; Centro usa las mismas). */
 export const CAFETERIAS = 2;
@@ -65,6 +65,22 @@ export function catalogoBaseCafeteria(insumos: InsumoCafeteria[], atelier: Produ
     out.push({ ref: a.ref, tipo: "producto", nombre: a.nombre, categoria: CATEGORIA_ATELIER, unidad: a.unidad ?? "und", costo: a.interno });
   }
   return out;
+}
+
+/**
+ * Qué parte del costo de una receta de cafetería son productos de Atelier a precio interno (0–1). Con más de la mitad
+ * (croissant relleno, cheesecake, torta porcionada) su meta es la de lo de Atelier en la carta (55%) y no la de cocina
+ * propia (30%). La misma cuenta en el editor de recetas y en La carta (decisión de Jahnn, 23-dic-2026).
+ */
+export function parteDeAtelier(d: DetalleReceta, buscar: (ref: string) => Pick<CostoPreparacion, "unidad" | "costo"> | null | undefined): number {
+  let total = 0, atelier = 0;
+  for (const g of d.ingredientes) {
+    const item = g.ref ? buscar(g.ref) : null;
+    const costo = item ? costoIngrediente(item, g.cantidad, g.unidad) ?? 0 : 0;
+    total += costo;
+    if (/^AT[-R]/i.test(g.ref ?? "")) atelier += costo;
+  }
+  return total > 0 ? atelier / total : 0;
 }
 
 /* ── Importar del Excel (una vez) ─────────────────────────────────────────────────────────── */
