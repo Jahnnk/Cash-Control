@@ -14,7 +14,7 @@ import { aumentoContra, avanceMeta, mesesDelTrimestre, mismoMesAnioPasado, type 
 import { getSeisCifras } from "./seis-cifras";
 import { ventasAnioPasadoManual } from "@/lib/ventas-anio-pasado-sql";
 
-const SEDES = [{ id: 2, nombre: "Fonavi" }, { id: 3, nombre: "Centro" }, { id: 1, nombre: "Atelier" }];
+const SEDES = [{ id: 1, nombre: "Atelier" }, { id: 2, nombre: "Fonavi" }, { id: 3, nombre: "Centro" }];
 const hoyLima = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
 const diasDelMes = (mes: string) => new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).getUTCDate();
 
