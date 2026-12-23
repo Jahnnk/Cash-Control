@@ -32,6 +32,8 @@ export type DatosFicha = {
   seccion: string | null;
   /** «Dónde se vende» (10-dic-2026): true = solo mostrador (fuera de la carta impresa). */
   soloMostrador: boolean;
+  /** No está en la carta de mesa solo porque le falta la sección (nadie lo marcó «Solo mostrador»). */
+  faltaSeccion: boolean;
   /** De temporada (11-dic-2026): meses 1–12; null = todo el año. */
   temporada: number[] | null;
   /** Ref en la carta de las cafeterías (null = no está en la carta). */
@@ -182,6 +184,7 @@ export async function getFichaProducto(pedido: Pedido): Promise<{ ok: true; fich
         origen: deAtelier ? "Atelier" : "Cafetería",
         seccion: carta?.seccion ?? null,
         soloMostrador: !!carta && (carta.enCarta === false || !carta.seccion),
+        faltaSeccion: !!carta && !carta.seccion && carta.enCarta !== false,
         temporada: carta?.temporada ?? null,
         cartaRef: carta?.ref ?? null,
         b2bRef,

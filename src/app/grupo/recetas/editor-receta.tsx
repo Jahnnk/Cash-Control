@@ -20,7 +20,7 @@ import { CamposPrecio, EditarInsumo } from "./insumo-en-receta";
 import { RutaPreciosAtelier, RutaPreciosCafeteria, type PrecioRuta, rutaB2B } from "@/components/productos/ruta-precios";
 import { METAS, sugeridoCafeteria, sugeridosAtelier } from "@/lib/precios-sugeridos";
 import type { PreciosVenta } from "@/app/actions/recetas";
-import { crearProductoCartaCafeteria, guardarAlcanceVenta, guardarPrecioVenta, quitarProductoNuevo } from "@/app/actions/carta";
+import { crearProductoCartaCafeteria, guardarAlcanceVenta, guardarPrecioVenta, guardarSeccionCarta, quitarProductoNuevo } from "@/app/actions/carta";
 import { comprasPara, precioPorBase, type PrecioCompra } from "@/lib/precio-compra";
 import { CATEGORIAS_ATELIER, CATEGORIAS_CAFETERIA, etiquetaCategoria } from "./lista-categorias";
 import { aplicarPanadero, enMasa, harinaBase, produccion, sumaPct } from "@/lib/recetas-panadero";
@@ -81,6 +81,9 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
   const sinCarta = sede === "cafeterias" && !borrador.reemplaza;
   const [categoriaNueva, setCategoriaNueva] = useState(borrador.categoria ?? "");
   const [aLaCarta, setALaCarta] = useState({ va: borrador.id === null, seccion: "", precio: "" });
+  // Ya está en la carta: su sección se agrega o se cambia aquí mismo (23-dic-2026; antes solo se podía al crearlo).
+  const seccionActual = sede === "cafeterias" ? borrador.reemplaza?.categoria?.trim() ?? "" : "";
+  const [seccion, setSeccion] = useState(seccionActual);
   // Ficha técnica para el recetario de cocina (27-nov-2026): pasos, recomendaciones, vida útil y medida de cocina.
   const [fichaTexto, setFichaTexto] = useState({
     pasos: (borrador.detalle.ficha?.pasos ?? []).join("\n"),
@@ -234,6 +237,11 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
       if (!p.ok) { setBusy(null); showToast(p.error, "error"); return; }
       reemplaza = p.ref;
     }
+    const seccionNueva = seccion.replace(/\s+/g, " ").trim();
+    if (sede === "cafeterias" && excel && seccionNueva && seccionNueva !== seccionActual) {
+      const s = await guardarSeccionCarta({ cartaRef: excel.ref, seccion: seccionNueva });
+      if (!s.ok) { setBusy(null); showToast(s.error, "error"); return; }
+    }
     const r = await guardarReceta({
       id: borrador.id, nombre, tipo, categoria: categoriaNueva.trim() || null, detalle, reemplaza, sede,
     });
@@ -352,6 +360,19 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
             </datalist>
           </label>
 
+          {sede === "cafeterias" && excel && (
+            <label className="block max-w-xs">
+              <span className="text-[11px] uppercase tracking-wide text-gray-500">Sección de la carta</span>
+              <input list="secciones-carta-editar" value={seccion} onChange={(e) => setSeccion(e.target.value)} placeholder="Elige o escribe una nueva"
+                className={`mt-1 w-full border rounded-lg px-3 py-2 text-sm bg-white ${seccion.trim() ? "border-gray-200" : "border-amber-300"}`} />
+              <datalist id="secciones-carta-editar">{secciones.map((x) => <option key={x} value={x} />)}</datalist>
+              {!seccion.trim() && (
+                <span className="mt-1 block text-[11px] text-amber-700">
+                  {seccionActual ? `Vacía no cambia nada: sigue en «${seccionActual}».` : "Sin sección no sale en la carta de mesa. Elige una y guarda."}
+                </span>
+              )}
+            </label>
+          )}
           {sinCarta && tipo === "producto" && (
             <div className="rounded-xl border border-gray-200 px-4 py-3 space-y-3">
               {tipo === "producto" && (
@@ -370,7 +391,9 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
                         <input list="secciones-carta" value={aLaCarta.seccion} onChange={(e) => setALaCarta((a) => ({ ...a, seccion: e.target.value }))} placeholder="ej. Postres"
                           className="mt-1 w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" />
                         <datalist id="secciones-carta">{secciones.map((x) => <option key={x} value={x} />)}</datalist>
-                        <span className="mt-1 block text-[11px] text-gray-500">Elige una o escribe una nueva (ej. Bollería).</span>
+                        {aLaCarta.seccion.trim()
+                          ? <span className="mt-1 block text-[11px] text-gray-500">Elige una o escribe una nueva (ej. Bollería).</span>
+                          : <span className="mt-1 block text-[11px] text-amber-700">Sin sección no sale en la carta de mesa: queda en «Solo mostrador». Elige una o escribe una nueva.</span>}
                       </label>
                       <label className="block">
                         <span className="text-[11px] uppercase tracking-wide text-gray-500">Precio al público (S/)</span>

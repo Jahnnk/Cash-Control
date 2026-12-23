@@ -103,7 +103,7 @@ export function FichaProducto({ cartaRef = null, recetaRef = null, nombreByte = 
                 } : undefined} />
                 {/* Si no llega al público (elegido), la sección y la matriz de la carta no aplican (29-nov-2026). */}
                 {ficha.cartaRef && ficha.puedeEditar && ficha.alcance?.publico !== false && (
-                  <EnLaCarta f={ficha} onSeccion={(seccion) => setFicha((f) => f && { ...f, seccion, cambiadoAqui: f.cambiadoAqui || (!!f.excel && f.excel.seccion !== seccion) })}
+                  <EnLaCarta f={ficha} onSeccion={(seccion) => setFicha((f) => f && { ...f, seccion, faltaSeccion: false, cambiadoAqui: f.cambiadoAqui || (!!f.excel && f.excel.seccion !== seccion) })}
                     onVolverAlExcel={() => setVuelta((v) => v + 1)} />
                 )}
                 {/* Entera o por porciones, con simulador (11-dic-2026). Solo si el producto viaja de Atelier a la cafetería. */}
@@ -170,6 +170,8 @@ function EnLaCarta({ f, onSeccion, onVolverAlExcel }: { f: DatosFicha; onSeccion
     setOcupado(false);
     if (!r.ok) { setError(r.error); return; }
     setEditando(false);
+    // Solo le faltaba la sección: al ponerla ya sale en la carta de mesa.
+    if (f.faltaSeccion && donde === "mostrador") setDonde("mesa");
     onSeccion(s);
   }
 
@@ -220,9 +222,11 @@ function EnLaCarta({ f, onSeccion, onVolverAlExcel }: { f: DatosFicha; onSeccion
           </>
         ) : (
           <>
-            <span className="font-medium text-gray-900">{f.seccion ?? "Sin sección (exhibidor)"}</span>
+            {f.seccion
+              ? <span className="font-medium text-gray-900">{f.seccion}</span>
+              : <span className={`font-medium ${f.faltaSeccion ? "text-amber-700" : "text-gray-900"}`}>{f.faltaSeccion ? "Sin sección: por eso no sale en la carta" : "Sin sección"}</span>}
             <button type="button" onClick={() => { setValor(f.seccion ?? ""); setEditando(true); }} className="inline-flex items-center gap-0.5 text-primary underline decoration-dotted">
-              <Pencil className="h-3 w-3" /> cambiar
+              <Pencil className="h-3 w-3" /> {f.seccion ? "cambiar" : "agregar sección"}
             </button>
           </>
         )}
