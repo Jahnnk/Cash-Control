@@ -18,7 +18,7 @@ import { BuscadorCosto, soles4 } from "@/components/buscador-costo";
 import { CamposPrecio, EditarInsumo } from "./insumo-en-receta";
 import { RutaPreciosAtelier, RutaPreciosCafeteria } from "@/components/productos/ruta-precios";
 import { comprasPara, precioPorBase, type PrecioCompra } from "@/lib/precio-compra";
-import { crearInsumoConAviso } from "@/lib/crear-insumo-con-aviso";
+import { useCrearInsumo } from "@/components/productos/crear-insumo";
 import { crearRecetaAtelier, getOpcionesNuevaReceta, type OpcionesNuevaReceta } from "@/app/actions/nueva-receta";
 import { guardarProductoNuevo } from "@/app/actions/carta";
 import { CATEGORIAS_ATELIER, etiquetaCategoria } from "./lista-categorias";
@@ -361,6 +361,9 @@ function PasoIngredientes(p: {
   const [errorNuevo, setErrorNuevo] = useState<string | null>(null);
   const origen = p.clase === "cafeteria" ? "Cafetería" : "Atelier";
   const unidadCosto = p.clase === "sub" ? "kg" : "unidad";
+  // Un parecido que ya existe se puede usar si está en la lista de esta receta.
+  const enLista = (x: { origen: string; sku: string }) => (x.origen === origen ? p.lista.find((i) => i.ref === x.sku) : undefined);
+  const creador = useCrearInsumo({ puedeUsar: (x) => !!enLista(x) });
 
   async function crear() {
     if (!nuevo) return;
@@ -368,9 +371,16 @@ function PasoIngredientes(p: {
     if (!base) { setErrorNuevo(nuevo.precio.compra === "g" ? "Escribe cuántos g trae y su precio." : "Escribe un precio mayor que cero."); return; }
     setCreando(true);
     setErrorNuevo(null);
-    const r = await crearInsumoConAviso({ origen, nombre: nuevo.nombre, unidad: base.unidad, precio: base.precio });
+    const r = await creador.crear({ origen, nombre: nuevo.nombre, unidad: base.unidad, precio: base.precio });
     setCreando(false);
-    if (!r.ok) { setErrorNuevo(r.error); return; }
+    if (r.tipo === "error") { setErrorNuevo(r.error); return; }
+    if (r.tipo === "cancelado") return;
+    if (r.tipo === "usar") {
+      const item = enLista(r.insumo)!;
+      p.setFila(nuevo.fila, { texto: item.nombre, item, unidad: UNIDADES[item.unidad][0] });
+      setNuevo(null);
+      return;
+    }
     p.onInsumoNuevo({ ref: r.insumo.sku, tipo: "insumo", nombre: r.insumo.nombre, categoria: "Insumos nuevos", unidad: r.insumo.unidad as CostoPreparacion["unidad"], costo: r.insumo.precio }, nuevo.fila);
     setNuevo(null);
   }
@@ -506,12 +516,13 @@ function PasoIngredientes(p: {
               <CamposPrecio valor={nuevo.precio} onCambio={(v) => setNuevo({ ...nuevo, precio: v })} opciones={comprasPara(null)} onEnter={() => void crear()} />
             </div>
             {errorNuevo && <p className="text-xs text-red-700">{errorNuevo}</p>}
+            {creador.aviso}
             <div className="flex gap-2">
               <button onClick={() => void crear()} disabled={creando}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-primary rounded-lg disabled:opacity-50">
-                {creando && <Loader2 className="w-3.5 h-3.5 animate-spin" />} Crear y usar
+                {creando && !creador.aviso && <Loader2 className="w-3.5 h-3.5 animate-spin" />} Crear y usar
               </button>
-              <button onClick={() => setNuevo(null)} className="px-3 py-1.5 text-xs text-gray-600">Cancelar</button>
+              <button onClick={() => { creador.cerrar(); setNuevo(null); }} className="px-3 py-1.5 text-xs text-gray-600">Cancelar</button>
             </div>
           </div>
         )}

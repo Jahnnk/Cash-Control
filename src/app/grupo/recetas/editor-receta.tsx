@@ -13,7 +13,7 @@ import { TablaOrdenable, TbodyOrdenable } from "@/components/filas-ordenables";
 import { BuscadorCosto, TIPO_COSTO, soles4 } from "@/components/buscador-costo";
 import { guardarReceta, eliminarReceta } from "@/app/actions/recetas";
 import { traerInsumosDeAtelier } from "@/app/actions/nueva-receta";
-import { crearInsumoConAviso } from "@/lib/crear-insumo-con-aviso";
+import { useCrearInsumo } from "@/components/productos/crear-insumo";
 import { REF_LISTA_ATELIER, costoDeReceta, costoIngrediente, refDeReceta, type RecetaSistema } from "@/lib/recetas";
 import type { CostoPreparacion, DetalleReceta } from "@/lib/costos-preparaciones";
 import { Segmentado } from "@/components/productos/ui";
@@ -146,6 +146,16 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
 
   const setFila = (i: number, p: Partial<Fila>) => setFilas((prev) => prev.map((f, j) => (j === i ? { ...f, ...p } : f)));
 
+  // Un parecido que ya existe se puede usar aquí si está en la lista de esta receta (o en la de Atelier, que se agrega al guardar).
+  const refParecido = (p: { origen: string; sku: string }) => (p.origen === origen ? p.sku : `${REF_LISTA_ATELIER}${p.sku}`);
+  const creador = useCrearInsumo({ puedeUsar: (p) => porRef.has(refParecido(p)) });
+  const ponerEnFila = (fila: number, item: CostoPreparacion) => {
+    setFilas((prev) => prev.map((f, j) => (j !== fila ? f : {
+      ...f, texto: item.nombre, item, ref: item.ref, prod: null, unidad: UNIDADES[item.unidad].includes(f.unidad) ? f.unidad : UNIDADES[item.unidad][0],
+    })));
+    setNuevo(null);
+  };
+
   /** Crea el insumo (Atelier) y lo pone en la fila que lo pedía. */
   async function crearNuevo() {
     if (!nuevo) return;
@@ -153,15 +163,14 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
     if (!base) { setErrorNuevo(nuevo.precio.compra === "g" ? "Escribe cuántos g trae y su precio." : "Escribe un precio mayor que cero."); return; }
     setCreando(true);
     setErrorNuevo(null);
-    const r = await crearInsumoConAviso({ origen, nombre: nuevo.nombre, unidad: base.unidad, precio: base.precio });
+    const r = await creador.crear({ origen, nombre: nuevo.nombre, unidad: base.unidad, precio: base.precio });
     setCreando(false);
-    if (!r.ok) { setErrorNuevo(r.error); return; }
+    if (r.tipo === "error") { setErrorNuevo(r.error); return; }
+    if (r.tipo === "cancelado") return;
+    if (r.tipo === "usar") { ponerEnFila(nuevo.fila, porRef.get(refParecido(r.insumo))!); return; }
     const item: CostoPreparacion = { ref: r.insumo.sku, tipo: "insumo", nombre: r.insumo.nombre, categoria: "Insumos nuevos", unidad: r.insumo.unidad as CostoPreparacion["unidad"], costo: r.insumo.precio };
     setCreados((prev) => [...prev, item]);
-    setFilas((prev) => prev.map((f, j) => (j !== nuevo.fila ? f : {
-      ...f, texto: item.nombre, item, ref: item.ref, prod: null, unidad: UNIDADES[item.unidad].includes(f.unidad) ? f.unidad : UNIDADES[item.unidad][0],
-    })));
-    setNuevo(null);
+    ponerEnFila(nuevo.fila, item);
     showToast(`${item.nombre}: creado y agregado a la receta.`);
   }
 
@@ -600,12 +609,13 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
                   <CamposPrecio valor={nuevo.precio} onCambio={(v) => setNuevo({ ...nuevo, precio: v })} opciones={comprasPara(null)} onEnter={() => void crearNuevo()} />
                 </div>
                 {errorNuevo && <p className="text-xs text-red-700">{errorNuevo}</p>}
+                {creador.aviso}
                 <div className="flex gap-2">
                   <button onClick={() => void crearNuevo()} disabled={creando}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-primary rounded-lg disabled:opacity-50">
-                    {creando && <Loader2 className="w-3.5 h-3.5 animate-spin" />} Crear y usar
+                    {creando && !creador.aviso && <Loader2 className="w-3.5 h-3.5 animate-spin" />} Crear y usar
                   </button>
-                  <button onClick={() => setNuevo(null)} className="px-3 py-1.5 text-xs text-gray-600">Cancelar</button>
+                  <button onClick={() => { creador.cerrar(); setNuevo(null); }} className="px-3 py-1.5 text-xs text-gray-600">Cancelar</button>
                 </div>
               </div>
             )}

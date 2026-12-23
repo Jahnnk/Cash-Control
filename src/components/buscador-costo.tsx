@@ -6,6 +6,7 @@
  */
 
 import { useEffect, useId, useRef, useState } from "react";
+import { buscador } from "@/lib/productos/busqueda";
 import type { CostoPreparacion } from "@/lib/costos-preparaciones";
 
 export const TIPO_COSTO: Record<CostoPreparacion["tipo"], string> = { producto: "producto", preparacion: "preparación", insumo: "insumo" };
@@ -22,10 +23,10 @@ const sinTildes = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, 
 function buscar(lista: CostoPreparacion[], texto: string): CostoPreparacion[] {
   const q = sinTildes(texto).trim();
   if (!q) return [];
-  const palabras = q.split(/\s+/);
+  const coincide = buscador(texto); // «tomates» encuentra «Tomate»
   const orden = { producto: 0, preparacion: 1, insumo: 2 };
   return lista
-    .filter((i) => palabras.every((p) => sinTildes(i.nombre).includes(p)))
+    .filter((i) => coincide(i.nombre))
     .sort((a, b) => {
       const empieza = (i: CostoPreparacion) => (sinTildes(i.nombre).startsWith(q) ? 0 : 1);
       return empieza(a) - empieza(b) || a.nombre.length - b.nombre.length || orden[a.tipo] - orden[b.tipo];

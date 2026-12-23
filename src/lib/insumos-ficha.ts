@@ -278,6 +278,42 @@ export function masParecidos<T extends { nombre: string }>(nombre: string, lista
     .slice(0, n);
 }
 
+// ─── Insumos repetidos: avisar antes de crear (23-dic-2026) ────────────────────────────────────────────────
+
+const singular = (w: string) => (w.length > 4 && /[^aeiou]es$/.test(w) ? w.slice(0, -2) : w.length > 3 && w.endsWith("s") ? w.slice(0, -1) : w);
+/** Igual que mismaPalabra, y además una letra de más o de menos en palabras de 5 o 6 («harna» = «harina»; «canela» ≠ «panela»). */
+const casiIgual = (a: string, b: string) => mismaPalabra(a, b) || singular(a) === singular(b)
+  || (a.length !== b.length && Math.min(a.length, b.length) >= 5 && distanciaMaxUno(a, b));
+/** Cómo viene (bolsa, caja, und…): «leche en caja» y «leche en bolsa» se parecen, pero no son el mismo. */
+const ENVASES = new Set(["bolsa", "bolsita", "caja", "lata", "paquete", "pqte", "botella", "frasco", "sobre", "und", "unid", "unidad", "kg", "kilo", "litro"]);
+const envases = (s: string) => normalizarNombre(s).split(" ").map(singular).filter((w) => ENVASES.has(w)).sort().join(" ");
+const numeros = (s: string) => (normalizarNombre(s).match(/\d+/g) ?? []).join(" ");
+
+/**
+ * Los insumos que podrían ser el mismo que se quiere crear: «tomates» encuentra «Tomate» y «Tomate Cherry», aunque
+ * cambien las tildes, el plural o una letra. `igual` = las mismas palabras, en orden y con el mismo envase. Dos medidas distintas (vaso de 8 oz y de
+ * 12 oz) no son parecidos. Primero los iguales.
+ */
+export function insumosParecidos<T extends { nombre: string }>(nombre: string, lista: T[], n = 5): { item: T; igual: boolean }[] {
+  const x = palabrasClave(nombre);
+  const num = numeros(nombre);
+  return lista.flatMap((item) => {
+    if (normalizarNombre(item.nombre) === normalizarNombre(nombre)) return [{ item, igual: true, parecido: 1 }];
+    const y = palabrasClave(item.nombre);
+    const otro = numeros(item.nombre);
+    if (x.length === 0 || y.length === 0 || (num && otro && num !== otro)) return [];
+    const [corta, larga] = x.length <= y.length ? [x, y] : [y, x];
+    const usadas = new Set<number>();
+    const todas = corta.every((w) => {
+      const i = larga.findIndex((v, idx) => !usadas.has(idx) && casiIgual(w, v));
+      if (i >= 0) usadas.add(i);
+      return i >= 0;
+    });
+    return todas ? [{ item, igual: x.length === y.length && x.every((w, i) => casiIgual(w, y[i])) && num === otro && envases(nombre) === envases(item.nombre), parecido: corta.length / larga.length }] : [];
+  }).sort((a, b) => Number(b.igual) - Number(a.igual) || b.parecido - a.parecido || a.item.nombre.localeCompare(b.item.nombre, "es"))
+    .slice(0, n).map(({ item, igual }) => ({ item, igual }));
+}
+
 /**
  * Factor para pasar el precio por UNA unidad del producto de proveedor al precio por unidad del insumo, solo cuando
  * la conversión es segura (g→kg, ml→l, docena, ciento, galón). Bolsa, caja, paquete, frasco… no dicen cuánto

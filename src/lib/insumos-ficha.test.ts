@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { soloEnAtelier } from "./insumos-ficha";
+import { insumosParecidos, soloEnAtelier } from "./insumos-ficha";
 import { factorSeguro, masParecidos, parecidoTolerante, palabrasClave } from "./insumos-ficha";
 import { equivalencia, factorPresentacion, parejasEntreListas, plural, precioBaseDesdePresentacion, precioPorPresentacion, textoPresentacion, unidadesPresentacion } from "./insumos-ficha";
 import { categoriaDelSku, criticosPorGasto, diasEntre, esCritico, historialPorDia, mesesCerrados, tonoEdad, ultimoCambio, SIN_CATEGORIA } from "./insumos-ficha";
@@ -127,5 +127,24 @@ describe("soloEnAtelier", () => {
     ];
     const r = soloEnAtelier(lista, new Map([["Atelier|XX004", "Queso original"]]), new Set(["Atelier|XX003"]));
     expect(r.map((x) => x.sku)).toEqual(["XX001"]);
+  });
+});
+
+describe("insumosParecidos", () => {
+  const lista = ["Tomate", "Tomate Cherry", "Canela", "Harina Integral", "Harina Pastelera", "Vaso acrílico 8 oz", "Limón", "Papel Manteca"].map((nombre) => ({ nombre }));
+  const busca = (t: string) => insumosParecidos(t, lista).map((x) => `${x.item.nombre}${x.igual ? "=" : ""}`);
+  it("plural, tildes y mayúsculas son el mismo", () => {
+    expect(busca("tomates")).toEqual(["Tomate=", "Tomate Cherry"]);
+    expect(busca("LIMONES")).toEqual(["Limón="]);
+    expect(busca("harna integral")).toEqual(["Harina Integral="]);
+  });
+  it("otro envase u otro orden: se parece, no es igual", () => {
+    expect(insumosParecidos("Leche prueba en caja", [{ nombre: "Leche prueba en bolsa" }])).toEqual([{ item: { nombre: "Leche prueba en bolsa" }, igual: false }]);
+    expect(insumosParecidos("Zumo de naranja", [{ nombre: "Naranja para zumo" }])[0].igual).toBe(false);
+  });
+  it("no confunde insumos distintos", () => {
+    expect(busca("Panela")).toEqual([]);
+    expect(busca("Harina de arroz")).toEqual([]);
+    expect(busca("Vaso acrílico 12 oz")).toEqual([]);
   });
 });
