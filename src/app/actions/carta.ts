@@ -100,7 +100,7 @@ export async function getCarta(): Promise<{ ok: true; productos: ProductoCarta[]
           excel: ex ? { precio: ex.precio, costo: ex.costo, seccion: ex.seccion } : null,
           marca: marcaDe(cambio), actualizadoEl: cambio?.actualizadoEl ?? null, receta: cambio?.nuevo ? cambio.receta ?? null : null,
           byte: (byte.get(c.ref) ?? []).sort((a, b) => a.nombre.localeCompare(b.nombre, "es")),
-          parteAtelier: parteAtelierDe(c.desgloseMeta ?? c.desglose),
+          parteAtelier: c.parteAtelier ?? parteAtelierDe(c.desglose),
         };
       })
       // Lo que está fuera de la carta (exhibidor) va al final.

@@ -13,7 +13,7 @@ import { claveInsumo, leerArchivados, leerCatalogo, leerPreciosVigentes } from "
 import { desglosador } from "@/lib/productos/desglose-recetas";
 import { costoTienda } from "@/lib/productos/receta-carta";
 import { catalogoEfectivo, type RecetaSistema } from "@/lib/recetas";
-import { CAFETERIAS, catalogoBaseCafeteria, recetasAtelierParaCafeterias, type ProductoAtelier } from "@/lib/recetas-cafeteria";
+import { CAFETERIAS, catalogoBaseCafeteria, parteDeAtelier, recetasAtelierParaCafeterias, type ProductoAtelier } from "@/lib/recetas-cafeteria";
 import { METAS, precioPorMargen } from "@/lib/precios-sugeridos";
 import type { CostoPreparacion, DetalleReceta } from "@/lib/costos-preparaciones";
 import type { PrecioVigente } from "@/lib/productos/precios-vigentes";
@@ -162,14 +162,13 @@ export async function leerCartaConCostos(sql: Sql): Promise<{ costos: CostoCarta
   if (recetasCafeteria.length > 0) {
     const { efectivo } = catalogoCafeteria(costos, vigentes, recetasCafeteria, masAtelierDe(costos, catalogoAtelier, internosAt, archAt, cambios), catalogoAtelier);
     const desglosar = desglosador(efectivo);
+    const porRef = new Map(efectivo.flatMap((i) => (i.reemplaza ? [[i.ref, i], [i.reemplaza, i]] : [[i.ref, i]]) as [string, CostoPreparacion][]));
     const porCarta = new Map(efectivo.filter((i) => i.origen === "sistema" && i.reemplaza).map((i) => [i.reemplaza!, i.costo]));
     for (const c of costos) {
       const nuevo = porCarta.get(c.ref);
       // La receta de Recetas Cafeterías manda también sobre la «receta de tienda» vieja del asistente (28-nov-2026).
       if (nuevo === undefined || c.ref.startsWith("AT-") || recetas.get(c.ref)?.tipo === "atelier") continue;
-      // Las metas de La carta siguen con el desglose de antes: con el nuevo, 12 productos (croissants, tortas) pasarían
-      // de la meta de 30% a la de 55%, y eso lo decide Jahnn (23-dic-2026).
-      c.desgloseMeta = c.desglose ?? [];
+      c.parteAtelier = parteDeAtelier(porRef.get(c.ref)!.detalle!, (ref) => porRef.get(ref));
       const deReceta = desglosar(c.ref);
       if (deReceta) c.desglose = deReceta;
       else if (c.desglose && c.costo > 0) c.desglose = c.desglose.map((x) => ({ ...x, costo: Math.round((x.costo * nuevo) / c.costo * 10000) / 10000 }));
