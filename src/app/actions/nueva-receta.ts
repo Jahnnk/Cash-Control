@@ -15,6 +15,8 @@ import { revalidatePath } from "next/cache";
 import { getSessionRole, requireFullSession } from "@/lib/session-access";
 import { claveInsumo, leerArchivados, leerCatalogo, leerPreciosVigentes } from "@/lib/catalogo-costos-sql";
 import { leerCartaConCostos } from "@/lib/carta-sql";
+import { leerNombresOriginales, leerParejas } from "@/lib/insumos-parejas-sql";
+import { normalizarNombre } from "@/lib/insumos-ficha";
 import { ARCHIVO_SISTEMA } from "@/lib/productos/precios-vigentes";
 import { skuInsumoNuevo } from "@/lib/precios-sugeridos";
 import { guardarReceta } from "@/app/actions/recetas";
@@ -69,7 +71,11 @@ const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLo
  * Crea un insumo que no está en el Excel (ej. jengibre en polvo) con su precio de compra desde hoy. Queda en
  * «Precios de insumos» como cualquier otro y se puede usar en todas las recetas de su lado (Atelier o cafetería).
  */
-export async function crearInsumoNuevo(input: { origen: Origen; nombre: string; unidad: string; precio: number }): Promise<{ ok: true; insumo: InsumoOpcion } | { ok: false; error: string }> {
+export async function crearInsumoNuevo(input: {
+  origen: Origen; nombre: string; unidad: string; precio: number;
+  /** Ya se avisó que está en la otra lista y se quiere crear igual. */
+  confirmado?: boolean;
+}): Promise<{ ok: true; insumo: InsumoOpcion } | { ok: false; error: string; enOtraLista?: { lista: string; nombre: string; unidad: string; precio: number } }> {
   if (!(await requireFullSession())) return { ok: false, error: "Solo dirección." };
   const origen = input?.origen;
   if (origen !== "Atelier" && origen !== "Cafetería") return { ok: false, error: "Elige si es de Atelier o de la cafetería." };
@@ -88,6 +94,12 @@ export async function crearInsumoNuevo(input: { origen: Origen; nombre: string; 
         ? `«${mismo.nombre}» ya existe pero está archivado: desarchívalo en Grupo → Insumos.`
         : `«${mismo.nombre}» ya existe: búscalo en la lista.` };
     }
+    // El mismo insumo en la otra lista (Atelier ↔ cafeterías): se avisa antes de crearlo.
+    const otro = input.confirmado ? undefined : vigentes.find((v) => v.origen !== origen && normalizarNombre(v.nombre) === normalizarNombre(nombre));
+    if (otro) {
+      const lista = otro.origen === "Atelier" ? "Atelier" : "las cafeterías";
+      return { ok: false, error: `No se creó: «${otro.nombre}» ya está en la lista de ${lista}.`, enOtraLista: { lista, nombre: otro.nombre, unidad: otro.unidad, precio: otro.precio } };
+    }
     const usados = (await sql`SELECT DISTINCT sku FROM insumos_precios WHERE origen = ${origen}`) as { sku: string }[];
     const sku = skuInsumoNuevo(origen, usados.map((u) => u.sku));
     const fecha = new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
@@ -99,6 +111,51 @@ export async function crearInsumoNuevo(input: { origen: Origen; nombre: string; 
   } catch (e) {
     console.error("[crearInsumoNuevo] failed:", e);
     return { ok: false, error: "No se pudo crear el insumo. Intenta de nuevo." };
+  }
+}
+
+/**
+ * Agrega a la lista de las cafeterías insumos que solo estaban en la de Atelier (una receta de cafetería los usa),
+ * con su precio de hoy y sus datos de ficha. Va con el nombre de origen: así quedan conectados como el mismo insumo.
+ * Si ya estaba, devuelve el que hay. Respuesta: SKU de Atelier → SKU de cafetería.
+ */
+export async function traerInsumosDeAtelier(skus: string[]): Promise<{ ok: true; refs: Record<string, string> } | { ok: false; error: string }> {
+  if (!(await requireFullSession())) return { ok: false, error: "Solo dirección." };
+  const pedidos = [...new Set((Array.isArray(skus) ? skus : []).filter((s): s is string => typeof s === "string" && !!s.trim()))].slice(0, 50);
+  try {
+    const [{ vigentes }, originales, usados] = await Promise.all([
+      leerPreciosVigentes(sql), leerNombresOriginales(sql),
+      sql`SELECT DISTINCT sku FROM insumos_precios WHERE origen = 'Cafetería'` as unknown as Promise<{ sku: string }[]>,
+    ]);
+    const parejas = await leerParejas(sql, vigentes, originales);
+    const skusCafeteria = usados.map((u) => u.sku);
+    const fecha = new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
+    const refs: Record<string, string> = {};
+    for (const sku of pedidos) {
+      const v = vigentes.find((x) => x.origen === "Atelier" && x.sku === sku);
+      if (!v) return { ok: false, error: "No encontré uno de los insumos en la lista de Atelier." };
+      const clave = claveInsumo(v.origen, v.sku);
+      const nombre = originales.get(clave) ?? v.nombre;
+      const nombres = new Set([v.nombre, nombre].map(normalizarNombre));
+      const ya = vigentes.find((x) => x.origen === "Cafetería" && (claveInsumo(x.origen, x.sku) === parejas.get(clave) || nombres.has(normalizarNombre(x.nombre))));
+      if (ya) { refs[sku] = ya.sku; continue; }
+      const nuevo = skuInsumoNuevo("Cafetería", skusCafeteria);
+      await sql.transaction([
+        sql`INSERT INTO insumos_precios (fecha, origen, sku, nombre, unidad, precio, archivo, fuente)
+            VALUES (${fecha}::date, 'Cafetería', ${nuevo}, ${nombre}, ${v.unidad}, ${v.precio}, ${ARCHIVO_SISTEMA}, 'sistema')`,
+        sql`INSERT INTO insumos_ficha (origen, sku, categoria, critico, nombre, presentacion, presentacion_cantidad, presentacion_unidad, actualizado_por)
+            SELECT 'Cafetería', ${nuevo}, categoria, critico, nombre, presentacion, presentacion_cantidad, presentacion_unidad, actualizado_por
+            FROM insumos_ficha WHERE origen = 'Atelier' AND sku = ${v.sku}
+            ON CONFLICT (origen, sku) DO NOTHING`,
+      ]);
+      skusCafeteria.push(nuevo);
+      refs[sku] = nuevo;
+    }
+    revalidatePath("/grupo/insumos");
+    return { ok: true, refs };
+  } catch (e) {
+    console.error("[traerInsumosDeAtelier] failed:", e);
+    return { ok: false, error: "No se pudo agregar el insumo de Atelier a la lista de las cafeterías. Intenta de nuevo." };
   }
 }
 

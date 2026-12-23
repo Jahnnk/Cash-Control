@@ -14,7 +14,7 @@ import { EditorReceta, type Borrador } from "@/app/grupo/recetas/editor-receta";
 import { refDeReceta } from "@/lib/recetas";
 import type { CostoPreparacion } from "@/lib/costos-preparaciones";
 
-type Abierto = { borrador: Borrador; catalogo: CostoPreparacion[]; archivados: string[]; precios?: PreciosVenta; secciones: string[] };
+type Abierto = { borrador: Borrador; catalogo: CostoPreparacion[]; archivados: string[]; precios?: PreciosVenta; secciones: string[]; deAtelier?: CostoPreparacion[] };
 
 export function EditorDesdeFicha({ sede, recetaRef, onCerrar, onGuardada }: {
   sede: "atelier" | "cafeterias";
@@ -40,7 +40,7 @@ export function EditorDesdeFicha({ sede, recetaRef, onCerrar, onGuardada }: {
           // Igual que «Nueva receta» en Recetas de las cafeterías (?nueva=1).
           setAbierto({
             borrador: { id: null, nombre: "", tipo: "producto", categoria: null, detalle: { rendimiento: 1, merma: 0, ingredientes: [] }, reemplaza: null },
-            catalogo: cat.efectivo, archivados: cat.archivados, secciones,
+            catalogo: cat.efectivo, archivados: cat.archivados, secciones, deAtelier: r.deAtelier,
           });
           return;
         }
@@ -55,7 +55,7 @@ export function EditorDesdeFicha({ sede, recetaRef, onCerrar, onGuardada }: {
           },
           catalogo: cat.efectivo, archivados: cat.archivados,
           precios: c ? { cartaRef: c.ref, ...(c.precio ? { carta: c.precio } : {}) } : undefined,
-          secciones,
+          secciones, deAtelier: r.deAtelier,
         });
         return;
       }
@@ -101,6 +101,7 @@ export function EditorDesdeFicha({ sede, recetaRef, onCerrar, onGuardada }: {
       archivados={abierto.archivados}
       precios={abierto.precios}
       secciones={abierto.secciones}
+      deAtelier={abierto.deAtelier}
       onCerrar={onCerrar}
       onGuardada={onGuardada}
     />

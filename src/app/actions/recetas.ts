@@ -9,14 +9,17 @@
 import { neon } from "@neondatabase/serverless";
 import { revalidatePath } from "next/cache";
 import { getSessionRole } from "@/lib/session-access";
-import { leerCatalogo, type Catalogo } from "@/lib/catalogo-costos-sql";
+import { leerArchivados, leerCatalogo, leerPreciosVigentes, type Catalogo } from "@/lib/catalogo-costos-sql";
 import { leerCarta, leerCambiosCarta, leerCatalogoCafeteria, type CatalogoCafeteria } from "@/lib/carta-sql";
+import { leerNombresOriginales } from "@/lib/insumos-parejas-sql";
+import { soloEnAtelier } from "@/lib/insumos-ficha";
+import { REF_LISTA_ATELIER } from "@/lib/recetas";
 import { CAFETERIAS } from "@/lib/recetas-cafeteria";
 import { leerPreciosB2BByte } from "@/lib/productos/precio-b2b-byte-sql";
 import type { PrecioB2BByte } from "@/lib/productos/precio-b2b-byte";
 import { aplicarPanadero, idsProduccion } from "@/lib/recetas-panadero";
 import { erroresDeReceta, refDeReceta, type RecetaSistema } from "@/lib/recetas";
-import type { DetalleReceta } from "@/lib/costos-preparaciones";
+import type { CostoPreparacion, DetalleReceta } from "@/lib/costos-preparaciones";
 
 const sql = neon(process.env.DATABASE_URL!);
 
@@ -110,11 +113,18 @@ export async function archivarReceta(input: { sede: SedeReceta; ref: string; arc
 }
 
 /** Recetas de las cafeterías (26-nov-2026): la lista de costos de Fonavi y Centro con sus recetas. */
-export async function getRecetasCafeteria(): Promise<{ ok: true; catalogo: CatalogoCafeteria; archivadas: string[]; revisadas: Record<string, Revisada> } | { ok: false; error: string }> {
+export async function getRecetasCafeteria(): Promise<{ ok: true; catalogo: CatalogoCafeteria; deAtelier: CostoPreparacion[]; archivadas: string[]; revisadas: Record<string, Revisada> } | { ok: false; error: string }> {
   if (!(await quien())) return { ok: false, error: "Solo dirección." };
   try {
-    const [catalogo, archivadas, revisadas] = await Promise.all([leerCatalogoCafeteria(sql), leerArchivadas(CAFETERIAS), leerRevisadas(CAFETERIAS)]);
-    return { ok: true, catalogo, archivadas, revisadas };
+    const [catalogo, archivadas, revisadas, { vigentes }, originales, archivados] = await Promise.all([
+      leerCatalogoCafeteria(sql), leerArchivadas(CAFETERIAS), leerRevisadas(CAFETERIAS),
+      leerPreciosVigentes(sql), leerNombresOriginales(sql), leerArchivados(sql),
+    ]);
+    // Insumos que solo están en la lista de Atelier: el editor los ofrece y los agrega al guardar (23-dic-2026).
+    const deAtelier = soloEnAtelier(vigentes, originales, archivados).map((v): CostoPreparacion => ({
+      ref: `${REF_LISTA_ATELIER}${v.sku}`, tipo: "insumo", nombre: v.nombre, categoria: "Solo en la lista de Atelier", unidad: v.unidad as CostoPreparacion["unidad"], costo: v.precio,
+    }));
+    return { ok: true, catalogo, deAtelier, archivadas, revisadas };
   } catch (e) {
     console.error("[getRecetasCafeteria]", e);
     return { ok: false, error: "No se pudieron leer las recetas de las cafeterías." };

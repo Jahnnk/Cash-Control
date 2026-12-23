@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, Layers, Loader2, Search } from "lucide-react";
 import { conectarInsumosExactos, getConectarInsumos, guardarParejaProduccion, type DatosConectarInsumos } from "@/app/actions/recetas-produccion";
-import { crearInsumoNuevo } from "@/app/actions/nueva-receta";
+import { crearInsumoConAviso } from "@/lib/crear-insumo-con-aviso";
 import { BuscadorCosto, soles4 } from "@/components/buscador-costo";
 import { Pastilla, Segmentado } from "@/components/productos/ui";
 import { textoEquivalencia, unidadesCalzan, type Candidato, type EstadoInsumo, type FilaInsumo } from "@/lib/insumos-produccion";
@@ -317,7 +317,7 @@ function EditorConexion({ f, opciones, ocupado, onCancelar, onGuardar, onCreado 
     setCreando(true);
     setError(null);
     if (!factor) { setCreando(false); setError("Escribe la equivalencia."); return; }
-    const r = await crearInsumoNuevo({ origen: "Atelier", nombre: nuevo.nombre, unidad: nuevo.unidad, precio: num(nuevo.precio) });
+    const r = await crearInsumoConAviso({ origen: "Atelier", nombre: nuevo.nombre, unidad: nuevo.unidad, precio: num(nuevo.precio) });
     if (!r.ok) { setCreando(false); setError(r.error); return; }
     const ok = await onGuardar(f, r.insumo.sku, factor);
     setCreando(false);

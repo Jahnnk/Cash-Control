@@ -18,7 +18,8 @@ import { BuscadorCosto, soles4 } from "@/components/buscador-costo";
 import { CamposPrecio, EditarInsumo } from "./insumo-en-receta";
 import { RutaPreciosAtelier, RutaPreciosCafeteria } from "@/components/productos/ruta-precios";
 import { comprasPara, precioPorBase, type PrecioCompra } from "@/lib/precio-compra";
-import { crearInsumoNuevo, crearRecetaAtelier, getOpcionesNuevaReceta, type OpcionesNuevaReceta } from "@/app/actions/nueva-receta";
+import { crearInsumoConAviso } from "@/lib/crear-insumo-con-aviso";
+import { crearRecetaAtelier, getOpcionesNuevaReceta, type OpcionesNuevaReceta } from "@/app/actions/nueva-receta";
 import { guardarProductoNuevo } from "@/app/actions/carta";
 import { CATEGORIAS_ATELIER, etiquetaCategoria } from "./lista-categorias";
 import { costoDeReceta, costoIngrediente } from "@/lib/recetas";
@@ -367,7 +368,7 @@ function PasoIngredientes(p: {
     if (!base) { setErrorNuevo(nuevo.precio.compra === "g" ? "Escribe cuántos g trae y su precio." : "Escribe un precio mayor que cero."); return; }
     setCreando(true);
     setErrorNuevo(null);
-    const r = await crearInsumoNuevo({ origen, nombre: nuevo.nombre, unidad: base.unidad, precio: base.precio });
+    const r = await crearInsumoConAviso({ origen, nombre: nuevo.nombre, unidad: base.unidad, precio: base.precio });
     setCreando(false);
     if (!r.ok) { setErrorNuevo(r.error); return; }
     p.onInsumoNuevo({ ref: r.insumo.sku, tipo: "insumo", nombre: r.insumo.nombre, categoria: "Insumos nuevos", unidad: r.insumo.unidad as CostoPreparacion["unidad"], costo: r.insumo.precio }, nuevo.fila);

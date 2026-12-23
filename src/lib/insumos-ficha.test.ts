@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { soloEnAtelier } from "./insumos-ficha";
 import { factorSeguro, masParecidos, parecidoTolerante, palabrasClave } from "./insumos-ficha";
 import { equivalencia, factorPresentacion, parejasEntreListas, plural, precioBaseDesdePresentacion, precioPorPresentacion, textoPresentacion, unidadesPresentacion } from "./insumos-ficha";
 import { categoriaDelSku, criticosPorGasto, diasEntre, esCritico, historialPorDia, mesesCerrados, tonoEdad, ultimoCambio, SIN_CATEGORIA } from "./insumos-ficha";
@@ -114,5 +115,17 @@ describe("conversión segura de unidades de proveedor", () => {
   });
   it("no confunde palabras cortas parecidas", () => {
     expect(parecidoTolerante("Canela Molida", "Panela")).toBe(0);
+  });
+});
+
+describe("soloEnAtelier", () => {
+  const v = (origen: string, sku: string, nombre: string, unidad = "kg") => ({ origen, sku, nombre, unidad });
+  it("ofrece lo que la cafetería no tiene, sin archivados ni nombres repetidos", () => {
+    const lista = [
+      v("Atelier", "XX001", "Jamón de prueba"), v("Atelier", "XX002", "Harina de prueba"), v("Atelier", "XX003", "Nuez vieja"),
+      v("Atelier", "XX004", "Queso corregido"), v("Cafetería", "XX002", "HARINA de prueba"), v("Cafetería", "XX001", "Otra cosa"), v("Cafetería", "XX009", "Queso original"),
+    ];
+    const r = soloEnAtelier(lista, new Map([["Atelier|XX004", "Queso original"]]), new Set(["Atelier|XX003"]));
+    expect(r.map((x) => x.sku)).toEqual(["XX001"]);
   });
 });

@@ -27,6 +27,7 @@ type Fila = { item: CostoPreparacion; carta: CatalogoCafeteria["carta"][number] 
 export function RecetasCafeteria({ abiertaDesdeInicio = false }: { abiertaDesdeInicio?: boolean } = {}) {
   const [abierta, setAbierta] = useState(abiertaDesdeInicio);
   const [cat, setCat] = useState<CatalogoCafeteria | null>(null);
+  const [deAtelier, setDeAtelier] = useState<CostoPreparacion[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [soloRevisar, setSoloRevisar] = useState(false);
   const [archivadas, setArchivadas] = useState<Set<string>>(new Set());
@@ -52,7 +53,7 @@ export function RecetasCafeteria({ abiertaDesdeInicio = false }: { abiertaDesdeI
 
   const cargar = useCallback(async () => {
     const r = await getRecetasCafeteria();
-    if (r.ok) { setCat(r.catalogo); setArchivadas(new Set(r.archivadas)); setRevisadas(r.revisadas); } else setError(r.error);
+    if (r.ok) { setCat(r.catalogo); setDeAtelier(r.deAtelier); setArchivadas(new Set(r.archivadas)); setRevisadas(r.revisadas); } else setError(r.error);
   }, []);
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect -- fetch al montar */
@@ -229,6 +230,7 @@ export function RecetasCafeteria({ abiertaDesdeInicio = false }: { abiertaDesdeI
           onPrecioGuardado={() => void cargar()}
           borrador={borrador}
           catalogo={cat.efectivo}
+          deAtelier={deAtelier}
           archivados={cat.archivados}
           onCerrar={() => setBorrador(null)}
           onGuardada={() => { setBorrador(null); void cargar(); }}

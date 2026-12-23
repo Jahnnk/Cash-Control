@@ -12,8 +12,9 @@ import { useToast } from "@/components/toast-provider";
 import { TablaOrdenable, TbodyOrdenable } from "@/components/filas-ordenables";
 import { BuscadorCosto, TIPO_COSTO, soles4 } from "@/components/buscador-costo";
 import { guardarReceta, eliminarReceta } from "@/app/actions/recetas";
-import { crearInsumoNuevo } from "@/app/actions/nueva-receta";
-import { costoDeReceta, costoIngrediente, refDeReceta, type RecetaSistema } from "@/lib/recetas";
+import { traerInsumosDeAtelier } from "@/app/actions/nueva-receta";
+import { crearInsumoConAviso } from "@/lib/crear-insumo-con-aviso";
+import { REF_LISTA_ATELIER, costoDeReceta, costoIngrediente, refDeReceta, type RecetaSistema } from "@/lib/recetas";
 import type { CostoPreparacion, DetalleReceta } from "@/lib/costos-preparaciones";
 import { Segmentado } from "@/components/productos/ui";
 import { CamposPrecio, EditarInsumo } from "./insumo-en-receta";
@@ -50,7 +51,9 @@ const gramos = (n: number) => n.toLocaleString("es-PE", { maximumFractionDigits:
 const RECARGO_GRAND = 2;
 const UNIDADES: Record<CostoPreparacion["unidad"], string[]> = { kg: ["g", "kg"], l: ["ml", "l"], und: ["und"] };
 
-export function EditorReceta({ borrador, catalogo, archivados = [], precios: preciosIniciales, onCerrar, onGuardada, onPrecioGuardado, sede = "atelier", secciones = [] }: {
+export function EditorReceta({ borrador, catalogo, archivados = [], precios: preciosIniciales, onCerrar, onGuardada, onPrecioGuardado, sede = "atelier", secciones = [], deAtelier }: {
+  /** Cafeterías: insumos que solo están en la lista de Atelier; al guardar se agregan a la suya (23-dic-2026). */
+  deAtelier?: CostoPreparacion[];
   /** Secciones de la carta (cafeterías): para el producto nuevo que va a la carta (28-nov-2026). */
   secciones?: string[];
   /** De quién es la receta (26-nov-2026): Atelier o las cafeterías (sin ruta de precios de Atelier ni % panadero). */
@@ -117,10 +120,10 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
   // Una receta del sistema que reemplaza a una del Excel se usa por la ref
   // del Excel: si un día se borra, quien la usaba vuelve a la del Excel.
   // La receta no puede usarse a sí misma (ni a la del Excel que reemplaza).
-  const lista = useMemo(() => [...catalogo, ...creados].map((i) => {
+  const lista = useMemo(() => [...catalogo, ...creados, ...(deAtelier ?? [])].map((i) => {
     const e = i.tipo === "insumo" ? editados.get(i.ref) : undefined;
     return e ? { ...i, ...e } : i;
-  }), [catalogo, creados, editados]);
+  }), [catalogo, creados, deAtelier, editados]);
   const elegibles = useMemo(() => {
     const propias = new Set([borrador.id !== null ? refDeReceta(borrador.id) : null, borrador.reemplaza?.ref ?? null].filter(Boolean));
     const arch = new Set(archivados.map((s) => s.toUpperCase()));
@@ -150,7 +153,7 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
     if (!base) { setErrorNuevo(nuevo.precio.compra === "g" ? "Escribe cuántos g trae y su precio." : "Escribe un precio mayor que cero."); return; }
     setCreando(true);
     setErrorNuevo(null);
-    const r = await crearInsumoNuevo({ origen, nombre: nuevo.nombre, unidad: base.unidad, precio: base.precio });
+    const r = await crearInsumoConAviso({ origen, nombre: nuevo.nombre, unidad: base.unidad, precio: base.precio });
     setCreando(false);
     if (!r.ok) { setErrorNuevo(r.error); return; }
     const item: CostoPreparacion = { ref: r.insumo.sku, tipo: "insumo", nombre: r.insumo.nombre, categoria: "Insumos nuevos", unidad: r.insumo.unidad as CostoPreparacion["unidad"], costo: r.insumo.precio };
@@ -229,6 +232,14 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
 
   async function guardar() {
     setBusy("guardando");
+    // Insumos elegidos de la lista de Atelier: primero se agregan a la de las cafeterías y la receta usa esos.
+    let aGuardar = detalle;
+    const traer = detalle.ingredientes.flatMap((g) => (g.ref?.startsWith(REF_LISTA_ATELIER) ? [g.ref.slice(REF_LISTA_ATELIER.length)] : []));
+    if (traer.length > 0) {
+      const t = await traerInsumosDeAtelier(traer);
+      if (!t.ok) { setBusy(null); showToast(t.error, "error"); return; }
+      aGuardar = { ...detalle, ingredientes: detalle.ingredientes.map((g) => (g.ref?.startsWith(REF_LISTA_ATELIER) ? { ...g, ref: t.refs[g.ref.slice(REF_LISTA_ATELIER.length)] } : g)) };
+    }
     // Producto nuevo de cafetería que va a la carta: primero su fila en la carta; la receta la reemplaza (su costo).
     let reemplaza = excel?.ref ?? null;
     if (sinCarta && tipo === "producto" && aLaCarta.va) {
@@ -243,7 +254,7 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
       if (!s.ok) { setBusy(null); showToast(s.error, "error"); return; }
     }
     const r = await guardarReceta({
-      id: borrador.id, nombre, tipo, categoria: categoriaNueva.trim() || null, detalle, reemplaza, sede,
+      id: borrador.id, nombre, tipo, categoria: categoriaNueva.trim() || null, detalle: aGuardar, reemplaza, sede,
     });
     setBusy(null);
     if (!r.ok) {
@@ -488,7 +499,8 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
                           {f.item ? (
                             <div className="text-[10px] text-primary mt-0.5 px-0.5">
                               {TIPO_COSTO[f.item.tipo]} · {soles4(f.item.costo)} por {f.item.unidad}
-                              {f.item.tipo === "insumo" && (
+                              {f.item.ref.startsWith(REF_LISTA_ATELIER) && " · de Atelier: al guardar se agrega a los insumos de las cafeterías"}
+                              {f.item.tipo === "insumo" && !f.item.ref.startsWith(REF_LISTA_ATELIER) && (
                                 <>{" · "}<EditarInsumo key={`${f.item.ref}-${f.item.nombre}-${f.item.costo}`} item={f.item} origen={origen} onGuardado={(c) => alEditar(f.item!.ref, c)} /></>
                               )}
                             </div>
