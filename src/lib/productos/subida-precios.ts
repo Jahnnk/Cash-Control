@@ -16,7 +16,7 @@
  *
  *   NECESIDAD   el costo de insumos como % del precio frente a LA META ÚNICA de la ruta de precios
  *               (25-nov-2026, lib/precios-sugeridos.ts → frenteMeta): 30% en lo que se prepara en la cafetería,
- *               22% en lo que hace Atelier. Pasa la meta = alta; hasta 5 puntos bajo ella = media; más = baja.
+ *               22% en lo que hace Atelier, 55% en lo que la cafetería arma con algo de Atelier. Pasa la meta = alta; hasta 5 puntos bajo ella = media; más = baja.
  *   DEMANDA     fuerte si vende al menos la mediana de unidades de la carta (estrella o vaca de la
  *               matriz): los clientes lo piden y aguanta mejor una subida.
  *   RIESGO      qué tan fácil es que el cliente compare el precio (la sensibilidad estimada):
@@ -88,7 +88,7 @@ export type FilaSubida = {
   precioDeCarta: boolean;
   costo: number;
   costoPct: number;
-  /** La meta de su clase (30% cafetería, 22% Atelier), en %. */
+  /** La meta de su clase (30% cafetería, 22% Atelier, 55% armado con algo de Atelier), en %. */
   metaPct: number;
   necesidad: Nivel;
   demandaFuerte: boolean;
@@ -154,8 +154,8 @@ export function riesgoDe(nombre: string): Riesgo {
   return "medio";
 }
 
-export function necesidadDe(costoPct: number, deAtelier: boolean): Nivel {
-  const f = frenteMeta(costoPct, deAtelier);
+export function necesidadDe(costoPct: number, deAtelier: boolean, viaInterno = false): Nivel {
+  const f = frenteMeta(costoPct, deAtelier, viaInterno);
   return f === "pasa" ? "alta" : f === "en-meta" ? "media" : "baja";
 }
 
@@ -201,7 +201,7 @@ function fila(p: ProductoRentable, medianaUnidades: number, aMes: number): FilaS
   const precio = precioCarta ?? p.precio;
   if (precio === null || precio <= 0 || costo === null || costo <= 0 || costo >= precio) return null;
   const costoPct = r1((costo / precio) * 100);
-  const necesidad = necesidadDe(costoPct, p.deAtelier);
+  const necesidad = necesidadDe(costoPct, p.deAtelier, p.viaInterno);
   const demandaFuerte = p.unidades >= medianaUnidades;
   const riesgo = riesgoDe(p.nombre);
   const { v, motivo } = veredictoDe(demandaFuerte, riesgo, necesidad);
@@ -210,7 +210,7 @@ function fila(p: ProductoRentable, medianaUnidades: number, aMes: number): FilaS
   const costoCafeteriaPct = costoCafeteria !== null ? r1((costoCafeteria / precio) * 100) : null;
   const base = {
     nombre: p.nombre, familia: p.familia, unidades: p.unidades, precio: r2(precio), precioDeCarta: precioCarta !== null,
-    costo: r2(costo), costoPct, metaPct: Math.round(metaCostoCarta(p.deAtelier) * 1000) / 10, necesidad, demandaFuerte, riesgo,
+    costo: r2(costo), costoPct, metaPct: Math.round(metaCostoCarta(p.deAtelier, p.viaInterno) * 1000) / 10, necesidad, demandaFuerte, riesgo,
     deAtelier: p.deAtelier, costoCafeteria: costoCafeteria !== null ? r2(costoCafeteria) : null, costoCafeteriaPct,
     alertaInterno: p.deAtelier && costoCafeteriaPct !== null && costoCafeteriaPct > TOPE_CAFETERIA_PCT && necesidad !== "alta",
   };

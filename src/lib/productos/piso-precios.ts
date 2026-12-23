@@ -7,6 +7,7 @@
  *
  *   · se prepara en la cafetería   costo de insumos ≤ 30% del precio  → piso = costo ÷ 0.30
  *   · lo hace Atelier              costo de insumos ≤ 22% del precio  → piso = costo ÷ 0.22
+ *   · lo arma la cafetería con algo de Atelier (más de la mitad del costo)  ≤ 55%  → piso = costo ÷ 0.55
  *
  * Se apoya en lo que ya calcula «¿Dónde ganamos plata?» (lib/productos/rentabilidad.ts):
  * precio = lo que Byte cobró en promedio; costo = el de INSUMOS: la receta de la cafetería o, en lo que hace
@@ -39,7 +40,7 @@ export type FilaPiso = {
   costo: number;
   /** El costo como % del precio (food cost). */
   costoPct: number;
-  /** La meta de su clase (30% cafetería, 22% Atelier), en %. */
+  /** La meta de su clase (30% cafetería, 22% Atelier, 55% armado con algo de Atelier), en %. */
   metaPct: number;
   margenPct: number;
   /** costo ÷ meta. */
@@ -78,8 +79,8 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
 /** El estado frente a la meta de su clase (costoPct = costo ÷ precio × 100). */
-export function estadoFrenteMeta(costoPct: number, deAtelier: boolean): EstadoPiso {
-  const f = frenteMeta(costoPct, deAtelier);
+export function estadoFrenteMeta(costoPct: number, deAtelier: boolean, viaInterno = false): EstadoPiso {
+  const f = frenteMeta(costoPct, deAtelier, viaInterno);
   return f === "pasa" ? "bajo" : f === "en-meta" ? "sano" : "holgado";
 }
 
@@ -88,10 +89,10 @@ function deProducto(p: ProductoRentable, aMes: number): FilaPiso | null {
   if (p.precio === null || costo === null || p.precio <= 0 || costo <= 0) return null;
   const margenPct = ((p.precio - costo) / p.precio) * 100;
   const costoPct = (costo / p.precio) * 100;
-  const estado = estadoFrenteMeta(costoPct, p.deAtelier);
-  const meta = metaCostoCarta(p.deAtelier);
+  const estado = estadoFrenteMeta(costoPct, p.deAtelier, p.viaInterno);
+  const meta = metaCostoCarta(p.deAtelier, p.viaInterno);
   const piso = costo / meta;
-  const precioSugerido = cartaPorMeta(costo, p.deAtelier);
+  const precioSugerido = cartaPorMeta(costo, p.deAtelier, p.viaInterno);
   const subida = estado === "bajo" ? Math.max(0, r2(precioSugerido - p.precio)) : 0;
   return {
     nombre: p.nombre, familia: p.familia, deAtelier: p.deAtelier, unidades: p.unidades,

@@ -27,6 +27,7 @@ export type ProductoSim = {
   precio: number;
   costo: number;
   deAtelier: boolean;
+  viaInterno?: boolean;
   desglose: AporteInsumo[];
 };
 
@@ -76,7 +77,7 @@ export function productosParaSimular(r: RentabilidadSede): { productos: Producto
     const desglose = p.desglose ?? null;
     if (!precio || precio <= 0 || !desglose || desglose.length === 0) { sinDesglose++; continue; }
     const costo = desglose.reduce((t, x) => t + x.costo, 0);
-    productos.push({ nombre: p.nombre, unidadesMes: p.unidades * aMes, precio, costo, deAtelier: p.deAtelier, desglose });
+    productos.push({ nombre: p.nombre, unidadesMes: p.unidades * aMes, precio, costo, deAtelier: p.deAtelier, viaInterno: p.viaInterno, desglose });
   }
   return { productos, sinDesglose };
 }
@@ -125,7 +126,7 @@ export function simular(productos: ProductoSim[], alzas: Map<string, number>): R
     if (despues - p.costo < 0.0005) continue;
     const pctAntes = (p.costo / p.precio) * 100;
     const pctDespues = (despues / p.precio) * 100;
-    const metaPct = metaCostoCarta(p.deAtelier) * 100;
+    const metaPct = metaCostoCarta(p.deAtelier, p.viaInterno) * 100;
     out.push({
       nombre: p.nombre, deAtelier: p.deAtelier, unidadesMes: Math.round(p.unidadesMes), precio: p.precio,
       costoAntes: r2(p.costo), costoDespues: r2(despues), pctAntes: r1(pctAntes), pctDespues: r1(pctDespues),

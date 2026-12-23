@@ -24,6 +24,7 @@
 
 import { claveByte, enlazarCosto, type CostoCarta } from "./costos-carta";
 import type { AporteInsumo } from "./desglose-insumos";
+import { esViaInterno } from "../precios-sugeridos";
 
 export type MarcaRentabilidad = "campeon" | "mucho-deja-poco" | "joya";
 
@@ -51,6 +52,8 @@ export type ProductoRentable = {
   costoInsumos: number | null;
   /** Lo produce Atelier (su costo para la cafetería es un precio interno). */
   deAtelier: boolean;
+  /** Lo arma la cafetería, pero más de la mitad de su costo es algo de Atelier: su meta es 55% (lib/precios-sugeridos.ts). */
+  viaInterno?: boolean;
   margenUnidad: number | null;
   margenPct: number | null;
   /** margen $ × unidades. null = sin costo. */
@@ -115,6 +118,7 @@ export function rentabilidadDeSede(input: {
       precio: precio !== null ? r2(precio) : null, precioCarta: enlace?.item.precio ?? null, desglose: enlace?.item.desglose ?? null, costo: costo !== null ? r2(costo) : null, origen: enlace?.item.origen ?? null,
       costoInsumos: enlace?.item.costoInsumos != null ? r2(enlace.item.costoInsumos) : null,
       deAtelier: enlace?.item.ref.startsWith("AT-") ?? false,
+      viaInterno: enlace ? !enlace.item.ref.startsWith("AT-") && esViaInterno(enlace.item.parteAtelier) : false,
       margenUnidad: margenUnidad !== null ? r2(margenUnidad) : null,
       margenPct: margenUnidad !== null && precio ? r1((margenUnidad / precio) * 100) : null,
       deja: margenUnidad !== null ? r2(margenUnidad * a.unidades) : null,

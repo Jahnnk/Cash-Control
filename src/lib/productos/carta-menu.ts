@@ -10,7 +10,7 @@
  * Con eso da UN SOLO VEREDICTO por producto (regla del PIC: las metodologías no hablan cada una por su lado).
  */
 
-import { cartaPorMeta, frenteMeta, HOLGURA_META_PTS, METAS, metaCostoCarta, precioPorFoodCost, type FrenteMeta } from "@/lib/precios-sugeridos";
+import { cartaPorMeta, esViaInterno, frenteMeta, metaCostoCarta, type FrenteMeta } from "@/lib/precios-sugeridos";
 import type { Cuadrante } from "./matriz-carta";
 import { FACTOR_PASO_MAXIMO, TOPE_SUBIR, precioRedondo, riesgoDe } from "./subida-precios";
 
@@ -133,15 +133,11 @@ export function veredictoDe(frente: FrenteMeta | null, menu: MenuCarta | null | 
 export function armarLinea(p: ProductoEnCarta, menu: MenuCarta | null | undefined): LineaCarta {
   const deAtelier = esDeAtelier(p);
   // Misma regla que el editor de recetas de las cafeterías (editor-receta.tsx, metaCafeteria).
-  const viaInterno = !deAtelier && p.parteAtelier > 0.5;
-  const meta = viaInterno ? METAS.foodCostAtelierEnCarta : metaCostoCarta(deAtelier);
-  const metaPct = r1(meta * 100);
+  const viaInterno = !deAtelier && esViaInterno(p.parteAtelier);
+  const metaPct = r1(metaCostoCarta(deAtelier, viaInterno) * 100);
   const costoPct = p.precio && p.precio > 0 && p.costoInsumos != null && p.costoInsumos > 0 ? r1((p.costoInsumos / p.precio) * 100) : null;
-  const frente: FrenteMeta | null = costoPct === null ? null
-    : !viaInterno ? frenteMeta(costoPct, deAtelier)
-    : costoPct > metaPct + 1e-9 ? "pasa" : costoPct > metaPct - HOLGURA_META_PTS + 1e-9 ? "en-meta" : "holgado";
-  const sugerido = !p.costoInsumos || p.costoInsumos <= 0 ? 0
-    : viaInterno ? precioPorFoodCost(p.costoInsumos, METAS.foodCostAtelierEnCarta) : cartaPorMeta(p.costoInsumos, deAtelier);
+  const frente: FrenteMeta | null = costoPct === null ? null : frenteMeta(costoPct, deAtelier, viaInterno);
+  const sugerido = !p.costoInsumos || p.costoInsumos <= 0 ? 0 : cartaPorMeta(p.costoInsumos, deAtelier, viaInterno);
   const precioMeta = p.precio && sugerido > p.precio ? sugerido : null;
   const veredicto = p.fueraDeTemporada ? "temporada" : veredictoDe(frente, menu, p.vendido);
   let precioSugerido: number | null = null;
