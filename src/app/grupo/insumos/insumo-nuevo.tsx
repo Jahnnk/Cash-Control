@@ -3,7 +3,7 @@
 /** Grupo → Insumos → «Insumo nuevo»: uno que no está en el Excel (ej. jengibre en polvo), con su precio desde hoy. */
 
 import { useState } from "react";
-import { crearInsumoNuevo } from "@/app/actions/nueva-receta";
+import { crearInsumoConAviso } from "@/lib/crear-insumo-con-aviso";
 
 type Origen = "Atelier" | "Cafetería";
 type Unidad = "kg" | "l" | "und";
@@ -23,7 +23,7 @@ export function InsumoNuevo({ origen, nombreInicial, onCerrar, onCreado }: {
   const crear = async () => {
     setGuardando(true);
     setError(null);
-    const r = await crearInsumoNuevo({ origen, nombre, unidad, precio: Number(precio.replace(",", ".")) });
+    const r = await crearInsumoConAviso({ origen, nombre, unidad, precio: Number(precio.replace(",", ".")) });
     setGuardando(false);
     if (!r.ok) { setError(r.error); return; }
     await onCreado(r.insumo.nombre);

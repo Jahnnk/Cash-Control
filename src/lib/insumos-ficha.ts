@@ -208,6 +208,20 @@ export function parejasEntreListas(items: { origen: string; sku: string; nombre:
   return out;
 }
 
+/**
+ * Los insumos que solo están en la lista de Atelier: una receta de cafetería los ofrece y, al guardar, se agregan a
+ * su lista (23-dic-2026). Sin los archivados ni los que la cafetería ya tiene, con el nombre de origen o el corregido.
+ */
+export function soloEnAtelier<T extends { origen: string; sku: string; nombre: string; unidad: string }>(
+  vigentes: T[], originales: Map<string, string>, archivados: Set<string>,
+): T[] {
+  const clave = (v: T) => `${v.origen}|${v.sku.trim().toUpperCase()}`;
+  const nombres = (v: T) => [v.nombre, originales.get(clave(v)) ?? v.nombre].map(normalizarNombre);
+  const cafeteria = new Set(vigentes.filter((v) => v.origen === "Cafetería").flatMap(nombres));
+  return vigentes.filter((v) => v.origen === "Atelier" && ["kg", "l", "und"].includes(v.unidad)
+    && !archivados.has(clave(v)) && !nombres(v).some((n) => cafeteria.has(n)));
+}
+
 // ─── Dónde se compra: emparejar productos de proveedor con insumos (24-nov-2026) ────────────────────────────
 //
 // Los productos de proveedor vienen de lo que anotan los administradores en Control de Caja: con errores de tipeo,

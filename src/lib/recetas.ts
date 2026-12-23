@@ -34,6 +34,9 @@ export type RecetaSistema = {
   categoria: string | null;
 };
 
+/** Marca de un insumo que solo está en la lista de Atelier, elegido en una receta de cafetería: se cambia por el suyo al guardar. */
+export const REF_LISTA_ATELIER = "ATELIER:";
+
 export const refDeReceta = (id: number) => `REC:${id}`;
 
 const A_BASE: Record<string, { base: "kg" | "l" | "und"; factor: number }> = {
