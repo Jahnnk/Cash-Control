@@ -47,6 +47,8 @@ export type CostoCarta = {
   temporada?: number[] | null;
   /** El costo de una unidad repartido por insumo, con las sub-recetas abiertas (lib/productos/desglose-insumos.ts, 18-nov-2026). */
   desglose?: AporteInsumo[] | null;
+  /** El desglose con que La carta decide si un producto usa la meta de «lleva sobre todo algo de Atelier» (55%). */
+  desgloseMeta?: AporteInsumo[] | null;
 };
 
 export type InsumoCarta = { sku: string | null; nombre: string; exclusivo: boolean };

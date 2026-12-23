@@ -2,18 +2,18 @@
 
 /**
  * Alerta por costo (Cuadro de precios, 17-dic-2026) · lectura liviana. Trae el historial de precios de los insumos
- * (insumos_precios) y qué insumos lleva cada producto de la carta (costos_carta.desglose). El cruce con la carta y
+ * (insumos_precios) y qué insumos lleva cada producto de la carta (el desglose de su receta de hoy, lib/carta-sql.ts). El cruce con la carta y
  * las ventas se hace en el navegador (lib/productos/alerta-costo.ts), con la carta que el cuadro ya tiene.
  */
 
 import { neon } from "@neondatabase/serverless";
 import { requireLectura } from "@/lib/session-access";
 import { leerNombresCorregidos } from "@/lib/catalogo-costos-sql";
+import { leerCartaConCostos } from "@/lib/carta-sql";
 import { leerDondeSeCompra } from "@/lib/proveedores-sql";
 import { revisionLiviana } from "@/lib/precios-por-revisar-sql";
 import { hoyLima } from "@/lib/seis-cifras-sql";
 import type { CompraInsumo, InsumosDeProducto } from "@/lib/productos/alerta-costo";
-import type { AporteInsumo } from "@/lib/productos/desglose-insumos";
 import type { FotoConArchivo } from "@/lib/productos/precios-vigentes";
 
 const sql = neon(process.env.DATABASE_URL!);
@@ -34,7 +34,7 @@ export async function getDatosAlertaCosto(): Promise<{ ok: true; datos: DatosAle
     const hoy = hoyLima();
     const [fotos, carta, nombres, donde, ultima, revision] = await Promise.all([
       sql`SELECT fecha::text AS fecha, origen, sku, nombre, unidad, precio::float AS precio, archivo FROM insumos_precios` as unknown as Promise<FotoConArchivo[]>,
-      sql`SELECT ref, desglose FROM costos_carta WHERE desglose IS NOT NULL` as unknown as Promise<{ ref: string; desglose: AporteInsumo[] }[]>,
+      leerCartaConCostos(sql).then((x) => x.costos.filter((c) => c.desglose)),
       leerNombresCorregidos(sql),
       leerDondeSeCompra(sql),
       (sql`SELECT to_char(max(fecha), 'YYYY-MM-DD') AS f FROM proveedor_precios WHERE caja_item_id IS NOT NULL` as unknown as Promise<{ f: string | null }[]>).catch(() => [{ f: null }]),

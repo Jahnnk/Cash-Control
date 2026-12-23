@@ -10,13 +10,14 @@
  * archivado. Motor: lib/insumos-ficha.ts. Solo dirección.
  */
 
-import { leerCatalogoCafeteria } from "@/lib/carta-sql";
+import { leerCartaConCostos, leerCatalogoCafeteria } from "@/lib/carta-sql";
+import type { CostoPreparacion } from "@/lib/costos-preparaciones";
 import { neon } from "@neondatabase/serverless";
 import { revalidatePath } from "next/cache";
 import { getSessionRole, requireFullSession } from "@/lib/session-access";
 import { claveInsumo, leerArchivados, leerCatalogo, leerPreciosVigentes } from "@/lib/catalogo-costos-sql";
 import { ARCHIVO_SISTEMA } from "@/lib/productos/precios-vigentes";
-import type { AporteInsumo } from "@/lib/productos/desglose-insumos";
+import { abrirAtelier, desglosador } from "@/lib/productos/desglose-recetas";
 import { leerParejas } from "@/lib/insumos-parejas-sql";
 import { leerDondeSeCompra, leerElegidos, mejoresPorInsumo, type OfertaInsumo, type ProductoConectado } from "@/lib/proveedores-sql";
 import type { ProveedorElegido } from "@/lib/proveedores";
@@ -107,19 +108,25 @@ const presentacionDe = (f: Ficha | undefined): Presentacion | null =>
 const hoyLima = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-/** Gasto mensual por insumo («origen|SKU»), promedio de los meses con ventas. */
-async function gastoPorInsumo(meses: string[]): Promise<{ gasto: Map<string, number>; conDatos: string[] }> {
+/**
+ * Gasto mensual por insumo («origen|SKU»), promedio de los meses con ventas. Sale de las recetas del sistema; lo de
+ * Atelier que lleva un producto de la cafetería (el pan del sánguche) cuenta en los insumos de Atelier, a su costo.
+ */
+async function gastoPorInsumo(meses: string[], atelier: CostoPreparacion[], cafeteria: CostoPreparacion[]): Promise<{ gasto: Map<string, number>; conDatos: string[] }> {
   const gasto = new Map<string, number>();
   const conDatos: string[] = [];
+  const interno = new Map(cafeteria.filter((i) => i.tipo === "producto" && i.origen !== "sistema").map((i) => [i.ref, i.costo]));
+  const desglosarAtelier = desglosador(atelier);
   const resultados = await Promise.all(meses.map((m) => getRentabilidadProductos(m, CAFETERIAS).catch(() => null)));
   resultados.forEach((r, i) => {
     if (!r?.ok || !r.data) return;
     conDatos.push(meses[i]);
     for (const p of productosParaSimular(r.data).productos) {
       // Lo de Atelier viene abierto en los insumos de Atelier; lo de la cafetería, en los suyos.
-      const origen: Origen = p.deAtelier ? "Atelier" : "Cafetería";
-      for (const x of p.desglose) {
+      const lineas = p.deAtelier ? p.desglose.map((x) => ({ ...x, deAtelier: true })) : abrirAtelier(p.desglose, (ref) => interno.get(ref) ?? null, desglosarAtelier);
+      for (const x of lineas) {
         if (!x.sku?.trim()) continue;
+        const origen: Origen = x.deAtelier ? "Atelier" : "Cafetería";
         const k = claveInsumo(origen, x.sku.split("·")[0]);
         gasto.set(k, (gasto.get(k) ?? 0) + x.costo * p.unidadesMes);
       }
@@ -133,21 +140,21 @@ export async function getInsumos(): Promise<{ ok: true; datos: DatosInsumos } | 
   if (!(await requireFullSession())) return { ok: false, error: "Solo dirección." };
   try {
     const hoy = hoyLima();
-    const [{ vigentes }, fichas, archivados, catalogo, carta, mejores, parejas, fotos, gastos] = await Promise.all([
+    const [{ vigentes }, fichas, archivados, catalogo, carta, mejores, parejas, fotos, catalogoCaf] = await Promise.all([
       leerPreciosVigentes(sql),
       (sql`SELECT origen, sku, categoria, critico, nombre, presentacion, presentacion_cantidad::float AS presentacion_cantidad, presentacion_unidad,
                   to_char(revisado_el AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS revisado_el, revisado_por FROM insumos_ficha` as unknown as Promise<Ficha[]>).catch(() => [] as Ficha[]),
       leerArchivados(sql),
       leerCatalogo(sql, 1),
-      (sql`SELECT ref, COALESCE(nombre_carta, nombre) AS nombre, desglose FROM costos_carta WHERE desglose IS NOT NULL` as unknown as Promise<{ ref: string; nombre: string; desglose: AporteInsumo[] }[]>).catch(() => []),
+      leerCartaConCostos(sql).then((x) => x.costos).catch(() => []),
       mejoresPorInsumo(sql).catch(() => new Map<string, MejorProveedor>()),
       (sql`SELECT cc_ref FROM recetas_produccion_parejas WHERE tipo = 'insumo'` as unknown as Promise<{ cc_ref: string | null }[]>).catch(() => []),
       (sql`SELECT fecha::text AS fecha, origen, sku, nombre, precio::float AS precio, archivo FROM insumos_precios
            WHERE fecha >= (CURRENT_DATE - INTERVAL '800 days')` as unknown as Promise<{ fecha: string; origen: string; sku: string; nombre: string; precio: number; archivo: string | null }[]>),
-      gastoPorInsumo(mesesCerrados(hoy, 3)),
+      leerCatalogoCafeteria(sql).catch(() => null),
     ]);
-    const [donde, elegidos, catalogoCaf] = await Promise.all([
-      leerDondeSeCompra(sql), leerElegidos(sql), leerCatalogoCafeteria(sql).catch(() => null),
+    const [donde, elegidos, gastos] = await Promise.all([
+      leerDondeSeCompra(sql), leerElegidos(sql), gastoPorInsumo(mesesCerrados(hoy, 3), catalogo.efectivo, catalogoCaf?.efectivo ?? []),
     ]);
 
     const ficha = new Map(fichas.map((f) => [claveInsumo(f.origen, f.sku), f]));
@@ -192,7 +199,7 @@ export async function getInsumos(): Promise<{ ok: true; datos: DatosInsumos } | 
       for (const a of c.desglose ?? []) {
         if (!a.sku) continue;
         const k = claveInsumo(origen, a.sku.split("·")[0]);
-        productos.set(k, (productos.get(k) ?? new Set()).add(c.nombre));
+        productos.set(k, (productos.get(k) ?? new Set()).add(c.nombreCarta ?? c.nombre));
       }
     }
 

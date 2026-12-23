@@ -10,6 +10,7 @@ import type { CostoCarta } from "@/lib/productos/costos-carta";
 import { aplicarCartaSistema, aplicarDondeSeVende, type CambioCarta } from "@/lib/productos/carta-sistema";
 import { ajustarDesglose } from "@/lib/productos/precios-vigentes";
 import { claveInsumo, leerArchivados, leerCatalogo, leerPreciosVigentes } from "@/lib/catalogo-costos-sql";
+import { desglosador } from "@/lib/productos/desglose-recetas";
 import { costoTienda } from "@/lib/productos/receta-carta";
 import { catalogoEfectivo, type RecetaSistema } from "@/lib/recetas";
 import { CAFETERIAS, catalogoBaseCafeteria, recetasAtelierParaCafeterias, type ProductoAtelier } from "@/lib/recetas-cafeteria";
@@ -157,17 +158,30 @@ export async function leerCartaConCostos(sql: Sql): Promise<{ costos: CostoCarta
     c.desglose = t.costo !== null ? t.desglose : null;
   }
   // Recetas de las cafeterías (26-nov-2026): el producto de la carta que tiene receta cuesta lo que dice su
-  // receta, con los precios de hoy (el desglose por insumo se escala al costo nuevo).
+  // receta, con los precios de hoy, y su desglose por insumo sale de ella (23-dic-2026; antes, el del Excel a escala).
   if (recetasCafeteria.length > 0) {
     const { efectivo } = catalogoCafeteria(costos, vigentes, recetasCafeteria, masAtelierDe(costos, catalogoAtelier, internosAt, archAt, cambios), catalogoAtelier);
+    const desglosar = desglosador(efectivo);
     const porCarta = new Map(efectivo.filter((i) => i.origen === "sistema" && i.reemplaza).map((i) => [i.reemplaza!, i.costo]));
     for (const c of costos) {
       const nuevo = porCarta.get(c.ref);
       // La receta de Recetas Cafeterías manda también sobre la «receta de tienda» vieja del asistente (28-nov-2026).
       if (nuevo === undefined || c.ref.startsWith("AT-") || recetas.get(c.ref)?.tipo === "atelier") continue;
-      if (c.desglose && c.costo > 0) c.desglose = c.desglose.map((x) => ({ ...x, costo: Math.round((x.costo * nuevo) / c.costo * 10000) / 10000 }));
+      // Las metas de La carta siguen con el desglose de antes: con el nuevo, 12 productos (croissants, tortas) pasarían
+      // de la meta de 30% a la de 55%, y eso lo decide Jahnn (23-dic-2026).
+      c.desgloseMeta = c.desglose ?? [];
+      const deReceta = desglosar(c.ref);
+      if (deReceta) c.desglose = deReceta;
+      else if (c.desglose && c.costo > 0) c.desglose = c.desglose.map((x) => ({ ...x, costo: Math.round((x.costo * nuevo) / c.costo * 10000) / 10000 }));
       c.costo = nuevo;
     }
+  }
+  // Lo de Atelier: su desglose también sale de su receta de hoy, al costo de Atelier.
+  const desglosarAtelier = desglosador(catalogoAtelier);
+  for (const c of costos) {
+    if (!c.ref.startsWith("AT-")) continue;
+    const r = recetas.get(c.ref);
+    c.desglose = desglosarAtelier(r?.tipo === "atelier" && r.recetaRef ? r.recetaRef : c.ref) ?? c.desglose;
   }
   const insumosAtelier = new Map(catalogoAtelier.map((i) => [i.reemplaza ?? i.ref, i.costo]));
   for (const c of costos) {
