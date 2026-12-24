@@ -279,7 +279,7 @@ function GrillaTrimestre({ datos, q, comparar, presupuesto, onVentaGuardada }: {
   if (!t) return null;
   return (
     <div className="overflow-x-auto -mx-1 px-1">
-      <div className="grid min-w-[56rem] grid-cols-[9rem_repeat(3,minmax(0,1fr))] gap-2">
+      <div className="grid min-w-[62rem] grid-cols-[9rem_repeat(3,minmax(0,1fr))] gap-2">
         <div className="rounded-xl bg-gray-100 px-3 py-2 text-sm font-semibold text-gray-800">Sede</div>
         {t.meses.map((m) => (
           <div key={m} className={`rounded-xl px-3 py-2 text-center text-base font-semibold text-white ${m === datos.mesActual ? "bg-[#098B5F]" : "bg-[#004C40]"}`}>
@@ -350,7 +350,7 @@ function CifraEditable({ monto, texto, ayuda, debajo, quitar, onGuardar, decimal
     return (
       <div>
         <button type="button" onClick={() => { setValor(monto !== null ? monto.toFixed(decimales) : ""); setAbierta(true); }} title={ayuda}
-          className={`group inline-flex items-center gap-1 rounded tabular-nums hover:text-[#098B5F] ${claseTexto ?? "text-sm font-bold text-gray-900"}`}>
+          className={`group inline-flex items-center gap-1 whitespace-nowrap rounded tabular-nums hover:text-[#098B5F] ${claseTexto ?? "text-sm font-bold text-gray-900"}`}>
           {texto}
           <Pencil className="w-3 h-3 text-gray-300 group-hover:text-[#098B5F]" />
         </button>
@@ -548,7 +548,8 @@ function CeldaMes({ c, businessId, r, comparar, e, editable, onVentaGuardada, pr
   const sinRef = r.monto === null && eranUnaSola(businessId, c.anioPasado.mes) && !r.esMeta;
   return (
     <div className="rounded-xl border border-gray-200 bg-white p-3 shadow-sm">
-      <div className="grid grid-cols-[1fr_1fr_auto] items-start gap-2">
+      {/* En pantallas angostas el % va en su propia línea: al lado, los montos se encimaban. */}
+      <div className="grid grid-cols-2 2xl:grid-cols-[1fr_1fr_auto] items-start gap-2">
         <div className="min-w-0">
           <p className="text-[11px] text-gray-600 truncate">{r.etiqueta}</p>
           {editable ? (

@@ -17,9 +17,9 @@ export function PorcentajeMeta({ comparacion: k, editable }: { comparacion: Comp
   if (k.tipo === "sin_comparacion" || k.tipo === "sin_base") return null;
   if (k.pct === null) return <span className="text-xs text-gray-400" title="Sin venta del año pasado para comparar">—</span>;
   return (
-    <div className="text-right">
+    <div className="col-span-2 flex items-center gap-1.5 2xl:col-span-1 2xl:block 2xl:text-right">
       {editable ?? <span className={`inline-block tabular-nums ${claseAumento(k.pct)}`}>{k.pct >= 0 ? "↑" : "↓"} {aumento(k.pct)}</span>}
-      {k.tipo === "mismos_dias" && <p className="mt-0.5 whitespace-nowrap text-[10px] text-gray-600">mismos días</p>}
+      {k.tipo === "mismos_dias" && <p className="whitespace-nowrap text-[10px] 2xl:mt-0.5 text-gray-600">mismos días</p>}
     </div>
   );
 }
@@ -35,7 +35,7 @@ export function DetalleComparacion({ comparacion: k, atencion, mes }: { comparac
   if (!etiqueta && secundario === null && !atencion) return null;
   return (
     <div className="mt-1 space-y-0.5 text-[10px] leading-snug text-gray-500">
-      {secundario !== null && <p className="text-right tabular-nums">{aumento(secundario)} vs mes completo</p>}
+      {secundario !== null && <p className="tabular-nums 2xl:text-right">{aumento(secundario)} vs mes completo</p>}
       {etiqueta && <p><span className="inline-block rounded-md bg-gray-100 px-1.5 py-0.5 text-[11px] font-medium text-gray-600" title={ayuda ?? undefined}>{etiqueta}</span></p>}
       {ayuda && <p>{ayuda}</p>}
       {atencion && <p className="text-[11px] text-gray-600">{nombreMes(mes)}: {atencion.dias} {atencion.dias === 1 ? "día" : "días"} por {atencion.motivo}</p>}
