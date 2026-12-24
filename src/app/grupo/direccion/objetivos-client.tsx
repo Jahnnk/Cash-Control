@@ -23,7 +23,9 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { SeccionDesplegable } from "@/components/productos/ui";
 import { useToast } from "@/components/toast-provider";
 import { guardarMetasVentasPlan } from "@/app/actions/metas-ventas-plan";
-import { metaDesdeAumento } from "@/lib/metas-avance";
+import { aumentoContra, metaDesdeAumento } from "@/lib/metas-avance";
+import type { ComparacionVentas } from "@/lib/comparacion-ventas";
+import { aumento, claseAumento, DetalleComparacion, PorcentajeMeta } from "./comparacion-ventas";
 import { PlanDelMesPalancas } from "./plan-del-mes";
 import { SeccionUtilidad } from "./metas-client";
 import { getUtilidadNetaMeses, type CeldaMetaVentas, type UtilidadMeses } from "@/app/actions/metas-empresa";
@@ -44,7 +46,6 @@ const soles = (n: number) => `${n < 0 ? "−" : ""}S/ ${Math.round(Math.abs(n)).
 /** Con céntimos: las cifras que se comparan. */
 const soles2 = (n: number) => `${n < 0 ? "−" : ""}S/ ${Math.abs(n).toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const pct1 = (n: number) => `${n < 0 ? "−" : ""}${Math.abs(n).toFixed(1)}%`;
-const aumento = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(1)}%`;
 const puntos = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(1)} pts`;
 const hoyLima = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
 const mesMas = (mes: string, n: number) => {
@@ -302,7 +303,7 @@ function FilaSede({ s, datos, comparar, presupuesto, onVentaGuardada }: { s: Obj
         <span className="text-lg font-bold text-gray-900">{s.sede}</span>
       </div>
       {s.celdas.map((c) => (
-        <CeldaMes key={c.mes} c={c} businessId={s.businessId} r={referencia(datos, c, s.businessId, comparar)}
+        <CeldaMes key={c.mes} c={c} businessId={s.businessId} r={referencia(datos, c, s.businessId, comparar)} comparar={comparar}
           e={datos.ebitda[`${s.businessId}|${c.mes}`] ?? SIN_EBITDA}
           editable={comparar === "anio" && c.anioPasado.mes < hoyLima().slice(0, 7)} onVentaGuardada={onVentaGuardada}
           pres={presupuesto[`${s.businessId}|${c.mes}`]} />
@@ -438,15 +439,15 @@ function MetaEditable({ c, businessId, onGuardada }: { c: CeldaMetaVentas; busin
  * El % contra la venta de referencia, editable (9-dic-2026, pedido de Jahnn): «si no quiero −12% sino −10%, que el
  * sistema calcule cuánto hay que vender». Escribe el % → la meta = referencia × (1 + %). Guarda la MISMA meta del
  * bono que MetaEditable (no hay un % guardado aparte: el % siempre sale de la meta y la venta).
+ * `base` es la misma del % que se ve: si el mes tiene cierres, la venta de los mismos días.
  */
-function AumentoEditable({ c, businessId, r, sube, onGuardada }: { c: CeldaMetaVentas; businessId: number; r: Referencia; sube: number; onGuardada: () => void }) {
+function AumentoEditable({ c, businessId, base, contra, sube, onGuardada }: { c: CeldaMetaVentas; businessId: number; base: number; contra: string; sube: number; onGuardada: () => void }) {
   const { showToast } = useToast();
-  const base = r.monto;
   return (
     <CifraEditable monto={Math.round(sube * 10) / 10} decimales={1}
       texto={`${sube >= 0 ? "↑" : "↓"} ${aumento(sube)}`}
-      claseTexto={`rounded-md px-1.5 py-0.5 text-xs font-semibold ${sube >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}
-      ayuda={`Clic para escribir el % contra ${r.etiqueta.toLowerCase()} y que el sistema calcule la meta de ${c.mes}`}
+      claseTexto={claseAumento(sube)}
+      ayuda={`Clic para escribir el % contra ${contra} y que el sistema calcule la meta de ${c.mes}`}
       acepta={(n) => metaDesdeAumento(base, n) !== null}
       vistaPrevia={(n) => <>Meta: <b className="text-gray-900">{soles2(metaDesdeAumento(base, n)!)}</b></>}
       onGuardar={async (pct) => {
@@ -536,9 +537,13 @@ function UtilidadEditable({ mes, businessId, meta, impuestos, onGuardada }: { me
 }
 
 /** Un mes de una sede: arriba la venta (referencia, meta y %), abajo el EBITDA (real, objetivo y diferencia). */
-function CeldaMes({ c, businessId, r, e, editable, onVentaGuardada, pres }: { c: CeldaMetaVentas; businessId: number; r: Referencia; e: EbitdaMes; editable: boolean; onVentaGuardada: () => void; pres?: CeldaPresupuesto }) {
+function CeldaMes({ c, businessId, r, comparar, e, editable, onVentaGuardada, pres }: { c: CeldaMetaVentas; businessId: number; r: Referencia; comparar: Comparar; e: EbitdaMes; editable: boolean; onVentaGuardada: () => void; pres?: CeldaPresupuesto }) {
   const soloMirar = useContext(SoloMirar);
-  const sube = c.meta !== null && r.monto !== null && r.monto > 0 ? ((c.meta - r.monto) / r.monto) * 100 : null;
+  // Contra el año pasado manda la comparación del servidor (mismos días si hay cierres). Contra el mes
+  // anterior o el último trimestre, la de siempre.
+  const k: ComparacionVentas = comparar === "anio" ? c.comparacion : { tipo: "mes", base: r.monto, pct: aumentoContra(c.meta, r.monto) };
+  const base = k.tipo === "mes" || k.tipo === "mismos_dias" ? k.base : null;
+  const pct = k.tipo === "mes" || k.tipo === "mismos_dias" ? k.pct : null;
   const dif = diferenciaPuntos(e.real, e.meta);
   const sinRef = r.monto === null && eranUnaSola(businessId, c.anioPasado.mes) && !r.esMeta;
   return (
@@ -562,15 +567,14 @@ function CeldaMes({ c, businessId, r, e, editable, onVentaGuardada, pres }: { c:
             <p className="text-sm font-bold text-gray-900 tabular-nums">{c.meta !== null ? soles2(c.meta) : "sin meta"}</p>
           )}
         </div>
-        {sube !== null && c.mes >= hoyLima().slice(0, 7) ? (
-          <AumentoEditable c={c} businessId={businessId} r={r} sube={sube} onGuardada={onVentaGuardada} />
-        ) : sube !== null ? (
-          <span className={`rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums ${sube >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>
-            {sube >= 0 ? "↑" : "↓"} {aumento(sube)}
-          </span>
+        {c.meta !== null ? (
+          <PorcentajeMeta comparacion={k} editable={base !== null && pct !== null && c.mes >= hoyLima().slice(0, 7)
+            ? <AumentoEditable c={c} businessId={businessId} base={base} contra={k.tipo === "mismos_dias" ? `los mismos días de ${c.anioPasado.mes.slice(0, 4)}` : r.etiqueta.toLowerCase()} sube={pct} onGuardada={onVentaGuardada} />
+            : undefined} />
         ) : <span />}
       </div>
-      {(r.esMeta || r.estimado || sinRef) && (
+      <DetalleComparacion comparacion={k} atencion={c.atencion} mes={c.mes} />
+      {k.tipo !== "sin_comparacion" && (r.esMeta || r.estimado || sinRef) && (
         <p className="mt-0.5 text-[10px] text-gray-400 leading-snug">
           {sinRef ? "Atelier y Fonavi eran una sola empresa." : r.esMeta ? "vs meta: ese mes aún no tiene venta." : "≈ estimado: Atelier y Fonavi eran una sola empresa."}
         </p>
@@ -719,7 +723,7 @@ function ProgresionEbitda({ datos }: { datos: ObjetivosAnio }) {
 
 function NotasCriterios({ datos, comparar }: { datos: ObjetivosAnio; comparar: Comparar }) {
   const texto: Record<Comparar, string> = {
-    anio: "Ventas: se compara con el mismo mes del año anterior. Considera la estacionalidad del negocio.",
+    anio: "Ventas: se compara con el mismo mes del año anterior. Considera la estacionalidad del negocio. Si la sede cierra unos días, se comparan los mismos días.",
     mes: "Ventas: se compara con el mes anterior. Si ese mes todavía no tiene venta, con su meta.",
     trimestre: "Ventas: se compara con el promedio de los tres meses anteriores. Si alguno no tiene venta, entra su meta.",
   };

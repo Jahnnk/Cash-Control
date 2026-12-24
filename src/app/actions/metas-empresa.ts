@@ -13,6 +13,8 @@ import { metasDeVentas, claveMeta, type FuenteMeta } from "@/lib/metas-ventas-sq
 import { aumentoContra, avanceMeta, mesesDelTrimestre, mismoMesAnioPasado, type AvanceMeta, type EstadoMes } from "@/lib/metas-avance";
 import { getSeisCifras } from "./seis-cifras";
 import { ventasAnioPasadoManual } from "@/lib/ventas-anio-pasado-sql";
+import { atencionDelMes, compararVentas, type AtencionMes, type ComparacionVentas } from "@/lib/comparacion-ventas";
+import { datosComparacion } from "@/lib/comparacion-ventas-sql";
 
 const SEDES = [{ id: 1, nombre: "Atelier" }, { id: 2, nombre: "Fonavi" }, { id: 3, nombre: "Centro" }];
 const hoyLima = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
@@ -32,8 +34,12 @@ export type CeldaMetaVentas = AvanceMeta & {
     /** Lo que dice Byte de ese mes (null si Byte no lo tiene), para poder volver a Byte. */
     byte: number | null;
   };
-  /** Cuánto sube la meta contra esa venta, en %. */
+  /** Cuánto sube la meta contra el mes completo del año pasado, en %. */
   aumentoPct: number | null;
+  /** El % que se muestra: contra los mismos días si la sede cierra ese mes. */
+  comparacion: ComparacionVentas;
+  /** Días que atiende la sede ese mes (null = sin cierres). */
+  atencion: AtencionMes | null;
 };
 
 export type MetasTrimestre = {
@@ -56,9 +62,10 @@ export async function getMetasTrimestre(trimestre: string): Promise<{ ok: true; 
   try {
     const hoy = hoyLima();
     const mesHoy = hoy.slice(0, 7);
-    const [metas, manuales] = await Promise.all([
+    const [metas, manuales, cmp] = await Promise.all([
       metasDeVentas(SEDES.map((s) => s.id), meses),
       ventasAnioPasadoManual(SEDES.map((s) => s.id), meses.map(mismoMesAnioPasado)),
+      datosComparacion(SEDES.map((s) => s.id), meses, meses.map(mismoMesAnioPasado)),
     ]);
     const sedes = await Promise.all(SEDES.map(async (s) => {
       const celdas = await Promise.all(meses.map(async (mes): Promise<CeldaMetaVentas> => {
@@ -84,6 +91,13 @@ export async function getMetasTrimestre(trimestre: string): Promise<{ ok: true; 
         return {
           mes, estado, fuente: m?.fuente ?? null, hasta,
           anioPasado: { mes: mesPasado, vendido: vendidoPasado, estimado: manual?.estimado ?? false, nota: manual?.nota ?? null, aMano: manual !== null, byte }, aumentoPct: aumentoContra(m?.meta ?? null, vendidoPasado),
+          atencion: atencionDelMes(s.id, mes, cmp.cierres),
+          comparacion: compararVentas({
+            businessId: s.id, mes, mesPasado, meta: m?.meta ?? null, ventaMesCompleto: vendidoPasado,
+            ventasDiarias: new Map((cp?.dias ?? []).map((d) => [d.date, d.totalVendido])),
+            cierres: cmp.cierres, sinComparacion: cmp.sinComparacion,
+            cerradosAnioPasado: new Set([...cmp.cerradosAnioPasado].filter((k) => k.startsWith(`${s.id}|`)).map((k) => k.split("|")[1])),
+          }),
           ...avanceMeta({ meta: m?.meta ?? null, vendido, diasDelMes: dm, diaCorte, estado }) };
       }));
       const metaTotal = celdas.every((c) => c.meta !== null) ? celdas.reduce((t, c) => t + (c.meta ?? 0), 0) : null;
