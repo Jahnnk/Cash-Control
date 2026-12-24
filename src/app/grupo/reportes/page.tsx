@@ -1,5 +1,7 @@
 import { getFrescuraGrupo } from "@/app/actions/frescura";
 import { getSeisCifras } from "@/app/actions/seis-cifras";
+import { permisosDe } from "@/lib/reportes-anuales/filtro";
+import { getSessionRole } from "@/lib/session-access";
 import { GrupoReportesClient } from "./grupo-reportes-client";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +13,7 @@ export default async function GrupoReportesPage({ searchParams }: { searchParams
   const mes = pedido && /^\d{4}-(0[1-9]|1[0-2])$/.test(pedido) && pedido <= mesActual ? pedido : mesActual;
   // En paralelo: la frescura no debe retrasar el reporte, y si falla
   // la página sale igual (getFrescuraGrupo devuelve null, nunca lanza).
-  const [frescura, cifras] = await Promise.all([getFrescuraGrupo(), getSeisCifras(mes)]);
+  const [frescura, cifras, role] = await Promise.all([getFrescuraGrupo(), getSeisCifras(mes), getSessionRole()]);
   // ?ventas=dia (desde el Dashboard): el detalle de ventas día por día viene abierto, con la sede pedida (sin sede = el Grupo).
   const ventasDia = ventas === "dia" ? { sede: [1, 2, 3].includes(Number(sedePedida)) ? Number(sedePedida) : null } : null;
   return (
@@ -21,6 +23,7 @@ export default async function GrupoReportesPage({ searchParams }: { searchParams
       frescura={frescura}
       cifras={cifras.ok ? cifras.data : null}
       ventasDia={ventasDia}
+      puedeDescargar={permisosDe(role) !== null}
     />
   );
 }

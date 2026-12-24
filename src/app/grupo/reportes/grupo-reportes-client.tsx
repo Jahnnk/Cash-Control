@@ -25,6 +25,7 @@ import { VentasMeses } from "./ventas-meses";
 import { VentasPorDia } from "./ventas-por-dia";
 import { CascadaSol } from "./cascada-sol";
 import { CajaExcel } from "../dashboard/caja-excel";
+import { ReportesAnuales } from "./reportes-anuales";
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "setiembre", "octubre", "noviembre", "diciembre"];
 const nombreMes = (m: string) => `${MESES[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
@@ -36,9 +37,11 @@ type Props = {
   cifras: SeisCifras | null;
   /** Llegó desde el Dashboard con una sede (o el Grupo) elegida: el detalle por día viene abierto. */
   ventasDia?: { sede: number | null } | null;
+  /** Quien no puede descargar (la llave de solo lectura) no ve la sección. */
+  puedeDescargar?: boolean;
 };
 
-export function GrupoReportesClient({ selectedMonth, mesActual, frescura, cifras, ventasDia = null }: Props) {
+export function GrupoReportesClient({ selectedMonth, mesActual, frescura, cifras, ventasDia = null, puedeDescargar = false }: Props) {
   const [showEirs, setShowEirs] = useState(false);
   const hoyLima = new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
   // La reunión de los lunes mira la ÚLTIMA semana cerrada (dom→sáb), no la que recién empieza (19-oct-2026).
@@ -85,6 +88,9 @@ export function GrupoReportesClient({ selectedMonth, mesActual, frescura, cifras
         {/* Lo que Kelly escribe al pie de cada hoja Ing&Gtos, leído bien: el destino de «Ver cómo cuadra con el Excel» del Dashboard. */}
         <CajaExcel cifras={cifras} periodo={periodo} />
       </div>
+
+      {/* 3 · El Excel del año para los socios (dic-2026). No repite cifras: solo dice qué sale completo y lo descarga. */}
+      {puedeDescargar && <ReportesAnuales mesActual={mesActual} />}
 
       {showEirs && (
         <GenerateReportModal
