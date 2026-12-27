@@ -19,8 +19,10 @@ function vacioSiNoHayTabla(err: unknown): [] {
 export async function datosComparacion(ids: number[], meses: string[], mesesPasados: string[]): Promise<{
   cierres: CierreSede[];
   sinComparacion: SinComparacion[];
-  /** «businessId|fecha» de los días pausados del año pasado con el local cerrado. */
-  cerradosAnioPasado: Set<string>;
+  /** «businessId|fecha» de los días pausados con el local cerrado (los meses de la meta y los del año pasado). */
+  cerrados: Set<string>;
+  /** Todos los días pausados de los meses de la meta, con su motivo (la meta por día del panel de sede). */
+  pausados: { businessId: number; fecha: string; motivo: string }[];
 }> {
   const rango = [...mesesPasados, ...meses].sort();
   const [inicio, fin] = [`${rango[0]}-01`, `${rango.at(-1)}-01`];
@@ -36,11 +38,11 @@ export async function datosComparacion(ids: number[], meses: string[], mesesPasa
     ` as unknown as Promise<SinComparacion[]>).catch(vacioSiNoHayTabla),
     (sql`
       SELECT business_id AS "businessId", fecha::text AS fecha, motivo FROM dias_no_operativos
-      WHERE business_id = ANY(${ids}) AND to_char(fecha, 'YYYY-MM') = ANY(${mesesPasados})
+      WHERE business_id = ANY(${ids}) AND to_char(fecha, 'YYYY-MM') = ANY(${[...mesesPasados, ...meses]})
     ` as unknown as Promise<{ businessId: number; fecha: string; motivo: string }[]>).catch(vacioSiNoHayTabla),
   ]);
   return {
-    cierres, sinComparacion,
-    cerradosAnioPasado: new Set(pausados.filter((x) => esDiaCerrado(x.motivo)).map((x) => `${x.businessId}|${x.fecha}`)),
+    cierres, sinComparacion, pausados,
+    cerrados: new Set(pausados.filter((x) => esDiaCerrado(x.motivo)).map((x) => `${x.businessId}|${x.fecha}`)),
   };
 }

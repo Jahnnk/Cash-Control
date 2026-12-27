@@ -13,8 +13,11 @@ import { metasDeVentas, claveMeta, type FuenteMeta } from "@/lib/metas-ventas-sq
 import { aumentoContra, avanceMeta, mesesDelTrimestre, mismoMesAnioPasado, type AvanceMeta, type EstadoMes } from "@/lib/metas-avance";
 import { getSeisCifras } from "./seis-cifras";
 import { ventasAnioPasadoManual } from "@/lib/ventas-anio-pasado-sql";
-import { atencionDelMes, compararVentas, type AtencionMes, type ComparacionVentas } from "@/lib/comparacion-ventas";
+import { atencionDelMes, compararVentas, diasCerrados, type AtencionMes, type ComparacionVentas } from "@/lib/comparacion-ventas";
 import { datosComparacion } from "@/lib/comparacion-ventas-sql";
+import { avanceTarjeta, PERIODO_REFERENCIA, pesosPorDiaSemana, type AvanceTarjeta, type DiaVenta } from "@/lib/objetivos-tarjeta";
+import { DIAS_ESPERADOS } from "@/lib/kpis/config-sedes";
+import { metaDiaria } from "@/lib/meta-diaria";
 
 const SEDES = [{ id: 1, nombre: "Atelier" }, { id: 2, nombre: "Fonavi" }, { id: 3, nombre: "Centro" }];
 const hoyLima = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
@@ -31,8 +34,10 @@ export type CeldaMetaVentas = AvanceMeta & {
     mes: string; vendido: number | null; estimado: boolean; nota: string | null;
     /** true = la cifra la escribió alguien a mano (manda sobre Byte). */
     aMano: boolean;
-    /** Lo que dice Byte de ese mes (null si Byte no lo tiene), para poder volver a Byte. */
+    /** Lo que tiene el sistema de ese mes (null si no lo tiene), para poder volver a ese valor. */
     byte: number | null;
+    /** true = todos los días de esa venta vienen del reporte de Byte. Si no, la pantalla dice «Sistema». */
+    todoByte: boolean;
   };
   /** Cuánto sube la meta contra el mes completo del año pasado, en %. */
   aumentoPct: number | null;
@@ -40,6 +45,10 @@ export type CeldaMetaVentas = AvanceMeta & {
   comparacion: ComparacionVentas;
   /** Días que atiende la sede ese mes (null = sin cierres). */
   atencion: AtencionMes | null;
+  /** Lo que dice la tarjeta: cómo va, cuánto debería ir y cuánto falta por día (lib/objetivos-tarjeta.ts). */
+  avance: AvanceTarjeta;
+  /** La meta por día que muestra el panel de la sede (pareja, lib/meta-diaria.ts). null = ese mes no se calcula. */
+  metaPanel: { porDia: number; dias: number } | null;
 };
 
 export type MetasTrimestre = {
@@ -68,14 +77,20 @@ export async function getMetasTrimestre(trimestre: string): Promise<{ ok: true; 
       datosComparacion(SEDES.map((s) => s.id), meses, meses.map(mismoMesAnioPasado)),
     ]);
     const sedes = await Promise.all(SEDES.map(async (s) => {
+      const cerradosSede = new Set([...cmp.cerrados].filter((k) => k.startsWith(`${s.id}|`)).map((k) => k.split("|")[1]));
+      // Cuánto vende cada día de la semana: solo hace falta con un mes en curso (así no se consulta de más).
+      const ref = meses.includes(mesHoy) ? await conciliacionVentas(s.id, PERIODO_REFERENCIA.desde, PERIODO_REFERENCIA.hasta) : null;
+      const pesos = pesosPorDiaSemana(new Map((ref?.dias ?? []).map((d) => [d.date, d.totalVendido])));
       const celdas = await Promise.all(meses.map(async (mes): Promise<CeldaMetaVentas> => {
         const estado: EstadoMes = mes < mesHoy ? "terminado" : mes === mesHoy ? "en_curso" : "futuro";
         const dm = diasDelMes(mes);
         let vendido = 0;
         let hasta: string | null = null;
+        let ventas: DiaVenta[] = [];
         if (estado !== "futuro") {
           const c = await conciliacionVentas(s.id, `${mes}-01`, `${mes}-${String(dm).padStart(2, "0")}`);
           vendido = c?.totalVendido ?? 0;
+          ventas = (c?.dias ?? []).map((d) => ({ fecha: d.date, venta: d.totalVendido, parcial: d.parcial }));
           hasta = c?.dias.filter((d) => d.totalVendido > 0).map((d) => d.date).sort().at(-1) ?? null;
         }
         const m = metas.get(claveMeta(s.id, mes)) ?? null;
@@ -90,13 +105,18 @@ export async function getMetasTrimestre(trimestre: string): Promise<{ ok: true; 
         const diaCorte = estado === "terminado" ? dm : hasta ? Number(hasta.slice(8, 10)) : 0;
         return {
           mes, estado, fuente: m?.fuente ?? null, hasta,
-          anioPasado: { mes: mesPasado, vendido: vendidoPasado, estimado: manual?.estimado ?? false, nota: manual?.nota ?? null, aMano: manual !== null, byte }, aumentoPct: aumentoContra(m?.meta ?? null, vendidoPasado),
+          anioPasado: { mes: mesPasado, vendido: vendidoPasado, estimado: manual?.estimado ?? false, nota: manual?.nota ?? null, aMano: manual !== null, byte, todoByte: byte !== null && cp!.dias.every((d) => d.totalVendido <= 0 || d.fuente === "byte") }, aumentoPct: aumentoContra(m?.meta ?? null, vendidoPasado),
           atencion: atencionDelMes(s.id, mes, cmp.cierres),
+          avance: avanceTarjeta({
+            mes, hoy, meta: m?.meta ?? null, ventas, pesos, diasQueReporta: DIAS_ESPERADOS[s.id],
+            cerrados: new Set([...cerradosSede, ...[...diasCerrados(s.id, mes, cmp.cierres)].map((d) => `${mes}-${String(d).padStart(2, "0")}`)]),
+          }),
+          metaPanel: metaDiaria(mes, m?.meta ?? null, cmp.pausados.filter((x) => x.businessId === s.id)),
           comparacion: compararVentas({
             businessId: s.id, mes, mesPasado, meta: m?.meta ?? null, ventaMesCompleto: vendidoPasado,
             ventasDiarias: new Map((cp?.dias ?? []).map((d) => [d.date, d.totalVendido])),
             cierres: cmp.cierres, sinComparacion: cmp.sinComparacion,
-            cerradosAnioPasado: new Set([...cmp.cerradosAnioPasado].filter((k) => k.startsWith(`${s.id}|`)).map((k) => k.split("|")[1])),
+            cerradosAnioPasado: cerradosSede,
           }),
           ...avanceMeta({ meta: m?.meta ?? null, vendido, diasDelMes: dm, diaCorte, estado }) };
       }));

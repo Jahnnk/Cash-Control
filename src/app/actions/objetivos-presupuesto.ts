@@ -18,6 +18,7 @@ import {
   CATEGORIAS_DE_GRUPO, GRUPOS, grupoDe, mezclarLineas, resumenCelda, sugerenciaConfiable, ventaBaseDe,
   type Grupo, type MesBase, type ResumenCelda, type Sugerencia,
 } from "@/lib/objetivos-presupuesto";
+import { lineasDelEbitda } from "@/lib/objetivos-tarjeta";
 import { guardarPresupuesto } from "./presupuesto";
 
 const sql = neon(process.env.DATABASE_URL!);
@@ -46,6 +47,8 @@ export type CeldaPresupuesto = {
   /** La venta con la que los % pasan a soles (la real si el mes cerró). */
   ventaBase: number | null;
   resumen: ResumenCelda;
+  /** Las líneas que entran en el EBITDA (costos y gastos): la tarjeta las calcula con la meta que se ve. */
+  lineasEbitda: Linea[];
 };
 
 /** El resumen de presupuesto de las tres sedes para los meses dados (un trimestre). Clave `${businessId}|${mes}`. */
@@ -75,6 +78,7 @@ export async function getPresupuestoCeldas(meses: string[]): Promise<{ ok: true;
           aprobado: !!plan.cab?.aprobadoEl,
           ventaBase,
           resumen: resumenCelda(plan.lineas, real, ventaBase),
+          lineasEbitda: lineasDelEbitda(plan.lineas),
         };
         return [`${s.id}|${mes}`, celda] as const;
       });

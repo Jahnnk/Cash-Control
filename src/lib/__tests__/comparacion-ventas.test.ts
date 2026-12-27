@@ -19,7 +19,7 @@ const comparar = (p: Partial<Parameters<typeof compararVentas>[0]> = {}) => comp
 });
 const pantalla = (k: ComparacionVentas, businessId = CENTRO, mes = "2027-01") =>
   renderToStaticMarkup(createElement("div", null,
-    createElement(PorcentajeMeta, { comparacion: k }),
+    createElement(PorcentajeMeta, { comparacion: k, contra: "en febrero de 2026", anioPasado: "2026" }),
     createElement(DetalleComparacion, { comparacion: k, atencion: atencionDelMes(businessId, mes, cierres), mes })));
 
 describe("meta contra los mismos días del año pasado", () => {
@@ -83,17 +83,17 @@ describe("meta contra los mismos días del año pasado", () => {
     ventasDiarias.delete("2026-01-20");
     const k = comparar({ ventasDiarias });
     expect(k).toMatchObject({ tipo: "sin_base", faltan: ["2026-01-10", "2026-01-20"] });
-    expect(pantalla(k)).toContain("Sin base comparable");
-    expect(pantalla(k)).toContain("10/1, 20/1");
+    expect(pantalla(k)).toContain("Sin comparación directa");
+    expect(pantalla(k)).toContain("10/01, 20/01");
     // Un día que falta dentro del cierre no importa; uno en que la sede no abrió, tampoco.
     expect(comparar({ ventasDiarias, cerradosAnioPasado: new Set(["2026-01-10", "2026-01-20"]) }).tipo).toBe("mismos_dias");
   });
 
-  it("base en cero o sin venta: no divide, muestra —", () => {
+  it("base en cero o sin venta: no divide, dice que no hay comparación", () => {
     const cero = comparar({ ventasDiarias: new Map([...enero()].map(([f]) => [f, 0])) });
     expect(cero).toMatchObject({ tipo: "mismos_dias", base: 0, pct: null });
-    expect(pantalla(cero)).toContain("—");
-    expect(pantalla(comparar({ mes: "2027-02", mesPasado: "2026-02", ventaMesCompleto: null }), CENTRO, "2027-02")).toContain("—");
+    expect(pantalla(cero)).toContain("Sin comparación directa");
+    expect(pantalla(comparar({ mes: "2027-02", mesPasado: "2026-02", ventaMesCompleto: null }), CENTRO, "2027-02")).toContain("Sin comparación directa");
   });
 
   it("el lápiz calcula la meta con la misma base que se ve", () => {
