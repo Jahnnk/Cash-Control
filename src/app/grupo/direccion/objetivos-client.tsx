@@ -3,64 +3,55 @@
 /**
  * Sistema de Dirección → Objetivos mensuales (7-dic-2026, diseño de Jahnn con su imagen de referencia).
  *   · Cabecera: título del año y el selector de año.
- *   · Cuatro tarjetas: meta de ventas del año (vs el año anterior), meta de EBITDA de diciembre, margen bruto y
- *     utilidad neta estimados (estas dos no tienen meta: salen de los costos de hoy y de la meta de EBITDA).
+ *   · Pestañas de trimestre y «Suma de sedes»: la meta del trimestre y de cada mes, sumando las sedes que se ven.
  *   · «Comparar meta de ventas con»: mismo mes del año anterior, mes anterior o último trimestre. Si el mes de
  *     referencia no tiene venta todavía, se compara contra su meta y lo dice.
- *   · Pestañas de trimestre: sede por fila, mes por columna. Cada mes: venta de referencia, meta y % de aumento;
- *     EBITDA objetivo, real y la diferencia en puntos.
- *   · Al pie de cada mes, plegado: el presupuesto de «Gastos del mes» en tres grupos (fijos, variables, préstamos),
- *     gastado, saldo y alerta; se edita por categoría (presupuesto-celda.tsx, 9-dic-2026).
+ *   · Una tarjeta por sede y mes (objetivos-mes.tsx, 27-dic-2026): meta, avance y EBITDA si se cumple la meta;
+ *     lo demás en «Ver detalle» y todo se cambia en «Editar» (objetivos-editar.tsx).
+ *   · Las cuatro metas del año: ventas (vs el año anterior), EBITDA de diciembre, margen bruto y utilidad neta.
  *   · Ruta del EBITDA (tabla), progresión (gráfico) y notas.
  *   · Debajo, plegados: palancas, escalera del EBITDA (editar), utilidad neta y metas de venta.
  * El EBITDA objetivo NO usa el EBITDA de 2026 mes a mes: parte del acumulado de los últimos meses cerrados
  * de cada sede y sube parejo hasta diciembre (lib/escalera-ebitda.ts).
  */
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { BarChart3, CalendarDays, Coins, Info, Loader2, Pencil, Store, Target, TrendingUp, Table2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { BarChart3, CalendarDays, Coins, Info, Loader2, Store, Target, TrendingUp, Table2 } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { SeccionDesplegable } from "@/components/productos/ui";
 import { useToast } from "@/components/toast-provider";
-import { guardarMetasVentasPlan } from "@/app/actions/metas-ventas-plan";
-import { aumentoContra, metaDesdeAumento } from "@/lib/metas-avance";
+import { aumentoContra } from "@/lib/metas-avance";
 import type { ComparacionVentas } from "@/lib/comparacion-ventas";
-import { aumento, claseAumento, DetalleComparacion, PorcentajeMeta } from "./comparacion-ventas";
+import { sumaDeSedes } from "@/lib/objetivos-tarjeta";
+import { aumento } from "./comparacion-ventas";
+import { MESES, nombreMes, pct1, puntos, soles } from "./objetivos-formato";
+import { SumaDeSedes, TarjetaMes, type Referencia } from "./objetivos-mes";
 import { PlanDelMesPalancas } from "./plan-del-mes";
 import { SeccionUtilidad } from "./metas-client";
 import { getUtilidadNetaMeses, type CeldaMetaVentas, type UtilidadMeses } from "@/app/actions/metas-empresa";
 import {
-  getObjetivosAnio, getPartidasEscalera, guardarMetaMargenBruto, guardarMetasEbitda, guardarVentaAnioPasado,
+  getObjetivosAnio, getPartidasEscalera, guardarMetasEbitda,
   type EbitdaMes, type ObjetivosAnio, type PartidaEscalera,
 } from "@/app/actions/objetivos";
-import { diferenciaPuntos, escaleraEbitda, mesesDelAnio, pasoMensual } from "@/lib/escalera-ebitda";
+import { escaleraEbitda, mesesDelAnio, pasoMensual } from "@/lib/escalera-ebitda";
 import { getPresupuestoCeldas, type CeldaPresupuesto } from "@/app/actions/objetivos-presupuesto";
-import { ResumenPresupuestoCelda } from "./presupuesto-celda";
 
-const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 const MESES_CORTOS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
-const nombreMes = (mes: string) => MESES[Number(mes.slice(5, 7)) - 1];
 const corto = (mes: string) => MESES_CORTOS[Number(mes.slice(5, 7)) - 1];
 const mesCorto = (mes: string) => `${corto(mes)} ${mes.slice(2, 4)}`;
-const soles = (n: number) => `${n < 0 ? "−" : ""}S/ ${Math.round(Math.abs(n)).toLocaleString("es-PE")}`;
-/** Con céntimos: las cifras que se comparan. */
-const soles2 = (n: number) => `${n < 0 ? "−" : ""}S/ ${Math.abs(n).toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const pct1 = (n: number) => `${n < 0 ? "−" : ""}${Math.abs(n).toFixed(1)}%`;
-const puntos = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(1)} pts`;
 const hoyLima = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
 const mesMas = (mes: string, n: number) => {
   const [a, m] = mes.split("-").map(Number);
   return new Date(Date.UTC(a, m - 1 + n, 1)).toISOString().slice(0, 7);
 };
-/** Atelier (1) y Fonavi (2) se separaron en marzo 2026: antes de abril 2026 no hay venta de cada una por separado. */
-const eranUnaSola = (businessId: number, mes: string) => (businessId === 1 || businessId === 2) && mes < "2026-04";
-
 /** Colores de cada sede: la ficha de la fila y su línea en el gráfico. */
 const COLOR_SEDE: Record<number, { ficha: string; icono: string; linea: string }> = {
   3: { ficha: "bg-emerald-50", icono: "text-[#004C40]", linea: "#004C40" },
   2: { ficha: "bg-orange-50", icono: "text-[#B7791F]", linea: "#C8913A" },
   1: { ficha: "bg-sky-50", icono: "text-[#2B6CB0]", linea: "#2B6CB0" },
 };
+
+const ORDINAL = ["1.er", "2.º", "3.er", "4.º"];
 
 type Comparar = "anio" | "mes" | "trimestre";
 const COMPARAR: { id: Comparar; nombre: string; icono: typeof CalendarDays }[] = [
@@ -69,31 +60,27 @@ const COMPARAR: { id: Comparar; nombre: string; icono: typeof CalendarDays }[] =
   { id: "trimestre", nombre: "Último trimestre", icono: BarChart3 },
 ];
 
-/** La venta contra la que se compara la meta de un mes. */
-type Referencia = { etiqueta: string; monto: number | null; esMeta: boolean; estimado: boolean };
-
 function referencia(datos: ObjetivosAnio, c: CeldaMetaVentas, businessId: number, modo: Comparar): Referencia {
   if (modo === "anio") {
-    return { etiqueta: `Ventas ${c.anioPasado.mes.slice(0, 4)}`, monto: c.anioPasado.vendido, esMeta: false, estimado: c.anioPasado.estimado };
+    return { etiqueta: `Ventas ${c.anioPasado.mes.slice(0, 4)}`, contra: `en ${nombreMes(c.anioPasado.mes).toLowerCase()} de ${c.anioPasado.mes.slice(0, 4)}`, monto: c.anioPasado.vendido, esMeta: false, estimado: c.anioPasado.estimado };
   }
   if (modo === "mes") {
     const m = mesMas(c.mes, -1);
     const r = datos.ventasRef[`${businessId}|${m}`];
-    return { etiqueta: `${r?.esMeta ? "Meta" : "Ventas"} ${mesCorto(m)}`, monto: r?.monto ?? null, esMeta: r?.esMeta ?? false, estimado: r?.estimado ?? false };
+    return { etiqueta: `${r?.esMeta ? "Meta" : "Ventas"} ${mesCorto(m)}`, contra: `${r?.esMeta ? "la meta de" : "en"} ${nombreMes(m).toLowerCase()} de ${m.slice(0, 4)}`, monto: r?.monto ?? null, esMeta: r?.esMeta ?? false, estimado: r?.estimado ?? false };
   }
   const tres = [-3, -2, -1].map((n) => datos.ventasRef[`${businessId}|${mesMas(c.mes, n)}`]);
   const monto = tres.every((r) => r?.monto != null) ? tres.reduce((t, r) => t + (r!.monto ?? 0), 0) / 3 : null;
   return {
     etiqueta: `Prom. ${corto(mesMas(c.mes, -3))}–${corto(mesMas(c.mes, -1))}`,
+    contra: `el promedio de ${corto(mesMas(c.mes, -3)).toLowerCase()} a ${corto(mesMas(c.mes, -1)).toLowerCase()}`,
     monto, esMeta: tres.some((r) => r?.esMeta), estimado: tres.some((r) => r?.estimado),
   };
 }
 
 const SIN_EBITDA: EbitdaMes = { meta: null, real: null, margenMeta: null, margenReal: null, utilidadMeta: null, utilidadReal: null, impuestosPct: null };
 
-/** true = la sesión solo mira las metas (asistentes externos): sin lápices, palancas ni escalera editable. */
-const SoloMirar = createContext(false);
-
+/** soloMirar: la sesión solo mira las metas (asistentes externos): sin «Editar», palancas ni escalera editable. */
 export function ObjetivosClient({ soloMirar = false }: { soloMirar?: boolean }) {
   const mesActual = hoyLima().slice(0, 7);
   // Por defecto, el año del mes que viene (en diciembre ya se mira el año siguiente).
@@ -140,7 +127,6 @@ export function ObjetivosClient({ soloMirar = false }: { soloMirar?: boolean }) 
   }, [anio, qActiva, version]);
 
   return (
-    <SoloMirar.Provider value={soloMirar}>
     <div className="space-y-4">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
@@ -164,10 +150,13 @@ export function ObjetivosClient({ soloMirar = false }: { soloMirar?: boolean }) 
       {!actual && !error && <div className="h-96 rounded-2xl bg-gray-50 motion-safe:animate-pulse" aria-label="Cargando los objetivos" />}
       {actual && (
         <>
-          <TarjetasDelAnio datos={actual} />
-          <BarraComparar valor={comparar} onCambio={setComparar} />
           <PestanasTrimestre anio={anio} activa={qActiva} onElegir={setTrimestre} />
-          <GrillaTrimestre datos={actual} q={qActiva} comparar={comparar} presupuesto={presupuesto} onVentaGuardada={recargar} />
+          {actual.trimestres[qActiva - 1] && (
+            <SumaDeSedes titulo={`Meta del ${ORDINAL[qActiva - 1]} trimestre`} suma={sumaDeSedes(actual.trimestres[qActiva - 1].meses, actual.trimestres[qActiva - 1].sedes)} />
+          )}
+          <BarraComparar valor={comparar} onCambio={setComparar} />
+          <GrillaTrimestre datos={actual} q={qActiva} comparar={comparar} presupuesto={presupuesto} soloMirar={soloMirar} onGuardado={recargar} />
+          <TarjetasDelAnio datos={actual} />
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <RutaEbitda datos={actual} />
             <ProgresionEbitda datos={actual} />
@@ -180,7 +169,6 @@ export function ObjetivosClient({ soloMirar = false }: { soloMirar?: boolean }) 
       {!soloMirar && actual && <EscaleraEbitda datos={actual} onGuardado={recargar} />}
       <SeccionUtilidad utilidad={utilidad} />
     </div>
-    </SoloMirar.Provider>
   );
 }
 
@@ -265,7 +253,7 @@ function PestanasTrimestre({ anio, activa, onElegir }: { anio: number; activa: n
         return (
           <button key={q} type="button" role="tab" aria-selected={a} onClick={() => onElegir(q)}
             className={`rounded-xl px-3 py-2 text-center transition-colors ${a ? "bg-[#004C40] text-white" : "text-gray-800 hover:bg-gray-50"}`}>
-            <span className="block text-base font-bold">{q}.{q === 1 || q === 3 ? "er" : q === 2 ? "º" : "º"} Trimestre</span>
+            <span className="block text-base font-bold">{ORDINAL[q - 1]} Trimestre</span>
             <span className={`block text-xs ${a ? "text-white/80" : "text-gray-500"}`}>{MESES[(q - 1) * 3]} – {MESES[(q - 1) * 3 + 2]} {anio}</span>
           </button>
         );
@@ -274,369 +262,34 @@ function PestanasTrimestre({ anio, activa, onElegir }: { anio: number; activa: n
   );
 }
 
-function GrillaTrimestre({ datos, q, comparar, presupuesto, onVentaGuardada }: { datos: ObjetivosAnio; q: number; comparar: Comparar; presupuesto: Record<string, CeldaPresupuesto>; onVentaGuardada: () => void }) {
+function GrillaTrimestre({ datos, q, comparar, presupuesto, soloMirar, onGuardado }: { datos: ObjetivosAnio; q: number; comparar: Comparar; presupuesto: Record<string, CeldaPresupuesto>; soloMirar: boolean; onGuardado: () => void }) {
   const t = datos.trimestres[q - 1];
   if (!t) return null;
   return (
-    <div className="overflow-x-auto -mx-1 px-1">
-      <div className="grid min-w-[62rem] grid-cols-[9rem_repeat(3,minmax(0,1fr))] gap-2">
-        <div className="rounded-xl bg-gray-100 px-3 py-2 text-sm font-semibold text-gray-800">Sede</div>
-        {t.meses.map((m) => (
-          <div key={m} className={`rounded-xl px-3 py-2 text-center text-base font-semibold text-white ${m === datos.mesActual ? "bg-[#098B5F]" : "bg-[#004C40]"}`}>
-            {nombreMes(m)} {m.slice(0, 4)}{m === datos.mesActual && <span className="ml-1 text-xs font-normal">(en curso)</span>}
-          </div>
-        ))}
-        {t.sedes.map((s) => (
-          <FilaSede key={s.businessId} s={s} datos={datos} comparar={comparar} presupuesto={presupuesto} onVentaGuardada={onVentaGuardada} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function FilaSede({ s, datos, comparar, presupuesto, onVentaGuardada }: { s: ObjetivosAnio["trimestres"][number]["sedes"][number]; datos: ObjetivosAnio; comparar: Comparar; presupuesto: Record<string, CeldaPresupuesto>; onVentaGuardada: () => void }) {
-  const color = COLOR_SEDE[s.businessId] ?? COLOR_SEDE[3];
-  return (
-    <>
-      <div className={`flex items-center gap-2 rounded-xl px-3 py-3 ${color.ficha}`}>
-        <Store className={`w-6 h-6 ${color.icono}`} />
-        <span className="text-lg font-bold text-gray-900">{s.sede}</span>
-      </div>
-      {s.celdas.map((c) => (
-        <CeldaMes key={c.mes} c={c} businessId={s.businessId} r={referencia(datos, c, s.businessId, comparar)} comparar={comparar}
-          e={datos.ebitda[`${s.businessId}|${c.mes}`] ?? SIN_EBITDA}
-          editable={comparar === "anio" && c.anioPasado.mes < hoyLima().slice(0, 7)} onVentaGuardada={onVentaGuardada}
-          pres={presupuesto[`${s.businessId}|${c.mes}`]} />
-      ))}
-    </>
-  );
-}
-
-/**
- * Una cifra en soles que se corrige con un clic (9-dic-2026): la venta del año pasado y la meta.
- * onGuardar devuelve null si salió bien, o el mensaje de error.
- */
-function CifraEditable({ monto, texto, ayuda, debajo, quitar, onGuardar, decimales = 2, acepta = (n) => n > 0, claseTexto, vistaPrevia, etiqueta }: {
-  monto: number | null; texto: string; ayuda: string; debajo?: React.ReactNode;
-  /** Mientras se escribe: qué va a pasar al guardar (ej. la meta que sale del %). */
-  vistaPrevia?: (n: number) => React.ReactNode;
-  quitar?: { etiqueta: string; titulo: string };
-  /** Decimales con que se abre la casilla (2 para soles, 1 para %). */
-  decimales?: number;
-  /** Qué números se pueden guardar (por defecto, mayores a cero). */
-  acepta?: (n: number) => boolean;
-  claseTexto?: string;
-  /** Qué se está escribiendo, visible sobre la casilla (la ayuda solo sale al pasar el mouse). */
-  etiqueta?: string;
-  onGuardar: (monto: number | null) => Promise<boolean>;
-}) {
-  const soloMirar = useContext(SoloMirar);
-  const [abierta, setAbierta] = useState(false);
-  const [valor, setValor] = useState("");
-  const [guardando, setGuardando] = useState(false);
-  const guardar = async (m: number | null) => {
-    setGuardando(true);
-    const bien = await onGuardar(m);
-    setGuardando(false);
-    if (bien) setAbierta(false);
-  };
-  if (soloMirar) {
-    return (
-      <div>
-        <span className={`inline-block tabular-nums ${claseTexto ?? "text-sm font-bold text-gray-900"}`}>{texto}</span>
-        {debajo}
-      </div>
-    );
-  }
-  if (!abierta) {
-    return (
-      <div>
-        <button type="button" onClick={() => { setValor(monto !== null ? monto.toFixed(decimales) : ""); setAbierta(true); }} title={ayuda}
-          className={`group inline-flex items-center gap-1 whitespace-nowrap rounded tabular-nums hover:text-[#098B5F] ${claseTexto ?? "text-sm font-bold text-gray-900"}`}>
-          {texto}
-          <Pencil className="w-3 h-3 text-gray-300 group-hover:text-[#098B5F]" />
-        </button>
-        {debajo}
-      </div>
-    );
-  }
-  const num = Number(valor.replace(/,/g, "").replace(/%/g, "").replace(/−/g, "-"));
-  const valido = valor.trim() !== "" && Number.isFinite(num) && acepta(num);
-  return (
-    <form className="space-y-1" onSubmit={(ev) => { ev.preventDefault(); if (valido) void guardar(num); }}>
-      {etiqueta && <p className="text-[11px] font-medium leading-snug text-gray-700">{etiqueta}</p>}
-      <input autoFocus inputMode="decimal" value={valor} onChange={(ev) => setValor(ev.target.value)} disabled={guardando}
-        aria-label={ayuda}
-        className="w-full rounded border border-gray-300 px-1.5 py-0.5 text-sm tabular-nums focus:border-[#098B5F] focus:outline-none" />
-      {vistaPrevia && valido && <div className="text-[11px] text-gray-600 tabular-nums">{vistaPrevia(num)}</div>}
-      <div className="flex flex-wrap gap-1">
-        <button type="submit" disabled={!valido || guardando}
-          className="rounded bg-[#004C40] px-1.5 py-0.5 text-[11px] font-semibold text-white disabled:opacity-40">
-          {guardando ? "…" : "Guardar"}
-        </button>
-        <button type="button" onClick={() => setAbierta(false)} disabled={guardando}
-          className="rounded border border-gray-200 px-1.5 py-0.5 text-[11px] text-gray-600">Cancelar</button>
-        {quitar && (
-          <button type="button" onClick={() => void guardar(null)} disabled={guardando}
-            className="rounded border border-gray-200 px-1.5 py-0.5 text-[11px] text-gray-600" title={quitar.titulo}>
-            {quitar.etiqueta}
-          </button>
-        )}
-      </div>
-    </form>
-  );
-}
-
-/**
- * La venta del mismo mes del año pasado. La cifra escrita a mano manda sobre Byte; «Volver a Byte» la borra.
- * No cambia la meta: solo el % de comparación.
- */
-function VentaEditable({ c, businessId, r, onGuardada }: { c: CeldaMetaVentas; businessId: number; r: Referencia; onGuardada: () => void }) {
-  const { showToast } = useToast();
-  const { aMano, byte } = c.anioPasado;
-  const corregida = aMano && byte !== null && Math.abs(byte - (r.monto ?? 0)) >= 0.005;
-  return (
-    <CifraEditable monto={r.monto} texto={r.monto !== null ? `${r.estimado ? "≈ " : ""}${soles2(r.monto)}` : "—"}
-      ayuda={`Venta del mes completo de ${c.anioPasado.mes.slice(0, 4)}`}
-      // 27-dic-2026: aquí se escribió por error solo la venta de los días comparables (8 al 31 de enero).
-      etiqueta={`Venta del mes completo de ${c.anioPasado.mes.slice(0, 4)} (${nombreMes(c.anioPasado.mes).toLowerCase()}, todos los días)`}
-      vistaPrevia={byte !== null ? () => <>El sistema tiene {soles2(byte)} en el mes completo.</> : undefined}
-      debajo={corregida ? <p className="text-[10px] text-amber-700 leading-snug">corregida a mano · Byte: {soles2(byte!)}</p> : undefined}
-      quitar={aMano && byte !== null ? { etiqueta: "Volver a Byte", titulo: `Byte dice ${soles2(byte)}` } : undefined}
-      onGuardar={async (monto) => {
-        const res = await guardarVentaAnioPasado(businessId, c.anioPasado.mes, monto);
-        if (!res.ok) { showToast(res.error, "error"); return false; }
-        showToast(monto === null ? "Volvió a la venta de Byte." : "Venta corregida.", "success");
-        onGuardada();
-        return true;
-      }} />
-  );
-}
-
-/**
- * La meta de ventas del mes. Se guarda en la MISMA meta del bono (guardarMetasVentasPlan): la leen
- * Bonos e incentivos, el Dashboard y Metas; y el presupuesto en borrador de ese mes toma la nueva venta.
- */
-function MetaEditable({ c, businessId, onGuardada }: { c: CeldaMetaVentas; businessId: number; onGuardada: () => void }) {
-  const { showToast } = useToast();
-  const conBono = businessId !== 1; // Atelier no tiene bono
-  return (
-    <CifraEditable monto={c.meta} texto={c.meta !== null ? soles2(c.meta) : "sin meta"}
-      ayuda={`Clic para cambiar la meta de ${c.mes} (es la misma del bono)`}
-      debajo={conBono && c.fuente !== "escrita"
-        ? <p className="text-[10px] text-gray-600 leading-snug">El bono usa el promedio de 3 meses</p> : undefined}
-      // El mes en curso no ofrece quitarla: el equipo ya está trabajando con esa meta.
-      quitar={c.fuente === "escrita" && c.mes > hoyLima().slice(0, 7)
-        ? { etiqueta: "Quitar meta", titulo: conBono ? "El bono vuelve al promedio de 3 meses" : "El mes queda sin meta" } : undefined}
-      onGuardar={async (monto) => {
-        const res = await guardarMetasVentasPlan([{ businessId, month: c.mes, meta: monto }]);
-        if (!res.ok) { showToast(res.error, "error"); return false; }
-        const extra = res.presupuestosAprobados.length > 0
-          ? ` El presupuesto aprobado sigue con la venta anterior: vuelve a aprobarlo en «Gastos del mes».`
-          : res.presupuestosSincronizados > 0 ? " El presupuesto en borrador ya usa esta meta." : "";
-        showToast(monto === null ? "Meta quitada." : `Meta guardada: también es la meta del bono.${extra}`, "success");
-        onGuardada();
-        return true;
-      }} />
-  );
-}
-
-/**
- * El % contra la venta de referencia, editable (9-dic-2026, pedido de Jahnn): «si no quiero −12% sino −10%, que el
- * sistema calcule cuánto hay que vender». Escribe el % → la meta = referencia × (1 + %). Guarda la MISMA meta del
- * bono que MetaEditable (no hay un % guardado aparte: el % siempre sale de la meta y la venta).
- * `base` es la misma del % que se ve: si el mes tiene cierres, la venta de los mismos días.
- */
-function AumentoEditable({ c, businessId, base, contra, sube, onGuardada }: { c: CeldaMetaVentas; businessId: number; base: number; contra: string; sube: number; onGuardada: () => void }) {
-  const { showToast } = useToast();
-  return (
-    <CifraEditable monto={Math.round(sube * 10) / 10} decimales={1}
-      texto={`${sube >= 0 ? "↑" : "↓"} ${aumento(sube)}`}
-      claseTexto={claseAumento(sube)}
-      ayuda={`Clic para escribir el % contra ${contra} y que el sistema calcule la meta de ${c.mes}`}
-      acepta={(n) => metaDesdeAumento(base, n) !== null}
-      vistaPrevia={(n) => <>Meta: <b className="text-gray-900">{soles2(metaDesdeAumento(base, n)!)}</b></>}
-      onGuardar={async (pct) => {
-        const meta = pct === null ? null : metaDesdeAumento(base, pct);
-        if (meta === null) return false;
-        const res = await guardarMetasVentasPlan([{ businessId, month: c.mes, meta }]);
-        if (!res.ok) { showToast(res.error, "error"); return false; }
-        const extra = res.presupuestosAprobados.length > 0
-          ? ` El presupuesto aprobado sigue con la venta anterior: vuelve a aprobarlo en «Gastos del mes».`
-          : res.presupuestosSincronizados > 0 ? " El presupuesto en borrador ya usa esta meta." : "";
-        showToast(`Meta de ${c.mes} en ${soles2(meta)} (${aumento(pct!)}): también es la meta del bono.${extra}`, "success");
-        onGuardada();
-        return true;
-      }} />
-  );
-}
-
-/**
- * La meta de EBITDA del mes (%), con un clic. Guarda en metas_ebitda (guardarMetasEbitda): la misma que usan
- * la escalera, la ruta, el gráfico y las Palancas. La utilidad neta objetivo se recalcula sola (EBITDA − impuestos).
- */
-function EbitdaEditable({ mes, businessId, meta, onGuardada }: { mes: string; businessId: number; meta: number | null; onGuardada: () => void }) {
-  const { showToast } = useToast();
-  return (
-    <CifraEditable monto={meta} texto={meta !== null ? pct1(meta) : "sin meta"} decimales={1}
-      acepta={(n) => n >= -50 && n <= 80}
-      ayuda={`Clic para cambiar el EBITDA objetivo de ${mes} (en %, entre −50 y 80)`}
-      claseTexto="rounded-md bg-emerald-50 px-1.5 text-base font-bold text-[#004C40]"
-      onGuardar={async (pct) => {
-        if (pct === null) return false;
-        const res = await guardarMetasEbitda([{ businessId, mes, pct }]);
-        if (!res.ok) { showToast(res.error, "error"); return false; }
-        showToast("EBITDA objetivo guardado. La utilidad neta objetivo se recalculó.", "success");
-        onGuardada();
-        return true;
-      }} />
-  );
-}
-
-/**
- * La meta de margen bruto del mes (%), con un clic. Vive junto a la de EBITDA (metas_ebitda). No cambia el
- * EBITDA objetivo ni el presupuesto: es la meta de cuánto queda después de los costos.
- */
-function MargenEditable({ mes, businessId, meta, onGuardada }: { mes: string; businessId: number; meta: number | null; onGuardada: () => void }) {
-  const { showToast } = useToast();
-  return (
-    <div className="inline-block align-top">
-      <CifraEditable monto={meta} texto={meta !== null ? pct1(meta) : "—"} decimales={1}
-        acepta={(n) => n >= -50 && n <= 95}
-        ayuda={`Clic para cambiar el margen bruto objetivo de ${mes} (en %, entre −50 y 95)`}
-        claseTexto="text-[11px] font-bold text-gray-900"
-        onGuardar={async (pct) => {
-          if (pct === null) return false;
-          const res = await guardarMetaMargenBruto(businessId, mes, pct);
-          if (!res.ok) { showToast(res.error, "error"); return false; }
-          showToast("Margen bruto objetivo guardado.", "success");
-          onGuardada();
-          return true;
-        }} />
-    </div>
-  );
-}
-
-/**
- * La utilidad neta objetivo (%), con un clic. No se guarda sola: es EBITDA objetivo − impuestos de hoy de la sede.
- * Por eso, cambiarla mueve el EBITDA objetivo (= utilidad + impuestos), que es la meta que sí se guarda (una sola dueña).
- */
-function UtilidadEditable({ mes, businessId, meta, impuestos, onGuardada }: { mes: string; businessId: number; meta: number | null; impuestos: number; onGuardada: () => void }) {
-  const { showToast } = useToast();
-  return (
-    <div className="inline-block align-top">
-      <CifraEditable monto={meta} texto={meta !== null ? pct1(meta) : "—"} decimales={1}
-        acepta={(n) => n + impuestos >= -50 && n + impuestos <= 80}
-        ayuda={`Clic para cambiar la utilidad neta objetivo de ${mes} (mueve el EBITDA objetivo: + ${pct1(impuestos)} de impuestos)`}
-        claseTexto="text-[11px] font-bold text-gray-900"
-        onGuardar={async (u) => {
-          if (u === null) return false;
-          const ebitda = Math.round((u + impuestos) * 10) / 10;
-          const res = await guardarMetasEbitda([{ businessId, mes, pct: ebitda }]);
-          if (!res.ok) { showToast(res.error, "error"); return false; }
-          showToast(`Utilidad neta objetivo guardada. El EBITDA objetivo quedó en ${pct1(ebitda)} (utilidad + ${pct1(impuestos)} de impuestos).`, "success");
-          onGuardada();
-          return true;
-        }} />
-    </div>
-  );
-}
-
-/** Un mes de una sede: arriba la venta (referencia, meta y %), abajo el EBITDA (real, objetivo y diferencia). */
-function CeldaMes({ c, businessId, r, comparar, e, editable, onVentaGuardada, pres }: { c: CeldaMetaVentas; businessId: number; r: Referencia; comparar: Comparar; e: EbitdaMes; editable: boolean; onVentaGuardada: () => void; pres?: CeldaPresupuesto }) {
-  const soloMirar = useContext(SoloMirar);
-  // Contra el año pasado manda la comparación del servidor (mismos días si hay cierres). Contra el mes
-  // anterior o el último trimestre, la de siempre.
-  const k: ComparacionVentas = comparar === "anio" ? c.comparacion : { tipo: "mes", base: r.monto, pct: aumentoContra(c.meta, r.monto) };
-  const base = k.tipo === "mes" || k.tipo === "mismos_dias" ? k.base : null;
-  const pct = k.tipo === "mes" || k.tipo === "mismos_dias" ? k.pct : null;
-  const dif = diferenciaPuntos(e.real, e.meta);
-  const sinRef = r.monto === null && eranUnaSola(businessId, c.anioPasado.mes) && !r.esMeta;
-  return (
-    <div className="rounded-xl border border-gray-200 bg-white p-3 shadow-sm">
-      {/* En pantallas angostas el % va en su propia línea: al lado, los montos se encimaban. */}
-      <div className="grid grid-cols-2 2xl:grid-cols-[1fr_1fr_auto] items-start gap-2">
-        <div className="min-w-0">
-          <p className="text-[11px] text-gray-600 truncate">{r.etiqueta}</p>
-          {editable ? (
-            <VentaEditable c={c} businessId={businessId} r={r} onGuardada={onVentaGuardada} />
-          ) : (
-            <p className="text-sm font-bold text-gray-900 tabular-nums" title={r.esMeta ? "Ese mes todavía no tiene venta: se compara con su meta." : undefined}>
-              {r.monto !== null ? `${r.estimado ? "≈ " : ""}${soles2(r.monto)}` : "—"}
-            </p>
-          )}
-        </div>
-        <div className="min-w-0">
-          <p className="text-[11px] text-gray-600">Meta {c.mes.slice(0, 4)}</p>
-          {c.mes >= hoyLima().slice(0, 7) ? (
-            <MetaEditable c={c} businessId={businessId} onGuardada={onVentaGuardada} />
-          ) : (
-            <p className="text-sm font-bold text-gray-900 tabular-nums">{c.meta !== null ? soles2(c.meta) : "sin meta"}</p>
-          )}
-        </div>
-        {c.meta !== null ? (
-          <PorcentajeMeta comparacion={k} editable={base !== null && pct !== null && c.mes >= hoyLima().slice(0, 7)
-            ? <AumentoEditable c={c} businessId={businessId} base={base} contra={k.tipo === "mismos_dias" ? `los mismos días de ${c.anioPasado.mes.slice(0, 4)}` : r.etiqueta.toLowerCase()} sube={pct} onGuardada={onVentaGuardada} />
-            : undefined} />
-        ) : <span />}
-      </div>
-      <DetalleComparacion comparacion={k} atencion={c.atencion} mes={c.mes} />
-      {k.tipo !== "sin_comparacion" && (r.esMeta || r.estimado || sinRef) && (
-        <p className="mt-0.5 text-[10px] text-gray-400 leading-snug">
-          {sinRef ? "Atelier y Fonavi eran una sola empresa." : r.esMeta ? "vs meta: ese mes aún no tiene venta." : "≈ estimado: Atelier y Fonavi eran una sola empresa."}
-        </p>
-      )}
-      {c.estado !== "futuro" && c.meta !== null && (
-        <p className="mt-1 text-[11px] text-gray-600 tabular-nums">
-          Vendido: <b className="text-gray-900">{soles(c.vendido)}</b>{c.pct !== null && <> · {Math.round(c.pct)}% de la meta</>}
-        </p>
-      )}
-      <div className="mt-2 grid grid-cols-[1fr_1fr_auto] items-end gap-2 border-t border-gray-100 pt-2">
-        <div>
-          <p className="text-[11px] text-gray-600">EBITDA real</p>
-          <p className="text-sm font-bold text-gray-900 tabular-nums" title={e.real === null ? "Se llena cuando el mes cierra con el Excel." : undefined}>
-            {e.real !== null ? pct1(e.real) : "—"}
-          </p>
-        </div>
-        <div>
-          <p className="text-[11px] text-gray-600">EBITDA objetivo</p>
-          {c.mes >= hoyLima().slice(0, 7) ? (
-            <EbitdaEditable mes={c.mes} businessId={businessId} meta={e.meta} onGuardada={onVentaGuardada} />
-          ) : (
-            <p className="inline-block rounded-md bg-emerald-50 px-1.5 text-base font-bold text-[#004C40] tabular-nums">{e.meta !== null ? pct1(e.meta) : "sin meta"}</p>
-          )}
-        </div>
-        {dif !== null ? (
-          <span className={`rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums ${dif >= -0.1 ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`} title="Real − objetivo">
-            {puntos(dif)}
-          </span>
-        ) : <span />}
-      </div>
-      {(e.margenMeta !== null || e.utilidadMeta !== null) && (
-        <div className="mt-1.5 space-y-0.5 text-[11px] text-gray-600 tabular-nums">
-          <LineaMeta nombre="Margen bruto" real={e.margenReal} meta={e.margenMeta}
-            editar={c.mes >= hoyLima().slice(0, 7) && e.meta !== null
-              ? <MargenEditable mes={c.mes} businessId={businessId} meta={e.margenMeta} onGuardada={onVentaGuardada} /> : undefined} />
-          <LineaMeta nombre="Utilidad neta" real={e.utilidadReal} meta={e.utilidadMeta}
-            editar={c.mes >= hoyLima().slice(0, 7) && e.meta !== null && e.impuestosPct !== null
-              ? <UtilidadEditable mes={c.mes} businessId={businessId} meta={e.utilidadMeta} impuestos={e.impuestosPct} onGuardada={onVentaGuardada} /> : undefined} />
-        </div>
-      )}
-      <ResumenPresupuestoCelda pres={pres} businessId={businessId} mes={c.mes} onGuardado={onVentaGuardada} soloMirar={soloMirar} />
-    </div>
-  );
-}
-
-/** Una línea corta: «Margen bruto  real · objetivo». El real sale en verde si llega al objetivo y en rojo si no. */
-function LineaMeta({ nombre, real, meta, editar }: { nombre: string; real: number | null; meta: number | null; editar?: React.ReactNode }) {
-  const llega = real !== null && meta !== null ? real >= meta - 0.1 : null;
-  return (
-    <div className="flex justify-between gap-2">
-      <span>{nombre}</span>
-      <div className="text-right">
-        {real !== null && <b className={llega === false ? "text-red-700" : "text-emerald-700"}>{pct1(real)}</b>}
-        {real !== null && " · "}obj. {editar ?? <b className="text-gray-900">{meta !== null ? pct1(meta) : "—"}</b>}
-      </div>
+    <div className="space-y-5">
+      {t.sedes.map((s) => {
+        const color = COLOR_SEDE[s.businessId] ?? COLOR_SEDE[3];
+        return (
+          <section key={s.businessId} aria-label={s.sede} className="space-y-2">
+            <h2 className={`flex items-center gap-2 rounded-xl px-3 py-2 text-lg font-bold text-gray-900 ${color.ficha}`}>
+              <Store className={`w-5 h-5 ${color.icono}`} aria-hidden />{s.sede}
+            </h2>
+            {/* Celular: una tarjeta debajo de otra. Computadora: los tres meses en columnas. */}
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+              {s.celdas.map((c) => {
+                const r = referencia(datos, c, s.businessId, comparar);
+                // Contra el año pasado manda la comparación del servidor (mismos días si hay cierres).
+                const k: ComparacionVentas = comparar === "anio" ? c.comparacion : { tipo: "mes", base: r.monto, pct: aumentoContra(c.meta, r.monto) };
+                return (
+                  <TarjetaMes key={c.mes} c={c} sede={s.sede} businessId={s.businessId} r={r} k={k}
+                    e={datos.ebitda[`${s.businessId}|${c.mes}`] ?? SIN_EBITDA} pres={presupuesto[`${s.businessId}|${c.mes}`]}
+                    soloMirar={soloMirar} mesActual={datos.mesActual} onGuardado={onGuardado} />
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
     </div>
   );
 }
