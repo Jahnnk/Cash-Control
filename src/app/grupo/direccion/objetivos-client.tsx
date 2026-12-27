@@ -316,7 +316,7 @@ function FilaSede({ s, datos, comparar, presupuesto, onVentaGuardada }: { s: Obj
  * Una cifra en soles que se corrige con un clic (9-dic-2026): la venta del año pasado y la meta.
  * onGuardar devuelve null si salió bien, o el mensaje de error.
  */
-function CifraEditable({ monto, texto, ayuda, debajo, quitar, onGuardar, decimales = 2, acepta = (n) => n > 0, claseTexto, vistaPrevia }: {
+function CifraEditable({ monto, texto, ayuda, debajo, quitar, onGuardar, decimales = 2, acepta = (n) => n > 0, claseTexto, vistaPrevia, etiqueta }: {
   monto: number | null; texto: string; ayuda: string; debajo?: React.ReactNode;
   /** Mientras se escribe: qué va a pasar al guardar (ej. la meta que sale del %). */
   vistaPrevia?: (n: number) => React.ReactNode;
@@ -326,6 +326,8 @@ function CifraEditable({ monto, texto, ayuda, debajo, quitar, onGuardar, decimal
   /** Qué números se pueden guardar (por defecto, mayores a cero). */
   acepta?: (n: number) => boolean;
   claseTexto?: string;
+  /** Qué se está escribiendo, visible sobre la casilla (la ayuda solo sale al pasar el mouse). */
+  etiqueta?: string;
   onGuardar: (monto: number | null) => Promise<boolean>;
 }) {
   const soloMirar = useContext(SoloMirar);
@@ -362,6 +364,7 @@ function CifraEditable({ monto, texto, ayuda, debajo, quitar, onGuardar, decimal
   const valido = valor.trim() !== "" && Number.isFinite(num) && acepta(num);
   return (
     <form className="space-y-1" onSubmit={(ev) => { ev.preventDefault(); if (valido) void guardar(num); }}>
+      {etiqueta && <p className="text-[11px] font-medium leading-snug text-gray-700">{etiqueta}</p>}
       <input autoFocus inputMode="decimal" value={valor} onChange={(ev) => setValor(ev.target.value)} disabled={guardando}
         aria-label={ayuda}
         className="w-full rounded border border-gray-300 px-1.5 py-0.5 text-sm tabular-nums focus:border-[#098B5F] focus:outline-none" />
@@ -394,7 +397,10 @@ function VentaEditable({ c, businessId, r, onGuardada }: { c: CeldaMetaVentas; b
   const corregida = aMano && byte !== null && Math.abs(byte - (r.monto ?? 0)) >= 0.005;
   return (
     <CifraEditable monto={r.monto} texto={r.monto !== null ? `${r.estimado ? "≈ " : ""}${soles2(r.monto)}` : "—"}
-      ayuda={`Clic para corregir la venta de ${c.anioPasado.mes}`}
+      ayuda={`Venta del mes completo de ${c.anioPasado.mes.slice(0, 4)}`}
+      // 27-dic-2026: aquí se escribió por error solo la venta de los días comparables (8 al 31 de enero).
+      etiqueta={`Venta del mes completo de ${c.anioPasado.mes.slice(0, 4)} (${nombreMes(c.anioPasado.mes).toLowerCase()}, todos los días)`}
+      vistaPrevia={byte !== null ? () => <>El sistema tiene {soles2(byte)} en el mes completo.</> : undefined}
       debajo={corregida ? <p className="text-[10px] text-amber-700 leading-snug">corregida a mano · Byte: {soles2(byte!)}</p> : undefined}
       quitar={aMano && byte !== null ? { etiqueta: "Volver a Byte", titulo: `Byte dice ${soles2(byte)}` } : undefined}
       onGuardar={async (monto) => {

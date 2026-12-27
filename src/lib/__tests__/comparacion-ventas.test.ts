@@ -37,6 +37,21 @@ describe("meta contra los mismos días del año pasado", () => {
     expect(html).toContain("Enero 2027: 24 días por vacaciones");
   });
 
+  it("una corrección a mano del mes no altera los mismos días; el mes completo sí usa la cifra de la tarjeta", () => {
+    // El caso real (27-dic-2026): alguien escribió como «mes completo» solo la venta del 8 al 31.
+    const conCorreccion = comparar({ ventaMesCompleto: 9_600 });
+    const sinCorreccion = comparar({ ventaMesCompleto: 11_640 });
+    if (conCorreccion.tipo !== "mismos_dias" || sinCorreccion.tipo !== "mismos_dias") throw new Error();
+    expect(conCorreccion.base).toBe(9_600);
+    expect(sinCorreccion.base).toBe(9_600);
+    expect(aumento(conCorreccion.pct!)).toBe("+5.1%");
+    expect(aumento(sinCorreccion.pct!)).toBe("+5.1%");
+    // Quitada la corrección, el secundario vuelve a medir contra el mes completo.
+    expect(aumento(sinCorreccion.pctMesCompleto!)).toBe("−13.3%");
+    // Sin ninguna venta mensual, los mismos días se siguen calculando con las ventas diarias.
+    expect(comparar({ ventaMesCompleto: null })).toMatchObject({ tipo: "mismos_dias", base: 9_600, pct: 5.1, pctMesCompleto: null });
+  });
+
   it.each(["02", "03"])("mes %s sin cierres: un solo porcentaje, contra la venta de la tarjeta", (m) => {
     const k = comparar({ mes: `2027-${m}`, mesPasado: `2026-${m}`, meta: 1051, ventaMesCompleto: 1000, ventasDiarias: new Map() });
     expect(k).toEqual({ tipo: "mes", base: 1000, pct: 5.1 });
