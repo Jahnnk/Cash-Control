@@ -19,6 +19,8 @@ export type Atajo = {
 
 export type ConfigCotizador = {
   tramos: Tramo[];
+  /** % sobre el precio regular para un colaborador. REEMPLAZA al descuento de grupo (no se suma) y siempre lo aprueba Jahnn. */
+  descuentoColaborador: number;
   /** Margen mínimo después de impuesto, en %, con la combinación más cara. */
   margenMinimo: number;
   vigenciaDias: number;
@@ -35,6 +37,7 @@ export type ConfigB2B = { vigenciaDias: number; pago: string; entrega: string; c
 /** Lo mismo que siembra el SQL. Solo se usa si la fila trae un campo vacío o dañado. */
 export const CONFIG_INICIAL: ConfigCotizador = {
   tramos: [{ desde: 1, descuento: 0 }, { desde: 10, descuento: 10 }, { desde: 20, descuento: 15 }, { desde: 31, descuento: 20 }],
+  descuentoColaborador: 20,
   margenMinimo: 40,
   vigenciaDias: 7,
   condiciones: "La cantidad de personas y las opciones elegidas se confirman antes del evento.",
@@ -52,6 +55,7 @@ export function validarConfig(c: ConfigCotizador): string | null {
     if (!Number.isInteger(t.desde) || (i > 0 && t.desde <= c.tramos[i - 1].desde)) return "Cada tramo debe empezar con más personas que el anterior.";
     if (!Number.isFinite(t.descuento) || t.descuento < 0 || t.descuento > 90) return "Cada descuento va de 0% a 90%.";
   }
+  if (!Number.isFinite(c.descuentoColaborador) || c.descuentoColaborador < 0 || c.descuentoColaborador > 90) return "El descuento de colaborador va de 0% a 90%.";
   if (!Number.isFinite(c.margenMinimo) || c.margenMinimo < 0 || c.margenMinimo > 90) return "El margen mínimo va de 0% a 90%.";
   if (!Number.isInteger(c.vigenciaDias) || c.vigenciaDias < 1 || c.vigenciaDias > 90) return "La vigencia va de 1 a 90 días.";
   if ([c.condiciones, c.adelanto, c.cancelacion].some((t) => typeof t !== "string" || t.length > 600)) return "Cada condición admite hasta 600 letras.";
@@ -72,7 +76,7 @@ export function limpiarConfig(c: Partial<ConfigCotizador> | null | undefined): C
   const at = { ...CONFIG_INICIAL.b2b, ...(b.b2b ?? {}) };
   return {
     tramos: b.tramos.map((t) => ({ desde: Number(t.desde), descuento: Number(t.descuento) })),
-    margenMinimo: Number(b.margenMinimo), vigenciaDias: Number(b.vigenciaDias),
+    descuentoColaborador: Number(b.descuentoColaborador), margenMinimo: Number(b.margenMinimo), vigenciaDias: Number(b.vigenciaDias),
     condiciones: String(b.condiciones ?? "").trim(), adelanto: String(b.adelanto ?? "").trim(), cancelacion: String(b.cancelacion ?? "").trim(),
     atajos: b.atajos.map((a) => ({ nombre: String(a.nombre ?? "").trim(), texto: String(a.texto ?? "").trim(), refs: [...new Set((a.refs ?? []).map(String))] })),
     b2b: { vigenciaDias: Number(at.vigenciaDias), pago: String(at.pago ?? "").trim(), entrega: String(at.entrega ?? "").trim(), condiciones: String(at.condiciones ?? "").trim() },

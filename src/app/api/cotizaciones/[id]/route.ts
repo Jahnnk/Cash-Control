@@ -23,7 +23,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   try {
     const f = await leerCotizacion(sql, id, a.sedes);
     if (!f) return NextResponse.json({ error: "No encuentro esa cotización." }, { status: 404 });
-    const no = motivoNoExportable({ estado: f.estado, precio: f.precio, minimo: f.minimo, aprobada: f.aprobacion === "aprobada", validaHasta: f.validaHasta }, getToday());
+    const no = motivoNoExportable({ estado: f.estado, precio: f.precio, minimo: f.minimo, aprobada: f.aprobacion === "aprobada", colaborador: !!f.interno.colaborador, validaHasta: f.validaHasta }, getToday());
     if (no) return NextResponse.json({ error: no }, { status: 409 });
     return await respuestaDocumento(documentoCotizacion(f, q.get("precio") === "detallado"), f.cliente, q.get("formato") === "pdf");
   } catch (e) {

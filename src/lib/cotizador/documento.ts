@@ -1,11 +1,11 @@
 /**
  * Cotizador de grupos · LO QUE LLEVA EL DOCUMENTO del cliente (puro). El Word y el PDF se dibujan desde aquí y no reciben
- * nada más: este objeto no tiene costos, margen, precio mínimo, descuento ni notas internas.
+ * nada más: este objeto no tiene costos, margen, precio mínimo ni notas internas. El único descuento que nombra es el de colaborador.
  */
 
 import { impuestoIncluido } from "./calculo";
 import { desglosar } from "./desglose";
-import { fechaCorta, soles } from "./mensaje";
+import { fechaCorta, soles, textoBeneficio } from "./mensaje";
 import { sedePorId } from "./reglas";
 import { textoTasa } from "@/lib/tasa-impuesto";
 import type { FilaCotizacion } from "./vista";
@@ -27,7 +27,7 @@ export type DocumentoCotizacion = {
   condiciones: string[];
 };
 
-export function documentoCotizacion(f: Pick<FilaCotizacion, "numero" | "businessId" | "cliente" | "contacto" | "fechaEvento" | "hora" | "personas" | "partes" | "precio" | "total" | "tasa" | "emitidaEl" | "validaHasta" | "condiciones">, detallado = false): DocumentoCotizacion {
+export function documentoCotizacion(f: Pick<FilaCotizacion, "numero" | "businessId" | "cliente" | "contacto" | "fechaEvento" | "hora" | "personas" | "partes" | "precio" | "total" | "tasa" | "emitidaEl" | "validaHasta" | "condiciones"> & { interno: Pick<FilaCotizacion["interno"], "colaborador"> }, detallado = false): DocumentoCotizacion {
   return {
     numero: f.numero,
     emision: fechaCorta(f.emitidaEl),
@@ -38,6 +38,7 @@ export function documentoCotizacion(f: Pick<FilaCotizacion, "numero" | "business
       ["Fecha del evento", fechaCorta(f.fechaEvento)],
       ["Hora", f.hora ?? "Por confirmar"],
       ["Sede", `Yayi's ${sedePorId(f.businessId)?.nombre ?? ""}`.trim()],
+      ...(f.interno.colaborador ? [["Beneficio", textoBeneficio(f.interno.colaborador.porcentaje)] as [string, string]] : []),
     ],
     combo: f.partes.map((p) => p.texto),
     tabla: detallado ? {

@@ -762,6 +762,9 @@ Tablas `vales_consumo` y `vales_caja_pin` (migración
   `scripts/migrations/2026-12-27-cotizador-grupos.sql`; sin él, la pantalla solo avisa.
   El cliente puede recibir el precio completo o detallado por producto (`desglose.ts`: las líneas ya llevan el
   precio de grupo y suman exacto el total).
+  Beneficio de colaborador (28-dic-2026, `precioColaborador`): 20% editable sobre el precio regular, al céntimo.
+  REEMPLAZA al descuento de grupo y siempre lo aprueba Jahnn, aunque respete el mínimo. Nombre y % van en
+  `cotizaciones.interno.colaborador` (sin columna nueva); el cliente ve el %, nunca el nombre.
 - **Cotizador B2B de Atelier (28-dic-2026)**: `/atelier/cotizador` y la pestaña Atelier de `/grupo/cotizador`.
   Pedido con total o lista de precios (`src/lib/cotizador/b2b.ts`, puro y probado). Usa el precio de lista B2B
   (Byte manda; si no, `precios_b2b`); bajar de la lista lo aprueba Jahnn. El administrador no recibe costos.

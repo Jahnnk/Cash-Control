@@ -55,7 +55,8 @@ export function CotizadorVista({ sede }: { sede: "fonavi" | "centro" | null }) {
     <ListaCotizaciones titulo="Cotizador de grupos" ayuda="Arma el combo, obtén el precio por persona y envía la cotización."
       filas={datos?.ok ? datos.filas.map((f) => ({
         id: f.id, cliente: f.cliente, estado: f.estado,
-        linea: `${f.numero}${sede ? "" : ` · ${f.sede}`} · ${fechaCorta(f.fechaEvento)} · ${f.personas} personas${f.noAprobada ? " · precio no aprobado" : ""}`,
+        linea: `${f.numero}${sede ? "" : ` · ${f.sede}`} · ${fechaCorta(f.fechaEvento)} · ${f.personas} personas${f.noAprobada ? " · precio no aprobado" : ""}${f.colaborador ? ` · colaborador: ${f.colaborador}` : ""}`,
+        colaborador: !!f.colaborador,
         monto: soles(f.total), submonto: `${soles(f.precio)} c/u`,
       })) : null}
       error={datos && !datos.ok ? datos.error : null} abriendo={abriendo} onAbrir={(id) => void abrir(id)}

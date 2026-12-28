@@ -125,6 +125,15 @@ export function calcular(e: {
   };
 }
 
+/**
+ * Precio por persona de un colaborador (28-dic-2026): el % sobre el regular más bajo, al céntimo y sin redondear al sol,
+ * para que el % prometido sea exacto. null si el precio de grupo ya es igual o mejor: ahí el beneficio no agrega nada.
+ */
+export function precioColaborador(r: Pick<Resultado, "regularMin" | "sugerido">, porcentaje: number): number | null {
+  const p = n2(D(r.regularMin).times(D(1).minus(D(porcentaje).div(100))));
+  return p > 0 && p < r.sugerido ? p : null;
+}
+
 /** % de descuento de verdad contra el precio regular más bajo (un decimal). Nunca negativo. */
 function descuentoDe(regularMin: Decimal, precio: Decimal): number {
   if (regularMin.lte(0) || precio.gte(regularMin)) return 0;

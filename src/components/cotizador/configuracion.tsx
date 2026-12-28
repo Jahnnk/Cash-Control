@@ -68,6 +68,7 @@ export function ConfiguracionCotizador({ onVolver }: { onVolver: () => void }) {
               <button type="button" onClick={() => pon({ tramos: [...c.tramos, { desde: c.tramos[c.tramos.length - 1].desde + 10, descuento: c.tramos[c.tramos.length - 1].descuento }] })} className={SECUNDARIO}><Plus className="h-4 w-4" />Otro tramo</button>
             </div>
             <div className="mt-4 grid grid-cols-2 gap-3">
+              <div className="col-span-2"><Campo etiqueta="Beneficio de colaborador (%): reemplaza al descuento de grupo"><input type="number" inputMode="decimal" value={c.descuentoColaborador} onChange={(e) => pon({ descuentoColaborador: Number(e.target.value) })} className={`${CAMPO} sm:max-w-40`} /></Campo></div>
               <Campo etiqueta="Margen mínimo después de impuesto (%)"><input type="number" inputMode="decimal" value={c.margenMinimo} onChange={(e) => pon({ margenMinimo: Number(e.target.value) })} className={CAMPO} /></Campo>
               <Campo etiqueta="Vigencia (días)"><input type="number" inputMode="numeric" value={c.vigenciaDias} onChange={(e) => pon({ vigenciaDias: Number(e.target.value) })} className={CAMPO} /></Campo>
             </div>
