@@ -14,6 +14,7 @@ import { getSessionRole } from "@/lib/session-access";
 import { getToday } from "@/lib/utils";
 import { tasaEn, validarTasa, type TasaImpuesto } from "@/lib/tasa-impuesto";
 import { calcular, precioColaborador, validarElecciones, type Elecciones, type Resultado } from "@/lib/cotizador/calculo";
+import { leerCargos, sumarSoles, totalCargos, type Cargo } from "@/lib/cotizador/cargos";
 import { limpiarConfig, validarConfig, type ConfigCotizador } from "@/lib/cotizador/config";
 import { textoParte } from "@/lib/cotizador/mensaje";
 import {
@@ -95,7 +96,7 @@ export async function getFormularioCotizador(): Promise<{ ok: true; productos: P
 type Armado = { r: Resultado; partes: PartePublica[]; interno: InternoGuardado; avisos: string[]; nombres: Map<string, string>; tasa: number; config: ConfigCotizador; precioColaborador: number | null };
 
 /** El cálculo completo con los datos del servidor. Con `colaborador` (su nombre) el precio es el del beneficio, salvo que se escriba otro. */
-async function armar(e: Pick<EntradaCotizacion, "fechaEvento" | "personas" | "partes">, precio: number | null, productos: ProductoCotizador[], hoy: string, colaborador: string | null): Promise<{ ok: true; d: Armado } | Falla> {
+async function armar(e: Pick<EntradaCotizacion, "fechaEvento" | "personas" | "partes">, precio: number | null, productos: ProductoCotizador[], hoy: string, colaborador: string | null, cargos: Cargo[]): Promise<{ ok: true; d: Armado } | Falla> {
   const { config, tasas } = await leerAjustes(sql);
   const tasa = tasaEn(tasas, e.fechaEvento);
   if (tasa === null) return { ok: false, error: "No hay una tasa de impuesto cargada para esa fecha." };
@@ -121,7 +122,7 @@ async function armar(e: Pick<EntradaCotizacion, "fechaEvento" | "personas" | "pa
     d: {
       r, tasa, config, precioColaborador: conBeneficio,
       partes: partesCalculo.map((p) => ({ nombre: p.nombre, unidades: p.unidades, texto: textoParte(p, config.atajos), opciones: p.opciones.map((o) => ({ ref: o.ref, nombre: o.nombre, precio: o.precio })) })),
-      interno: { margenMinimo: config.margenMinimo, costos: Object.fromEntries([...usados].map(([ref, p]) => [ref, p.costo])), resultado: r.interno, viejos, ...(colaborador !== null ? { colaborador: { nombre: colaborador, porcentaje: r.precio === conBeneficio ? config.descuentoColaborador : null } } : {}) },
+      interno: { margenMinimo: config.margenMinimo, costos: Object.fromEntries([...usados].map(([ref, p]) => [ref, p.costo])), resultado: r.interno, viejos, ...(colaborador !== null ? { colaborador: { nombre: colaborador, porcentaje: r.precio === conBeneficio ? config.descuentoColaborador : null } } : {}), ...(cargos.length ? { cargos } : {}) },
       // La carta guarda un solo precio por producto (el de hoy): para un evento futuro se avisa.
       avisos: avisosPublicos(r, { preciosDeHoy: e.fechaEvento > hoy, hayViejos: viejos.length > 0 }),
       nombres: new Map([...usados].map(([ref, p]) => [ref, p.nombre])),
@@ -134,7 +135,7 @@ const precioEscrito = (p: number | null | undefined): number | null | "malo" => 
   return Number.isFinite(p) && p > 0 && p < 10000 ? Math.round(p * 100) / 100 : "malo";
 };
 
-export async function calcularCotizacion(e: Pick<EntradaCotizacion, "fechaEvento" | "personas" | "partes"> & { precio: number | null; beneficio?: boolean }): Promise<{ ok: true; calculo: VistaCalculo } | Falla> {
+export async function calcularCotizacion(e: Pick<EntradaCotizacion, "fechaEvento" | "personas" | "partes"> & { precio: number | null; beneficio?: boolean; cargos?: unknown }): Promise<{ ok: true; calculo: VistaCalculo } | Falla> {
   const a = await acceso();
   if (!a) return SIN_ACCESO;
   const hoy = getToday();
@@ -142,10 +143,12 @@ export async function calcularCotizacion(e: Pick<EntradaCotizacion, "fechaEvento
   if (mal) return { ok: false, error: mal };
   const precio = precioEscrito(e.precio);
   if (precio === "malo") return { ok: false, error: "Escribe un precio mayor a cero." };
+  const cg = leerCargos(e.cargos, true);
+  if (!cg.ok) return cg;
   try {
-    const x = await armar(e, precio, await productosParaCalcular(sql), hoy, e.beneficio === true ? "" : null);
+    const x = await armar(e, precio, await productosParaCalcular(sql), hoy, e.beneficio === true ? "" : null, cg.cargos);
     if (!x.ok) return x;
-    return { ok: true, calculo: { ...vistaCalculo(x.d.r, x.d.avisos, x.d.interno, x.d.nombres, a.verCostos), precioColaborador: x.d.precioColaborador } };
+    return { ok: true, calculo: { ...vistaCalculo(x.d.r, x.d.avisos, x.d.interno, x.d.nombres, a.verCostos, e.personas), precioColaborador: x.d.precioColaborador } };
   } catch (err) {
     return falla(err, "calcular", "No pude calcular. Reintenta.");
   }
@@ -156,6 +159,8 @@ export async function guardarCotizacion(e: EntradaCotizacion & {
   precio: number | null; id?: string | null; version?: number; pedirAprobacion?: boolean; nota?: string | null;
   /** Nombre del colaborador que recibe el beneficio; null o ausente = precio normal. */
   colaborador?: string | null;
+  /** Packaging, delivery y servicio; se revisan en `leerCargos`. */
+  cargos?: unknown;
 }): Promise<{ ok: true; cotizacion: VistaCotizacion } | Falla> {
   const a = await acceso();
   const [sede] = a ? sedesDe(a, String(e?.sede ?? "-")) : [];
@@ -167,8 +172,10 @@ export async function guardarCotizacion(e: EntradaCotizacion & {
   if (precio === "malo") return { ok: false, error: "Escribe un precio mayor a cero." };
   const colaborador = typeof e.colaborador === "string" ? e.colaborador.trim() : null;
   if (colaborador !== null && (!colaborador || colaborador.length > 100)) return { ok: false, error: "Escribe el nombre del colaborador." };
+  const cg = leerCargos(e.cargos, true);
+  if (!cg.ok) return cg;
   try {
-    const x = await armar(e, precio, await leerProductos(sql), hoy, colaborador);
+    const x = await armar(e, precio, await leerProductos(sql), hoy, colaborador, cg.cargos);
     if (!x.ok) return x;
     const { r, tasa, config } = x.d;
     const cumple = precioAutorizado({ precio: r.precio, sugerido: r.sugerido, minimo: r.minimo, aprobada: false, colaborador: colaborador !== null });
@@ -180,7 +187,7 @@ export async function guardarCotizacion(e: EntradaCotizacion & {
     const d: DatosGuardar = {
       businessId: sede, cliente: e.cliente.trim(), contacto: (e.contacto ?? "").trim() || null, fechaEvento: e.fechaEvento, hora: e.hora || null, personas: e.personas,
       partes: x.d.partes, regularMin: r.regularMin, regularMax: r.regularMax, descuentoMax: r.descuentoMax, descuentoTexto: textoDescuentoDe(r, x.d.interno.colaborador),
-      sugerido: r.sugerido, minimo: r.minimo, precio: r.precio, total: r.total, tasa, avisos: x.d.avisos, interno: x.d.interno,
+      sugerido: r.sugerido, minimo: r.minimo, precio: r.precio, total: sumarSoles(r.total, totalCargos(cg.cargos, e.personas)), tasa, avisos: x.d.avisos, interno: x.d.interno,
       estado: cumple || a.decide ? "borrador" : "por_aprobar", aprobada: !cumple && a.decide, solicitudNota: cumple || a.decide ? null : nota,
       emitidaEl: hoy, validaHasta: validaHasta(hoy, config.vigenciaDias, e.fechaEvento),
       condiciones: [config.condiciones, config.adelanto, config.cancelacion].filter(Boolean), firma: a.firma,

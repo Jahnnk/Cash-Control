@@ -7,6 +7,7 @@
 
 import { estadoEfectivo, motivoNoExportable, sedePorId, type EstadoGuardado, type Estado } from "./reglas";
 import { listaCocina, quedaReal, textoDescuento, type Elecciones, type Interno, type Resultado } from "./calculo";
+import { lineasCargo, sumarSoles, totalCargos, type Cargo, type LineaCargo } from "./cargos";
 import { desglosar } from "./desglose";
 import { mensajeCotizacion } from "./mensaje";
 import { textoTasa } from "@/lib/tasa-impuesto";
@@ -22,6 +23,8 @@ export type InternoGuardado = {
   viejos: InsumoViejo[];
   /** Beneficio de colaborador (28-dic-2026). Va aquí para no cambiar la tabla; NO es secreto: la vista lo entrega a todos. */
   colaborador?: Colaborador | null;
+  /** Packaging, delivery y servicio (28-dic-2026). Ya están sumados en `total`. Tampoco son secretos. */
+  cargos?: Cargo[];
 };
 /** A quién se le dio y con qué % (congelado al guardar). null = se le puso otro precio a mano. */
 export type Colaborador = { nombre: string; porcentaje: number | null };
@@ -54,6 +57,9 @@ export type VistaCotizacion = {
   mensajeDetallado: string | null;
   noExportable: string | null;
   colaborador: Colaborador | null;
+  cargos: Cargo[];
+  lineasCargos: LineaCargo[];
+  totalCombo: number;
   version: number; creadoPor: string;
   interno?: DetalleInterno;
 };
@@ -62,7 +68,7 @@ export function vistaCotizacion(f: FilaCotizacion, hoy: string, verCostos: boole
   const sede = sedePorId(f.businessId)!;
   const col = f.interno.colaborador ? { nombre: f.interno.colaborador.nombre, porcentaje: f.interno.colaborador.porcentaje } : null;
   const noExportable = motivoNoExportable({ estado: f.estado, precio: f.precio, sugerido: f.sugerido, minimo: f.minimo, aprobada: f.aprobacion === "aprobada", colaborador: !!col, validaHasta: f.validaHasta }, hoy);
-  const texto = { precio: f.precio, total: f.total, lineas: f.partes.map((p) => p.texto), eligen: f.partes.some((p) => p.opciones.length > 1), hora: f.hora, beneficio: col };
+  const texto = { precio: f.precio, total: f.total, lineas: f.partes.map((p) => p.texto), eligen: f.partes.some((p) => p.opciones.length > 1), hora: f.hora, beneficio: col, cargos: lineasCargo(f.interno.cargos, f.personas) };
   const v: VistaCotizacion = {
     id: f.id, numero: f.numero, sede: sede.code, sedeNombre: sede.nombre, cliente: f.cliente, contacto: f.contacto,
     fechaEvento: f.fechaEvento, hora: f.hora, personas: f.personas,
@@ -74,10 +80,10 @@ export function vistaCotizacion(f: FilaCotizacion, hoy: string, verCostos: boole
     cocina: f.elecciones ? listaCocina(f.partes, f.elecciones).map((l) => ({ nombre: l.nombre, cantidad: l.cantidad })) : null,
     mensaje: noExportable ? null : mensajeCotizacion(texto),
     mensajeDetallado: noExportable ? null : mensajeCotizacion({ ...texto, detalle: desglosar(f.partes, f.precio, f.personas) }),
-    noExportable, colaborador: col, version: f.version, creadoPor: f.creadoPor,
+    noExportable, colaborador: col, cargos: f.interno.cargos ?? [], lineasCargos: texto.cargos, totalCombo: sumarSoles(f.total, -totalCargos(f.interno.cargos, f.personas)), version: f.version, creadoPor: f.creadoPor,
   };
   if (!verCostos) return v;
-  const real = f.elecciones ? quedaReal(f.partes, f.elecciones, f.interno.costos, f.total, f.tasa) : null;
+  const real = f.elecciones ? quedaReal(f.partes, f.elecciones, f.interno.costos, sumarSoles(f.total, -totalCargos(f.interno.cargos, f.personas)), f.tasa) : null;
   const vistos = new Set<string>();
   v.interno = {
     margenMinimo: f.interno.margenMinimo, viejos: f.interno.viejos,
@@ -93,6 +99,9 @@ export const textoDescuentoDe = (r: Resultado, c: Colaborador | null | undefined
 export type VistaCalculo = {
   combinaciones: number; regularMin: number; regularMax: number; sugerido: number; minimo: number | null; precio: number; total: number;
   descuentoTexto: string; avisos: string[];
+  /** Sin los cargos: precio × personas. `total` ya los suma. */
+  totalCombo: number;
+  lineasCargos: LineaCargo[];
   /** El precio con el beneficio, si se marcó y sirve de algo: para volver a él después de escribir otro. */
   precioColaborador?: number | null;
   /** El precio está por debajo del sugerido, falta un costo, o lleva el beneficio de colaborador. */
@@ -100,10 +109,11 @@ export type VistaCalculo = {
   interno?: DetalleInterno;
 };
 
-export function vistaCalculo(r: Resultado, avisos: string[], interno: InternoGuardado, nombres: Map<string, string>, verCostos: boolean): VistaCalculo {
+export function vistaCalculo(r: Resultado, avisos: string[], interno: InternoGuardado, nombres: Map<string, string>, verCostos: boolean, personas: number): VistaCalculo {
   const v: VistaCalculo = {
     combinaciones: r.combinaciones, regularMin: r.regularMin, regularMax: r.regularMax, sugerido: r.sugerido, minimo: r.minimo,
-    precio: r.precio, total: r.total, descuentoTexto: textoDescuentoDe(r, interno.colaborador), avisos,
+    precio: r.precio, total: sumarSoles(r.total, totalCargos(interno.cargos, personas)), descuentoTexto: textoDescuentoDe(r, interno.colaborador), avisos,
+    totalCombo: r.total, lineasCargos: lineasCargo(interno.cargos, personas),
     necesitaAprobacion: !!interno.colaborador || r.minimo === null || r.precio < r.sugerido,
   };
   if (!verCostos) return v;

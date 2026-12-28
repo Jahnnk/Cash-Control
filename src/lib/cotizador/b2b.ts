@@ -11,8 +11,9 @@ import type { SessionRole } from "@/lib/session-access";
 import { margen } from "@/lib/precios-sugeridos";
 import { textoTasa } from "@/lib/tasa-impuesto";
 import { impuestoIncluido } from "./calculo";
-import type { DocumentoCotizacion } from "./documento";
-import { fechaCorta, soles } from "./mensaje";
+import { lineasCargo, type Cargo } from "./cargos";
+import { filasCargo, type DocumentoCotizacion } from "./documento";
+import { fechaCorta, soles, textoCargo } from "./mensaje";
 import { estadoEfectivo, fechaValida, motivoPorEstado, type Acceso, type Estado, type EstadoGuardado } from "./reglas";
 
 export const ATELIER = { id: 1, prefijo: "ATE" } as const;
@@ -80,6 +81,8 @@ export const totalB2B = (lineas: Pick<LineaB2B, "precio" | "cantidad">[]) => lin
 export type FilaB2B = {
   id: string; numero: string; tipo: TipoB2B; cliente: string; ruc: string | null; contacto: string | null; entrega: string | null; lugar: string | null;
   lineas: LineaB2B[]; total: number | null; tasa: number | null; costos: Record<string, number | null>;
+  /** Packaging, delivery y servicio de un pedido; ya están sumados en `total`. */
+  cargos?: Cargo[] | null;
   estado: EstadoGuardado; aprobacion: "aprobada" | "no_aprobada" | null; solicitudNota: string | null; respuestaNota: string | null;
   emitidaEl: string; validaHasta: string; condiciones: string[]; version: number; creadoPor: string;
 };
@@ -100,13 +103,14 @@ export function internoB2B(lineas: LineaB2B[], costos: Record<string, number | n
 export const motivoNoExportableB2B = (f: Pick<FilaB2B, "estado" | "aprobacion" | "lineas" | "validaHasta">, hoy: string) =>
   motivoPorEstado({ estado: f.estado, validaHasta: f.validaHasta, autorizado: f.aprobacion === "aprobada" || bajoLista(f.lineas).length === 0, sinAutorizar: "Hay un precio por debajo de la lista y no está aprobado." }, hoy);
 
-export function mensajeB2B(f: Pick<FilaB2B, "tipo" | "lineas" | "total" | "entrega" | "validaHasta">): string {
+export function mensajeB2B(f: Pick<FilaB2B, "tipo" | "lineas" | "total" | "entrega" | "validaHasta" | "cargos">): string {
   if (f.tipo === "lista") {
     return ["*Lista de precios de Yayi's Atelier*, con IGV incluido.", "", ...f.lineas.map((l) => `• ${l.nombre}: ${soles(l.precio)}`), "", `Precios válidos hasta el ${fechaCorta(f.validaHasta)}.`].join("\n");
   }
   return [
     `*Total: ${soles(f.total ?? 0)}*, con IGV incluido.`, "", "Tu pedido:",
-    ...f.lineas.map((l) => `• ${l.nombre}: ${l.cantidad} × ${soles(l.precio)} = ${soles(subtotal(l))}`), "",
+    ...f.lineas.map((l) => `• ${l.nombre}: ${l.cantidad} × ${soles(l.precio)} = ${soles(subtotal(l))}`),
+    ...lineasCargo(f.cargos, 1).map((l) => `• ${textoCargo(l)}`), "",
     `Entrega: ${fechaCorta(f.entrega!)}. Cotización válida hasta el ${fechaCorta(f.validaHasta)}.`,
   ].join("\n");
 }
@@ -121,7 +125,7 @@ export function documentoB2B(f: FilaB2B): DocumentoCotizacion {
     datos: [...dato("Cliente", f.cliente), ...dato("RUC", f.ruc), ...dato("Contacto", f.contacto), ...(pedido ? dato("Fecha de entrega", fechaCorta(f.entrega!)) : []), ...dato("Lugar de entrega", f.lugar), ["Atiende", "Yayi's Atelier"]],
     combo: [],
     tabla: pedido
-      ? { titulo: "Productos", columnas: ["Producto", "Cantidad", "Precio por unidad", "Subtotal"], filas: f.lineas.map((l) => [l.nombre, String(l.cantidad), soles(l.precio), soles(subtotal(l))]) }
+      ? { titulo: "Productos", columnas: ["Producto", "Cantidad", "Precio por unidad", "Subtotal"], filas: [...f.lineas.map((l) => [l.nombre, String(l.cantidad), soles(l.precio), soles(subtotal(l))]), ...filasCargo(lineasCargo(f.cargos, 1))] }
       : { titulo: "Lista de precios", columnas: ["Producto", "Precio por unidad"], filas: f.lineas.map((l) => [l.nombre, soles(l.precio)]) },
     cifras: pedido ? [["Productos", String(f.lineas.length)], ["Unidades", String(f.lineas.reduce((t, l) => t + (l.cantidad ?? 0), 0))], ["Total", soles(f.total!)]] : [],
     impuesto: pedido ? `IGV incluido (${textoTasa(f.tasa!)}): ${soles(impuestoIncluido(f.total!, f.tasa!))}` : "Precios con IGV incluido.",
@@ -130,7 +134,8 @@ export function documentoB2B(f: FilaB2B): DocumentoCotizacion {
   };
 }
 
-export type VistaB2B = Omit<FilaB2B, "costos" | "tasa" | "condiciones" | "estado"> & {
+export type VistaB2B = Omit<FilaB2B, "costos" | "tasa" | "condiciones" | "estado" | "cargos"> & {
+  cargos: Cargo[];
   estado: Estado; impuesto: string | null; mensaje: string | null; noExportable: string | null; interno?: InternoB2B;
 };
 
@@ -140,7 +145,7 @@ export function vistaB2B(f: FilaB2B, hoy: string, verCostos: boolean): VistaB2B 
   const v: VistaB2B = {
     id: f.id, numero: f.numero, tipo: f.tipo, cliente: f.cliente, ruc: f.ruc, contacto: f.contacto, entrega: f.entrega, lugar: f.lugar,
     lineas: f.lineas.map((l) => ({ ref: l.ref, nombre: l.nombre, lista: l.lista, precio: l.precio, cantidad: l.cantidad })),
-    total: f.total, estado: estadoEfectivo(f, hoy), aprobacion: f.aprobacion, solicitudNota: f.solicitudNota, respuestaNota: f.respuestaNota,
+    cargos: f.cargos ?? [], total: f.total, estado: estadoEfectivo(f, hoy), aprobacion: f.aprobacion, solicitudNota: f.solicitudNota, respuestaNota: f.respuestaNota,
     emitidaEl: f.emitidaEl, validaHasta: f.validaHasta, version: f.version, creadoPor: f.creadoPor,
     impuesto: f.tasa === null ? null : textoTasa(f.tasa), mensaje: noExportable ? null : mensajeB2B(f), noExportable,
   };

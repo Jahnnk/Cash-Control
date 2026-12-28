@@ -6,6 +6,7 @@
 import { leerCatalogo } from "@/lib/catalogo-costos-sql";
 import { armarCartaAtelier, type PreciosAtelier } from "@/lib/productos/carta-atelier";
 import { leerPreciosB2BByte } from "@/lib/productos/precio-b2b-byte-sql";
+import type { Cargo } from "./cargos";
 import { ATELIER, type FilaB2B, type LineaB2B, type ProductoB2B, type TipoB2B } from "./b2b";
 import { nombreCliente } from "./mensaje";
 import type { Sql } from "./sql";
@@ -40,7 +41,7 @@ export async function productosB2B(sql: Sql): Promise<ProductoB2B[]> {
 export async function leerB2B(sql: Sql, id: string): Promise<FilaB2B | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const r = (await sql`
-    SELECT id::text, numero, tipo, cliente, ruc, contacto, entrega::text AS entrega, lugar, lineas, total::float AS total, tasa::float AS tasa, costos,
+    SELECT id::text, numero, tipo, cliente, ruc, contacto, entrega::text AS entrega, lugar, lineas, total::float AS total, tasa::float AS tasa, costos - '_cargos' AS costos, costos->'_cargos' AS cargos,
            estado, aprobacion, solicitud_nota AS "solicitudNota", respuesta_nota AS "respuestaNota",
            emitida_el::text AS "emitidaEl", valida_hasta::text AS "validaHasta", condiciones, version, creado_por AS "creadoPor"
     FROM cotizaciones_b2b WHERE id = ${id}::uuid AND costos->'_eliminada' IS NULL`) as FilaB2B[];
@@ -69,10 +70,13 @@ export async function listarB2B(sql: Sql): Promise<ResumenB2B[]> {
 
 export type DatosB2B = {
   tipo: TipoB2B; cliente: string; ruc: string | null; contacto: string | null; entrega: string | null; lugar: string | null;
-  lineas: LineaB2B[]; total: number | null; tasa: number | null; costos: Record<string, number | null>;
+  lineas: LineaB2B[]; total: number | null; tasa: number | null; costos: Record<string, number | null>; cargos: Cargo[];
   estado: "borrador" | "por_aprobar"; aprobada: boolean; solicitudNota: string | null;
   emitidaEl: string; validaHasta: string; condiciones: string[]; firma: string;
 };
+
+/** Los cargos viajan dentro de `costos`, el JSON interno de esta tabla (sin columna nueva); `leerB2B` los separa. */
+const jsonCostos = (d: DatosB2B) => JSON.stringify(d.cargos.length ? { ...d.costos, _cargos: d.cargos } : d.costos);
 
 /** Mismo correlativo por año que las de grupos (cotizaciones_numeracion), en UNA sentencia: no se repite ni se salta. */
 export async function crearB2B(sql: Sql, d: DatosB2B): Promise<string> {
@@ -87,7 +91,7 @@ export async function crearB2B(sql: Sql, d: DatosB2B): Promise<string> {
       aprobacion_por, aprobacion_en, emitida_el, valida_hasta, condiciones, creado_por, actualizado_por)
     SELECT ${`COT-${ATELIER.prefijo}-${anio}-`}::text || lpad(n.ultimo::text, greatest(3, length(n.ultimo::text)), '0'),
       ${d.tipo}::text, ${d.cliente}::text, ${d.ruc}::text, ${d.contacto}::text, ${d.entrega}::date, ${d.lugar}::text, ${JSON.stringify(d.lineas)}::jsonb,
-      ${d.total}::numeric, ${d.tasa}::numeric, ${JSON.stringify(d.costos)}::jsonb, ${d.estado}::text, ${d.aprobada ? "aprobada" : null}::text, ${d.solicitudNota}::text,
+      ${d.total}::numeric, ${d.tasa}::numeric, ${jsonCostos(d)}::jsonb, ${d.estado}::text, ${d.aprobada ? "aprobada" : null}::text, ${d.solicitudNota}::text,
       ${d.aprobada ? d.firma : null}::text, ${d.aprobada ? new Date().toISOString() : null}::timestamptz,
       ${d.emitidaEl}::date, ${d.validaHasta}::date, ${JSON.stringify(d.condiciones)}::jsonb, ${d.firma}::text, ${d.firma}::text
     FROM n RETURNING id::text`) as { id: string }[];
@@ -98,7 +102,7 @@ export async function crearB2B(sql: Sql, d: DatosB2B): Promise<string> {
 export async function actualizarB2B(sql: Sql, id: string, version: number, d: DatosB2B): Promise<boolean> {
   const r = (await sql`
     UPDATE cotizaciones_b2b SET tipo = ${d.tipo}, cliente = ${d.cliente}, ruc = ${d.ruc}::text, contacto = ${d.contacto}::text, entrega = ${d.entrega}::date, lugar = ${d.lugar}::text,
-      lineas = ${JSON.stringify(d.lineas)}::jsonb, total = ${d.total}::numeric, tasa = ${d.tasa}::numeric, costos = ${JSON.stringify(d.costos)}::jsonb, estado = ${d.estado},
+      lineas = ${JSON.stringify(d.lineas)}::jsonb, total = ${d.total}::numeric, tasa = ${d.tasa}::numeric, costos = ${jsonCostos(d)}::jsonb, estado = ${d.estado},
       aprobacion = ${d.aprobada ? "aprobada" : null}::text, solicitud_nota = ${d.solicitudNota}::text, respuesta_nota = NULL,
       aprobacion_por = ${d.aprobada ? d.firma : null}::text, aprobacion_en = ${d.aprobada ? new Date().toISOString() : null}::timestamptz,
       emitida_el = ${d.emitidaEl}::date, valida_hasta = ${d.validaHasta}::date, condiciones = ${JSON.stringify(d.condiciones)}::jsonb,

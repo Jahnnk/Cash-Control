@@ -11,6 +11,7 @@ import { fechaCorta, soles } from "@/lib/cotizador/mensaje";
 import { useToast } from "@/components/toast-provider";
 import { Aprobacion, EnvioCliente, RespuestaJahnn } from "./envio";
 import { Avisos, Linea, PastillaEstado, PRINCIPAL, rangoSoles, SECUNDARIO, Tarjeta } from "./piezas";
+import { LineasCargos, NotaMargen } from "./cargos";
 import { InternoVista } from "./interno-vista";
 import { Eliminar } from "./eliminar";
 import { avisarResuelta } from "./usar-por-aprobar";
@@ -89,6 +90,7 @@ export function DetalleCotizacion({ cotizacion: c, decide, eliminable, onCambio,
         <div className="space-y-4">
           <Tarjeta titulo="El precio">
             <div className="rounded-xl bg-primary p-4 text-white"><div className="text-xs text-white/75">Precio por persona</div><div className="text-3xl font-bold tabular-nums">{soles(c.precio)}</div><div className="mt-1 text-sm">Total: <b className="tabular-nums">{soles(c.total)}</b> <span className="text-white/75">con IGV incluido ({c.impuesto})</span></div></div>
+            {c.lineasCargos.length > 0 && <div className="mt-3 divide-y divide-gray-100 rounded-lg border border-gray-200 px-3"><LineasCargos lineas={[{ nombre: "Combo", cantidad: c.personas, unitario: c.precio, subtotal: c.totalCombo }, ...c.lineasCargos]} /></div>}
             <div className="mt-3 divide-y divide-gray-100">
               <Linea k="Precio regular" v={rangoSoles(c.regularMin, c.regularMax)} />
               <Linea k="Precio sugerido" v={soles(c.sugerido)} />
@@ -98,7 +100,7 @@ export function DetalleCotizacion({ cotizacion: c, decide, eliminable, onCambio,
             </div>
             <div className="mt-3"><Avisos avisos={c.avisos} /></div>
           </Tarjeta>
-          {c.interno && <InternoVista interno={c.interno} personas={c.personas} />}
+          {c.interno && <InternoVista interno={c.interno} personas={c.personas} nota={c.cargos.length > 0 ? <NotaMargen /> : null} />}
         </div>
       </div>
     </div>

@@ -11,6 +11,8 @@ import { margen, METAS } from "@/lib/precios-sugeridos";
 import { buscador } from "@/lib/productos/busqueda";
 import { useToast } from "@/components/toast-provider";
 import { getToday } from "@/lib/utils";
+import { CamposCargos, cargosListos, escribirCargos, faltaCargo, type CargosEscritos } from "./cargos";
+import { sumarSoles, totalCargos } from "@/lib/cotizador/cargos";
 import { CAMPO, Campo, PRINCIPAL, SECUNDARIO, Tarjeta } from "./piezas";
 
 type Item = { ref: string; cantidad: string; precio: string };
@@ -30,6 +32,7 @@ export function FormularioB2B({ origen, duplicar, onListo, onVolver }: { origen:
   // Al duplicar se vuelve al precio de lista de hoy: una rebaja aprobada valía para esa cotización.
   const [items, setItems] = useState<Item[]>(() => (origen?.lineas ?? []).map((l) => ({ ref: l.ref, cantidad: l.cantidad ? String(l.cantidad) : "", precio: editando && l.precio !== l.lista ? String(l.precio) : "" })));
   const [q, setQ] = useState("");
+  const [cargos, setCargos] = useState<CargosEscritos>(() => escribirCargos(origen?.cargos));
   const [nota, setNota] = useState(editando?.solicitudNota ?? "");
   const [guardando, setGuardando] = useState(false);
 
@@ -58,14 +61,15 @@ export function FormularioB2B({ origen, duplicar, onListo, onVolver }: { origen:
     return { i, p, precio, cantidad: pedido ? Number(i.cantidad) || 0 : null, bajo: !!p && precio < p.precio };
   });
   const bajo = lineas.some((l) => l.bajo);
-  const total = lineas.every((l) => Number.isFinite(l.precio)) ? totalB2B(lineas) : 0;
+  const total = lineas.every((l) => Number.isFinite(l.precio)) ? sumarSoles(totalB2B(lineas), pedido ? totalCargos(cargosListos(cargos), 1) : 0) : 0;
   const falta = !cliente.trim() ? "Falta el nombre del cliente."
     : ruc.trim() && !/^\d{11}$/.test(ruc.trim()) ? "El RUC tiene 11 números."
     : pedido && !entrega ? "Falta la fecha de entrega."
     : items.length === 0 ? "Agrega al menos un producto."
     : lineas.some((l) => !l.p) ? "Quita los productos que ya no tienen precio B2B."
     : lineas.some((l) => !(l.precio > 0)) ? "Revisa los precios."
-    : pedido && lineas.some((l) => !Number.isInteger(l.cantidad) || l.cantidad! < 1) ? "Escribe la cantidad de cada producto." : null;
+    : pedido && lineas.some((l) => !Number.isInteger(l.cantidad) || l.cantidad! < 1) ? "Escribe la cantidad de cada producto."
+    : pedido ? faltaCargo(cargos) : null;
 
   const cambiar = (ref: string, x: Partial<Item>) => setItems((xs) => xs.map((i) => (i.ref === ref ? { ...i, ...x } : i)));
   const agregar = (ps: ProductoListaB2B[]) => setItems((xs) => [...xs, ...ps.map((p) => ({ ref: p.ref, cantidad: "", precio: "" }))]);
@@ -75,6 +79,7 @@ export function FormularioB2B({ origen, duplicar, onListo, onVolver }: { origen:
     const r = await guardarCotizacionB2B({
       tipo, cliente, ruc: ruc.trim() || null, contacto: contacto || null, entrega: pedido ? entrega : null, lugar: lugar || null,
       items: items.map((i) => ({ ref: i.ref, cantidad: pedido ? Number(i.cantidad) : null, precio: i.precio.trim() ? num(i.precio) : null })),
+      cargos: pedido ? cargosListos(cargos) : [],
       id: editando?.id ?? null, version: editando?.version, pedirAprobacion: bajo, nota,
     }).catch(() => ({ ok: false as const, error: "No pude guardar. Revisa tu internet y reintenta." }));
     setGuardando(false);
@@ -152,6 +157,7 @@ export function FormularioB2B({ origen, duplicar, onListo, onVolver }: { origen:
               </>
             )}
           </Tarjeta>
+          {pedido && <CamposCargos valor={cargos} onChange={setCargos} conPersonas={false} />}
           {pedido && items.length > 0 && (
             <div className="flex items-baseline justify-between rounded-xl bg-primary p-4 text-white"><span className="text-sm">Total <span className="text-white/75">con IGV incluido</span></span><span className="text-3xl font-bold tabular-nums">{soles(total)}</span></div>
           )}
