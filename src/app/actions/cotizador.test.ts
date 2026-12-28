@@ -233,6 +233,34 @@ describe("beneficio de colaborador", () => {
   });
 });
 
+describe("packaging, delivery y servicio", () => {
+  const cargos = [{ tipo: "delivery", monto: 50, porPersona: false }, { tipo: "packaging", monto: 1, porPersona: true }];
+  it("suman al total sin tocar el precio, el mínimo ni la aprobación; el cliente los ve aparte", async () => {
+    como(FONAVI);
+    expect(await acc.calcularCotizacion({ ...BASE, cargos })).toMatchObject({ calculo: { precio: 30, sugerido: 30, minimo: 26, totalCombo: 450, total: 515, necesitaAprobacion: false } });
+    const c = await crear(FONAVI, { cargos });
+    limpio(c);
+    expect(c).toMatchObject({ estado: "borrador", total: 515, totalCombo: 450, cargos: [{ tipo: "packaging" }, { tipo: "delivery" }] });
+    expect(c.mensaje).toContain("Total: S/ 515.00");
+    for (const x of [c.mensaje, c.mensajeDetallado]) expect(x).toContain("El total también incluye:\n• Packaging: 15 × S/ 1.00 = S/ 15.00\n• Delivery: S/ 50.00");
+    const { documentoCotizacion } = await import("@/lib/cotizador/documento");
+    const f = m.filas.get(c.id) as FilaCotizacion;
+    expect(documentoCotizacion(f).tabla?.filas).toEqual([["Combo por persona", "15", "S/ 30.00", "S/ 450.00"], ["Packaging", "15", "S/ 1.00", "S/ 15.00"], ["Delivery", "", "", "S/ 50.00"]]);
+    expect(documentoCotizacion(f, true).tabla?.filas).toHaveLength(5);
+    for (const formato of ["word", "pdf"]) expect((await descargar(c.id, formato)).status).toBe(200);
+    // Lo que queda de verdad se mide solo con la comida: igual que sin cargos.
+    await acc.cambiarEstadoCotizacion(c.id, 1, "enviar");
+    await acc.aceptarCotizacion(c.id, 2, [{ P1: 15 }, { B1: 15 }, { D1: 15 }]);
+    como(JAHNN);
+    expect(await acc.getCotizacion(c.id)).toMatchObject({ cotizacion: { interno: { resultado: { quedaReal: 207.43 } } } });
+  }, 20000);
+  it("se quitan al volver a guardar, y un monto inválido no pasa", async () => {
+    const c = await crear(FONAVI, { cargos });
+    expect(await crear(FONAVI, { id: c.id, version: 1 })).toMatchObject({ total: 450, cargos: [] });
+    expect(await acc.guardarCotizacion({ ...BASE, cargos: [{ tipo: "delivery", monto: -400, porPersona: false }] })).toMatchObject({ ok: false, error: expect.stringContaining("delivery") });
+  });
+});
+
 describe("cada una en su sede", () => {
   it("Centro no ve, descarga ni toca lo de Fonavi, ni crea en su nombre", async () => {
     const c = await crear(FONAVI);

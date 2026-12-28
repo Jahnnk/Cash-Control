@@ -11,6 +11,8 @@ import { METAS } from "@/lib/precios-sugeridos";
 import { useToast } from "@/components/toast-provider";
 import { Aprobacion, EnvioCliente, RespuestaJahnn } from "./envio";
 import { Linea, PastillaEstado, PRINCIPAL, SECUNDARIO, Tarjeta } from "./piezas";
+import { lineasCargo } from "@/lib/cotizador/cargos";
+import { LineasCargos, NotaMargen } from "./cargos";
 import { Eliminar } from "./eliminar";
 import { avisarResuelta } from "./usar-por-aprobar";
 
@@ -54,6 +56,7 @@ export function DetalleB2B({ cotizacion: c, decide, eliminable, onCambio, onEdit
             </li>
           ))}
         </ul>
+        {c.cargos.length > 0 && <div className="divide-y divide-gray-100 border-t border-gray-100"><LineasCargos lineas={lineasCargo(c.cargos, 1)} /></div>}
         {c.total !== null && <div className="mt-3 flex items-baseline justify-between rounded-xl bg-primary p-4 text-white"><span className="text-sm">Total <span className="text-white/75">con IGV incluido ({c.impuesto})</span></span><span className="text-3xl font-bold tabular-nums">{soles(c.total)}</span></div>}
       </Tarjeta>
 
@@ -80,6 +83,7 @@ export function DetalleB2B({ cotizacion: c, decide, eliminable, onCambio, onEdit
             {c.tipo === "pedido" && <Linea k="Costo del pedido" v={c.interno.costoTotal === null ? "falta un costo" : soles(c.interno.costoTotal)} />}
             {c.tipo === "pedido" && <Linea k={`Margen del pedido (meta ${METAS.margenB2B * 100}%)`} v={pct(c.interno.margenTotal)} fuerte />}
           </div>
+          {c.cargos.length > 0 && <NotaMargen />}
           <details className="mt-2 text-xs text-gray-600"><summary className="cursor-pointer font-medium">Costo y margen de cada producto</summary>
             <ul className="mt-1.5 space-y-0.5">{c.interno.lineas.map((l) => <li key={l.nombre} className="flex justify-between gap-3"><span>{l.nombre}</span><span className="tabular-nums">{l.costo === null ? "sin costo" : `${soles(l.costo)} · ${pct(l.margen)}`}</span></li>)}</ul>
           </details>

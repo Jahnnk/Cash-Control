@@ -12,6 +12,7 @@ import { tasaEn } from "@/lib/tasa-impuesto";
 import {
   accesoB2B, armarLineas, bajoLista, motivoNoExportableB2B, totalB2B, validarB2B, vistaB2B, type EntradaB2B, type TipoB2B, type VistaB2B,
 } from "@/lib/cotizador/b2b";
+import { leerCargos, sumarSoles, totalCargos } from "@/lib/cotizador/cargos";
 import { eliminarFilaB2B, actualizarB2B, crearB2B, leerB2B, leerProductosB2B, listarB2B, productosB2B, type DatosB2B } from "@/lib/cotizador/b2b-sql";
 import { NO_ELIMINA, puedeEliminar, estadoEfectivo, sumarDias, validaHasta, type Estado } from "@/lib/cotizador/reglas";
 import { faltaMigracion, leerAjustes } from "@/lib/cotizador/sql";
@@ -65,12 +66,15 @@ export async function getProductosB2B(): Promise<{ ok: true; productos: Producto
 }
 
 /** Crea o vuelve a guardar. Bajo la lista: Jahnn la guarda aprobada; los demás, solo pidiendo aprobación. */
-export async function guardarCotizacionB2B(e: EntradaB2B & { id?: string | null; version?: number; pedirAprobacion?: boolean; nota?: string | null }): Promise<Una> {
+export async function guardarCotizacionB2B(e: EntradaB2B & { cargos?: unknown; id?: string | null; version?: number; pedirAprobacion?: boolean; nota?: string | null }): Promise<Una> {
   const a = await acceso();
   if (!a) return SIN_ACCESO;
   const hoy = getToday();
   const mal = validarB2B(e, hoy);
   if (mal) return { ok: false, error: mal };
+  // Una lista de precios no tiene total: ahí no hay cargos.
+  const cg = leerCargos(e.tipo === "pedido" ? e.cargos : null, false);
+  if (!cg.ok) return cg;
   try {
     const [productos, { config, tasas }] = await Promise.all([leerProductosB2B(sql), leerAjustes(sql)]);
     const x = armarLineas(e, productos);
@@ -84,7 +88,7 @@ export async function guardarCotizacionB2B(e: EntradaB2B & { id?: string | null;
     const texto = (t: string | null) => (t ?? "").trim() || null;
     const d: DatosB2B = {
       tipo: e.tipo, cliente: e.cliente.trim(), ruc: texto(e.ruc), contacto: texto(e.contacto), entrega: pedido ? e.entrega : null, lugar: texto(e.lugar),
-      lineas: x.lineas, total: pedido ? totalB2B(x.lineas) : null, tasa, costos: x.costos,
+      lineas: x.lineas, total: pedido ? sumarSoles(totalB2B(x.lineas), totalCargos(cg.cargos, 1)) : null, tasa, costos: x.costos, cargos: cg.cargos,
       estado: pedir ? "por_aprobar" : "borrador", aprobada: bajo.length > 0 && a.decide, solicitudNota: pedir ? (e.nota ?? "").trim().slice(0, 300) || null : null,
       emitidaEl: hoy, validaHasta: pedido ? validaHasta(hoy, config.b2b.vigenciaDias, e.entrega!) : sumarDias(hoy, config.b2b.vigenciaDias),
       condiciones: [config.b2b.pago, config.b2b.entrega, config.b2b.condiciones].filter(Boolean), firma: a.firma,

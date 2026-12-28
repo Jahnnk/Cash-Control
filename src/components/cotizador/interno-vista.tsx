@@ -6,7 +6,7 @@ import type { DetalleInterno } from "@/lib/cotizador/vista";
 import { fechaCorta, soles } from "@/lib/cotizador/mensaje";
 import { Linea, rangoSoles } from "./piezas";
 
-export function InternoVista({ interno, personas }: { interno: DetalleInterno; personas: number }) {
+export function InternoVista({ interno, personas, nota }: { interno: DetalleInterno; personas: number; nota?: React.ReactNode }) {
   const r = interno.resultado;
   return (
     <section className="rounded-xl border border-dashed border-primary-200 bg-primary-50/50 p-4">
@@ -20,6 +20,7 @@ export function InternoVista({ interno, personas }: { interno: DetalleInterno; p
           {r.quedaReal !== null && <Linea k="Queda de verdad, con lo elegido" v={`${soles(r.quedaReal)} · ${r.margenReal}%`} fuerte />}
         </div>
       )}
+      {nota}
       <details className="mt-2 text-xs text-gray-600">
         <summary className="cursor-pointer font-medium">Costo de cada producto{interno.viejos.length > 0 ? " y precios de insumos por revisar" : ""}</summary>
         <ul className="mt-1.5 space-y-0.5">

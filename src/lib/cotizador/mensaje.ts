@@ -3,6 +3,7 @@
  * el Word. Aquí solo entran datos públicos (nombres, precio, total): no hay forma de que se cuele un costo.
  */
 
+import type { LineaCargo } from "./cargos";
 import type { Atajo } from "./config";
 
 export type OpcionTexto = { ref: string; nombre: string };
@@ -69,6 +70,9 @@ export function textoParte(parte: { nombre: string; unidades: number; opciones: 
 /** Con otro precio que el del % (lo puso una persona), no se promete un %. */
 export const textoBeneficio = (porcentaje: number | null) => (porcentaje === null ? "Precio especial por ser colaborador de Yayi's" : `${porcentaje}% de descuento por ser colaborador de Yayi's`);
 
+/** «Packaging: 15 × S/ 1.00 = S/ 15.00» o «Delivery: S/ 50.00». */
+export const textoCargo = (l: LineaCargo) => `${l.nombre}: ${l.cantidad === null ? "" : `${l.cantidad} × ${soles(l.unitario)} = `}${soles(l.subtotal)}`;
+
 /** El mensaje para Slack o WhatsApp (los dos ponen en negrita lo que va entre asteriscos). */
 export function mensajeCotizacion(c: {
   precio: number; total: number; lineas: string[]; eligen: boolean; hora: string | null;
@@ -76,6 +80,8 @@ export function mensajeCotizacion(c: {
   beneficio?: { porcentaje: number | null } | null;
   /** Con él, el mensaje dice además cuánto cuesta cada producto. */
   detalle?: { nombre: string; cantidad: number; unitario: number; subtotal: number }[];
+  /** Packaging, delivery y servicio: ya van en el total. */
+  cargos?: LineaCargo[];
 }): string {
   const pedir = c.eligen
     ? c.hora ? "Por favor, confirmar cuántas personas eligen cada opción." : "Por favor, confirmar la hora y cuántas personas eligen cada opción."
@@ -87,6 +93,7 @@ export function mensajeCotizacion(c: {
     "Cada persona recibe:",
     ...c.lineas.map((l) => `• ${l}`),
     ...(c.detalle?.length ? ["", "Precio de cada producto:", ...c.detalle.map((d) => `• ${d.nombre}: ${d.cantidad} × ${soles(d.unitario)} = ${soles(d.subtotal)}`)] : []),
+    ...(c.cargos?.length ? ["", "El total también incluye:", ...c.cargos.map((l) => `• ${textoCargo(l)}`)] : []),
     "",
     pedir,
   ].join("\n");

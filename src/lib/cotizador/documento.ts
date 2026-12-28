@@ -3,7 +3,9 @@
  * nada más: este objeto no tiene costos, margen, precio mínimo ni notas internas. El único descuento que nombra es el de colaborador.
  */
 
+import Decimal from "decimal.js";
 import { impuestoIncluido } from "./calculo";
+import { lineasCargo, type LineaCargo } from "./cargos";
 import { desglosar } from "./desglose";
 import { fechaCorta, soles, textoBeneficio } from "./mensaje";
 import { sedePorId } from "./reglas";
@@ -27,7 +29,11 @@ export type DocumentoCotizacion = {
   condiciones: string[];
 };
 
-export function documentoCotizacion(f: Pick<FilaCotizacion, "numero" | "businessId" | "cliente" | "contacto" | "fechaEvento" | "hora" | "personas" | "partes" | "precio" | "total" | "tasa" | "emitidaEl" | "validaHasta" | "condiciones"> & { interno: Pick<FilaCotizacion["interno"], "colaborador"> }, detallado = false): DocumentoCotizacion {
+/** Las filas de packaging, delivery y servicio en la tabla de cuatro columnas. */
+export const filasCargo = (ls: LineaCargo[]) => ls.map((l) => [l.nombre, l.cantidad === null ? "" : String(l.cantidad), l.cantidad === null ? "" : soles(l.unitario), soles(l.subtotal)]);
+
+export function documentoCotizacion(f: Pick<FilaCotizacion, "numero" | "businessId" | "cliente" | "contacto" | "fechaEvento" | "hora" | "personas" | "partes" | "precio" | "total" | "tasa" | "emitidaEl" | "validaHasta" | "condiciones"> & { interno: Pick<FilaCotizacion["interno"], "colaborador" | "cargos"> }, detallado = false): DocumentoCotizacion {
+  const cargos = filasCargo(lineasCargo(f.interno.cargos, f.personas));
   return {
     numero: f.numero,
     emision: fechaCorta(f.emitidaEl),
@@ -41,9 +47,11 @@ export function documentoCotizacion(f: Pick<FilaCotizacion, "numero" | "business
       ...(f.interno.colaborador ? [["Beneficio", textoBeneficio(f.interno.colaborador.porcentaje)] as [string, string]] : []),
     ],
     combo: f.partes.map((p) => p.texto),
-    tabla: detallado ? {
-      titulo: null, columnas: ["Producto", "Cantidad", "Precio por unidad", "Subtotal"],
-      filas: desglosar(f.partes, f.precio, f.personas).map((l) => [l.nombre, String(l.cantidad), soles(l.unitario), soles(l.subtotal)]),
+    // Con cargos aparte la tabla sale siempre: si no, personas × precio no daría el total y no se vería por qué.
+    tabla: detallado || cargos.length ? {
+      titulo: null, columnas: [detallado ? "Producto" : "Concepto", "Cantidad", "Precio por unidad", "Subtotal"],
+      filas: [...(detallado ? desglosar(f.partes, f.precio, f.personas) : [{ nombre: "Combo por persona", cantidad: f.personas, unitario: f.precio, subtotal: new Decimal(f.precio).times(f.personas).toNumber() }])
+        .map((l) => [l.nombre, String(l.cantidad), soles(l.unitario), soles(l.subtotal)]), ...cargos],
     } : null,
     cifras: [["Personas", String(f.personas)], ["Precio por persona", soles(f.precio)], ["Total", soles(f.total)]],
     impuesto: `IGV incluido (${textoTasa(f.tasa)}): ${soles(impuestoIncluido(f.total, f.tasa))}`,

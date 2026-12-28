@@ -769,6 +769,8 @@ Tablas `vales_consumo` y `vales_caja_pin` (migración
   bajo el mínimo). A Jahnn le sale en Inicio y en el menú de Grupo (`actions/cotizador-aprobaciones.ts`).
   Eliminar: Jahnn, cualquiera; los demás, solo sus borradores. NO borra la fila: la marca con `_eliminada` en `interno` (B2B: en
   `costos`). Toda consulta nueva a esas tablas debe saltarlas.
+  Packaging, delivery y servicio (28-dic-2026, `cargos.ts`, los dos cotizadores): cargos aparte, opcionales, ya sumados en
+  `total`. No tocan el precio por persona, el mínimo, la aprobación ni el margen. Van en `interno.cargos` (B2B: `costos._cargos`).
 - **Cotizador B2B de Atelier (28-dic-2026)**: `/atelier/cotizador` y la pestaña Atelier de `/grupo/cotizador`.
   Pedido con total o lista de precios (`src/lib/cotizador/b2b.ts`, puro y probado). Usa el precio de lista B2B
   (Byte manda; si no, `precios_b2b`); bajar de la lista lo aprueba Jahnn. El administrador no recibe costos.

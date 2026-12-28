@@ -13,6 +13,7 @@ import { soles } from "@/lib/cotizador/mensaje";
 import { useToast } from "@/components/toast-provider";
 import { getToday } from "@/lib/utils";
 import { Avisos, CAMPO, Campo, Linea, PRINCIPAL, rangoSoles, SECUNDARIO, SelectorProductosCarta, Tarjeta } from "./piezas";
+import { CamposCargos, cargosListos, escribirCargos, faltaCargo, LineasCargos, NotaMargen, type CargosEscritos } from "./cargos";
 import { InternoVista } from "./interno-vista";
 
 type Parte = { clave: number; nombre: string; unidades: number; refs: string[] };
@@ -41,6 +42,7 @@ export function FormularioCotizacion({ sede, origen, duplicar, onListo, onVolver
   const [precio, setPrecio] = useState(editando && (editando.colaborador ? editando.colaborador.porcentaje === null : editando.precio !== editando.sugerido) ? String(editando.precio) : "");
   // null = sin beneficio. Al duplicar no se arrastra: es para un caso puntual.
   const [colaborador, setColaborador] = useState<string | null>(editando?.colaborador?.nombre ?? null);
+  const [cargos, setCargos] = useState<CargosEscritos>(() => escribirCargos(origen?.cargos));
   const [nota, setNota] = useState(editando?.solicitudNota ?? "");
   const [calculo, setCalculo] = useState<VistaCalculo | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -62,7 +64,7 @@ export function FormularioCotizacion({ sede, origen, duplicar, onListo, onVolver
   const n = Number(personas);
   const listo = llenas.length > 0 && llenas.every((p) => p.nombre.trim()) && !!fecha && Number.isInteger(n) && n > 0;
   const precioNum = precio.trim() ? Number(precio.replace(",", ".")) : null;
-  const pedido = listo ? JSON.stringify({ fechaEvento: fecha, personas: n, partes: llenas, precio: precioNum, beneficio: colaborador !== null }) : null;
+  const pedido = listo ? JSON.stringify({ fechaEvento: fecha, personas: n, partes: llenas, precio: precioNum, beneficio: colaborador !== null, cargos: cargosListos(cargos) }) : null;
 
   useEffect(() => {
     const mio = ++turno.current;
@@ -83,7 +85,7 @@ export function FormularioCotizacion({ sede, origen, duplicar, onListo, onVolver
   async function guardar(pedirAprobacion: boolean) {
     setGuardando(true);
     const r = await guardarCotizacion({
-      sede: laSede, cliente, contacto: contacto || null, fechaEvento: fecha, hora: hora || null, personas: n, partes: llenas, precio: precioNum, colaborador,
+      sede: laSede, cliente, contacto: contacto || null, fechaEvento: fecha, hora: hora || null, personas: n, partes: llenas, precio: precioNum, colaborador, cargos: cargosListos(cargos),
       id: editando?.id ?? null, version: editando?.version, pedirAprobacion, nota,
     }).catch(() => ({ ok: false as const, error: "No pude guardar. Revisa tu internet y reintenta." }));
     setGuardando(false);
@@ -109,6 +111,7 @@ export function FormularioCotizacion({ sede, origen, duplicar, onListo, onVolver
 
   const mes = fecha ? Number(fecha.slice(5, 7)) : null;
   // La dirección ve si decide por la respuesta del servidor al guardar; aquí solo se muestra el botón que toca.
+  const sinMonto = faltaCargo(cargos);
   const bajo = calculo?.necesitaAprobacion ?? false;
   const visible = pedido ? calculo : null;
   // El precio de partida: el del beneficio si está marcado; si no, el sugerido. Escribir otro lo reemplaza.
@@ -185,6 +188,7 @@ export function FormularioCotizacion({ sede, origen, duplicar, onListo, onVolver
               </div>
             )}
           </Tarjeta>
+          <CamposCargos valor={cargos} onChange={setCargos} conPersonas />
         </div>
 
         <div className="space-y-4 lg:sticky lg:top-6">
@@ -223,6 +227,7 @@ export function FormularioCotizacion({ sede, origen, duplicar, onListo, onVolver
                   <div className="text-3xl font-bold tabular-nums">{soles(visible.precio)}</div>
                   <div className="mt-1 text-sm">Total: <b className="tabular-nums">{soles(visible.total)}</b> <span className="text-white/75">con IGV incluido</span></div>
                 </div>
+                {visible.lineasCargos.length > 0 && <div className="mt-3 divide-y divide-gray-100 rounded-lg border border-gray-200 px-3"><LineasCargos lineas={[{ nombre: "Combo", cantidad: n, unitario: visible.precio, subtotal: visible.totalCombo }, ...visible.lineasCargos]} /></div>}
                 <div className="mt-3 divide-y divide-gray-100">
                   <Linea k="Precio regular" v={rangoSoles(visible.regularMin, visible.regularMax)} />
                   <Linea k="Precio sugerido" v={soles(visible.sugerido)} fuerte />
@@ -236,13 +241,14 @@ export function FormularioCotizacion({ sede, origen, duplicar, onListo, onVolver
               </div>
             )}
           </Tarjeta>
-          {visible && !error && visible.interno && <InternoVista interno={visible.interno} personas={n} />}
+          {visible && !error && visible.interno && <InternoVista interno={visible.interno} personas={n} nota={visible.lineasCargos.length > 0 ? <NotaMargen /> : null} />}
           {visible && !error && (
             <div className="space-y-2">
               {bajo && !visible.interno && <Campo etiqueta={colaborador === null ? "¿Por qué conviene este precio? (la lee Jahnn)" : "¿Para qué ocasión es? (la lee Jahnn)"}><textarea value={nota} maxLength={300} rows={2} onChange={(e) => setNota(e.target.value)} className={CAMPO} /></Campo>}
-              <BotonGuardar bajo={bajo} direccion={!!visible.interno} ocupado={guardando || calculando || !cliente.trim() || colaborador?.trim() === ""} onGuardar={guardar} />
+              <BotonGuardar bajo={bajo} direccion={!!visible.interno} ocupado={guardando || calculando || !cliente.trim() || colaborador?.trim() === "" || !!sinMonto} onGuardar={guardar} />
               {!cliente.trim() && <p className="text-center text-xs text-gray-500">Falta el nombre del cliente.</p>}
               {colaborador?.trim() === "" && <p className="text-center text-xs text-gray-500">Falta el nombre del colaborador.</p>}
+              {sinMonto && <p className="text-center text-xs text-gray-500">{sinMonto}</p>}
             </div>
           )}
         </div>
