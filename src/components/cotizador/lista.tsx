@@ -7,7 +7,9 @@ import { Calculator, ChevronRight, Plus, Settings2 } from "lucide-react";
 import { NOMBRE_ESTADO, type Estado } from "@/lib/cotizador/reglas";
 import { PastillaEstado, PRINCIPAL, SECUNDARIO, Tarjeta } from "./piezas";
 
-export type FilaVisible = { id: string; cliente: string; estado: Estado; linea: string; monto: string; submonto: string };
+export type FilaVisible = { id: string; cliente: string; estado: Estado; linea: string; monto: string; submonto: string;
+  /** Lleva el beneficio de colaborador: se puede filtrar para ver a quién se le dio y cuántas veces. */
+  colaborador?: boolean };
 
 export function ListaCotizaciones({ titulo, ayuda, filas, error, abriendo, onAbrir, onNueva, onConfig }: {
   titulo: string; ayuda: string;
@@ -18,11 +20,12 @@ export function ListaCotizaciones({ titulo, ayuda, filas, error, abriendo, onAbr
   /** Solo Jahnn. */
   onConfig?: () => void;
 }) {
-  const [filtro, setFiltro] = useState<Estado | "todas">("todas");
+  const [filtro, setFiltro] = useState<Estado | "todas" | "colaboradores">("todas");
   const todas = filas ?? [];
   const cuenta = (e: Estado) => todas.filter((f) => f.estado === e).length;
   const estados = (Object.keys(NOMBRE_ESTADO) as Estado[]).filter((e) => cuenta(e) > 0);
-  const vistas = filtro === "todas" ? todas : todas.filter((f) => f.estado === filtro);
+  const deColaborador = todas.filter((f) => f.colaborador);
+  const vistas = filtro === "todas" ? todas : filtro === "colaboradores" ? deColaborador : todas.filter((f) => f.estado === filtro);
   return (
     <div className="mx-auto max-w-4xl space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -43,11 +46,11 @@ export function ListaCotizaciones({ titulo, ayuda, filas, error, abriendo, onAbr
         : todas.length === 0 && <Tarjeta><p className="py-6 text-center text-sm text-gray-500">Todavía no hay cotizaciones.</p></Tarjeta>}
       {!error && todas.length > 0 && (
         <>
-          {estados.length > 1 && (
+          {(estados.length > 1 || deColaborador.length > 0) && (
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar por estado">
-              {(["todas", ...estados] as const).map((e) => (
+              {(["todas", ...estados, ...(deColaborador.length > 0 ? ["colaboradores" as const] : [])] as const).map((e) => (
                 <button key={e} type="button" aria-pressed={filtro === e} onClick={() => setFiltro(e)} className={`rounded-full border px-3 py-1.5 text-xs font-medium ${filtro === e ? "border-primary bg-primary text-white" : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"}`}>
-                  {e === "todas" ? `Todas (${todas.length})` : `${NOMBRE_ESTADO[e]} (${cuenta(e)})`}
+                  {e === "todas" ? `Todas (${todas.length})` : e === "colaboradores" ? `Colaboradores (${deColaborador.length})` : `${NOMBRE_ESTADO[e]} (${cuenta(e)})`}
                 </button>
               ))}
             </div>

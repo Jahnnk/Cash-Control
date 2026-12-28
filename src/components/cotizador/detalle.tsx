@@ -45,7 +45,7 @@ export function DetalleCotizacion({ cotizacion: c, decide, onCambio, onEditar, o
       </div>
 
       {c.estado === "por_aprobar" && (
-        <Aprobacion pide={`Pide ${soles(c.precio)} por persona${c.minimo !== null ? `; el mínimo es ${soles(c.minimo)}` : "; falta el costo de un producto"}.`} nota={c.solicitudNota} autor={c.creadoPor}
+        <Aprobacion pide={`Pide ${c.colaborador ? `el beneficio de colaborador (${c.colaborador.porcentaje}%) para ${c.colaborador.nombre}: ` : ""}${soles(c.precio)} por persona${c.minimo !== null ? `; el mínimo es ${soles(c.minimo)}` : "; falta el costo de un producto"}.`} nota={c.solicitudNota} autor={c.creadoPor}
           decide={decide} ocupado={!!ocupado} boton={`Aprobar ${soles(c.precio)}`} onResolver={(si, r) => void hacer("aprobar", () => resolverAprobacion(c.id, c.version, si, r), si ? "Aprobada" : "Devuelta sin aprobar")} />
       )}
       {c.aprobacion && c.estado !== "por_aprobar" && <RespuestaJahnn aprobacion={c.aprobacion} nota={c.respuestaNota} />}
@@ -91,6 +91,7 @@ export function DetalleCotizacion({ cotizacion: c, decide, onCambio, onEditar, o
               <Linea k="Precio sugerido" v={soles(c.sugerido)} />
               <Linea k="Precio mínimo" v={c.minimo === null ? "sin calcular" : soles(c.minimo)} />
               <Linea k="Descuento" v={c.descuentoTexto} />
+              {c.colaborador && <Linea k="Colaborador" v={c.colaborador.nombre} />}
             </div>
             <div className="mt-3"><Avisos avisos={c.avisos} /></div>
           </Tarjeta>

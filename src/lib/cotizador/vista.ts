@@ -20,7 +20,11 @@ export type InternoGuardado = {
   costos: Record<string, number | null>;
   resultado: Interno | null;
   viejos: InsumoViejo[];
+  /** Beneficio de colaborador (28-dic-2026). Va aquí para no cambiar la tabla; NO es secreto: la vista lo entrega a todos. */
+  colaborador?: Colaborador | null;
 };
+/** A quién se le dio y con qué % (congelado al guardar). */
+export type Colaborador = { nombre: string; porcentaje: number };
 
 export type FilaCotizacion = {
   id: string; numero: string; businessId: number; cliente: string; contacto: string | null; fechaEvento: string; hora: string | null;
@@ -49,14 +53,16 @@ export type VistaCotizacion = {
   /** El mismo mensaje con el precio de cada producto, para quien lo pida. */
   mensajeDetallado: string | null;
   noExportable: string | null;
+  colaborador: Colaborador | null;
   version: number; creadoPor: string;
   interno?: DetalleInterno;
 };
 
 export function vistaCotizacion(f: FilaCotizacion, hoy: string, verCostos: boolean): VistaCotizacion {
   const sede = sedePorId(f.businessId)!;
-  const noExportable = motivoNoExportable({ estado: f.estado, precio: f.precio, minimo: f.minimo, aprobada: f.aprobacion === "aprobada", validaHasta: f.validaHasta }, hoy);
-  const texto = { precio: f.precio, total: f.total, lineas: f.partes.map((p) => p.texto), eligen: f.partes.some((p) => p.opciones.length > 1), hora: f.hora };
+  const col = f.interno.colaborador ? { nombre: f.interno.colaborador.nombre, porcentaje: f.interno.colaborador.porcentaje } : null;
+  const noExportable = motivoNoExportable({ estado: f.estado, precio: f.precio, minimo: f.minimo, aprobada: f.aprobacion === "aprobada", colaborador: !!col, validaHasta: f.validaHasta }, hoy);
+  const texto = { precio: f.precio, total: f.total, lineas: f.partes.map((p) => p.texto), eligen: f.partes.some((p) => p.opciones.length > 1), hora: f.hora, beneficio: col?.porcentaje };
   const v: VistaCotizacion = {
     id: f.id, numero: f.numero, sede: sede.code, sedeNombre: sede.nombre, cliente: f.cliente, contacto: f.contacto,
     fechaEvento: f.fechaEvento, hora: f.hora, personas: f.personas,
@@ -68,7 +74,7 @@ export function vistaCotizacion(f: FilaCotizacion, hoy: string, verCostos: boole
     cocina: f.elecciones ? listaCocina(f.partes, f.elecciones).map((l) => ({ nombre: l.nombre, cantidad: l.cantidad })) : null,
     mensaje: noExportable ? null : mensajeCotizacion(texto),
     mensajeDetallado: noExportable ? null : mensajeCotizacion({ ...texto, detalle: desglosar(f.partes, f.precio, f.personas) }),
-    noExportable, version: f.version, creadoPor: f.creadoPor,
+    noExportable, colaborador: col, version: f.version, creadoPor: f.creadoPor,
   };
   if (!verCostos) return v;
   const real = f.elecciones ? quedaReal(f.partes, f.elecciones, f.interno.costos, f.total, f.tasa) : null;
@@ -81,10 +87,13 @@ export function vistaCotizacion(f: FilaCotizacion, hoy: string, verCostos: boole
   return v;
 }
 
+/** «20% por colaborador», o el texto de siempre. */
+export const textoDescuentoDe = (r: Resultado, c: Colaborador | null | undefined) => (c ? `${c.porcentaje}% por colaborador` : textoDescuento(r));
+
 export type VistaCalculo = {
   combinaciones: number; regularMin: number; regularMax: number; sugerido: number; minimo: number | null; precio: number; total: number;
   descuentoTexto: string; avisos: string[];
-  /** El precio escrito está por debajo del mínimo, o no hay mínimo porque falta un costo. */
+  /** El precio está por debajo del mínimo, falta un costo, o lleva el beneficio de colaborador. */
   necesitaAprobacion: boolean;
   interno?: DetalleInterno;
 };
@@ -92,8 +101,8 @@ export type VistaCalculo = {
 export function vistaCalculo(r: Resultado, avisos: string[], interno: InternoGuardado, nombres: Map<string, string>, verCostos: boolean): VistaCalculo {
   const v: VistaCalculo = {
     combinaciones: r.combinaciones, regularMin: r.regularMin, regularMax: r.regularMax, sugerido: r.sugerido, minimo: r.minimo,
-    precio: r.precio, total: r.total, descuentoTexto: textoDescuento(r), avisos,
-    necesitaAprobacion: r.minimo === null || r.precio < r.minimo,
+    precio: r.precio, total: r.total, descuentoTexto: textoDescuentoDe(r, interno.colaborador), avisos,
+    necesitaAprobacion: !!interno.colaborador || r.minimo === null || r.precio < r.minimo,
   };
   if (!verCostos) return v;
   v.interno = {

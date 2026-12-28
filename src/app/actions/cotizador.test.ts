@@ -167,6 +167,57 @@ describe("precio por debajo del mínimo", () => {
   });
 });
 
+describe("beneficio de colaborador", () => {
+  const COL = { colaborador: " Ana Prueba " };
+  it("20% exacto sobre el regular, sin sumarse al de grupo ni hacer caso al precio escrito", async () => {
+    como(FONAVI);
+    const r = await acc.calcularCotizacion({ ...BASE, precio: 5, beneficio: true });
+    limpio(r);
+    expect(r).toMatchObject({ calculo: { precio: 26.4, total: 396, sugerido: 30, descuentoTexto: "20% por colaborador", necesitaAprobacion: true } });
+  });
+  it("siempre lo aprueba Jahnn, aunque respete el mínimo (26.40 contra 26)", async () => {
+    como(FONAVI);
+    expect(await acc.guardarCotizacion({ ...BASE, ...COL })).toMatchObject({ ok: false, error: expect.stringContaining("Pedir aprobación") });
+    const c = await crear(FONAVI, { ...COL, pedirAprobacion: true, nota: "cumpleaños" });
+    limpio(c);
+    expect(c).toMatchObject({ estado: "por_aprobar", precio: 26.4, mensaje: null, colaborador: { nombre: "Ana Prueba", porcentaje: 20 } });
+    expect((await descargar(c.id, "word")).status).toBe(409);
+    como(KELLY);
+    expect(await acc.resolverAprobacion(c.id, 1, true, null)).toMatchObject({ ok: false });
+    expect(await crear(KELLY, { ...COL, pedirAprobacion: true })).toMatchObject({ estado: "por_aprobar" });
+    como(JAHNN);
+    const si = await acc.resolverAprobacion(c.id, 1, true, null);
+    if (!si.ok) throw new Error(si.error);
+    // El cliente ve el beneficio; el nombre del colaborador es interno.
+    expect(si.cotizacion.mensaje).toContain("Incluye 20% de descuento por ser colaborador de Yayi's.");
+    expect(si.cotizacion.mensaje).not.toContain("Ana Prueba");
+    const { documentoCotizacion } = await import("@/lib/cotizador/documento");
+    const doc = JSON.stringify(documentoCotizacion(m.filas.get(c.id) as FilaCotizacion, true));
+    expect(doc).toContain("20% de descuento"); expect(doc).not.toContain("Ana Prueba"); limpio(doc);
+    como(FONAVI);
+    expect((await descargar(c.id, "word")).status).toBe(200);
+  });
+  it("si Jahnn no lo aprueba no sale, aunque respete el mínimo", async () => {
+    const c = await crear(FONAVI, { ...COL, pedirAprobacion: true });
+    como(JAHNN);
+    await acc.resolverAprobacion(c.id, 1, false, null);
+    expect((await descargar(c.id, "word")).status).toBe(409);
+    expect(await acc.cambiarEstadoCotizacion(c.id, 2, "enviar")).toMatchObject({ ok: false });
+  });
+  it("Jahnn lo guarda directo; quitarlo devuelve el precio de grupo; sin nombre no se guarda", async () => {
+    const c = await crear(JAHNN, COL);
+    expect(c).toMatchObject({ estado: "borrador", aprobacion: "aprobada", precio: 26.4 });
+    expect(await crear(JAHNN, { id: c.id, version: 1 })).toMatchObject({ precio: 30, colaborador: null, aprobacion: null });
+    expect(await acc.guardarCotizacion({ ...BASE, colaborador: "  " })).toMatchObject({ ok: false, error: expect.stringContaining("nombre") });
+  });
+  it("si el precio de grupo ya es igual o mejor, lo dice", async () => {
+    const { precioColaborador } = await import("@/lib/cotizador/calculo");
+    expect(precioColaborador({ regularMin: 41, sugerido: 37 }, 20)).toBe(32.8);
+    expect(precioColaborador({ regularMin: 30, sugerido: 24 }, 20)).toBeNull();
+    expect(precioColaborador({ regularMin: 30, sugerido: 27 }, 0)).toBeNull();
+  });
+});
+
 describe("cada una en su sede", () => {
   it("Centro no ve, descarga ni toca lo de Fonavi, ni crea en su nombre", async () => {
     const c = await crear(FONAVI);

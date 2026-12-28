@@ -13,7 +13,7 @@ import { neon } from "@neondatabase/serverless";
 import { getSessionRole } from "@/lib/session-access";
 import { getToday } from "@/lib/utils";
 import { tasaEn, validarTasa, type TasaImpuesto } from "@/lib/tasa-impuesto";
-import { calcular, textoDescuento, validarElecciones, type Elecciones, type Resultado } from "@/lib/cotizador/calculo";
+import { calcular, precioColaborador, validarElecciones, type Elecciones, type Resultado } from "@/lib/cotizador/calculo";
 import { limpiarConfig, validarConfig, type ConfigCotizador } from "@/lib/cotizador/config";
 import { textoParte } from "@/lib/cotizador/mensaje";
 import {
@@ -24,7 +24,7 @@ import {
   actualizarCotizacion, crearCotizacion, faltaMigracion, insumosViejos, leerAjustes, leerCotizacion, leerProductos, listarCotizaciones, productosParaCalcular,
   type DatosGuardar, type ProductoCotizador,
 } from "@/lib/cotizador/sql";
-import { avisosPublicos, vistaCalculo, vistaCotizacion, type InternoGuardado, type PartePublica, type VistaCalculo, type VistaCotizacion } from "@/lib/cotizador/vista";
+import { avisosPublicos, textoDescuentoDe, vistaCalculo, vistaCotizacion, type InternoGuardado, type PartePublica, type VistaCalculo, type VistaCotizacion } from "@/lib/cotizador/vista";
 
 const sql = neon(process.env.DATABASE_URL!);
 
@@ -49,7 +49,7 @@ function sedesDe(a: Acceso, sede: string | null): number[] {
   return s && a.sedes.includes(s.id) ? [s.id] : [];
 }
 
-export type FilaLista = { id: string; numero: string; sede: string; cliente: string; fechaEvento: string; personas: number; precio: number; total: number; estado: Estado; noAprobada: boolean };
+export type FilaLista = { id: string; numero: string; sede: string; cliente: string; fechaEvento: string; personas: number; precio: number; total: number; estado: Estado; noAprobada: boolean; colaborador: string | null };
 
 export async function listarCotizador(sede: string | null): Promise<{ ok: true; filas: FilaLista[]; verCostos: boolean; decide: boolean } | Falla> {
   const a = await acceso();
@@ -59,7 +59,7 @@ export async function listarCotizador(sede: string | null): Promise<{ ok: true; 
     const hoy = getToday();
     const filas = (await listarCotizaciones(sql, sedes)).map((f): FilaLista => ({
       id: f.id, numero: f.numero, sede: sedePorId(f.businessId)?.nombre ?? "", cliente: f.cliente, fechaEvento: f.fechaEvento, personas: f.personas,
-      precio: f.precio, total: f.total, estado: estadoEfectivo(f, hoy), noAprobada: f.estado === "borrador" && f.aprobacion === "no_aprobada",
+      precio: f.precio, total: f.total, estado: estadoEfectivo(f, hoy), colaborador: f.colaborador ?? null, noAprobada: f.estado === "borrador" && f.aprobacion === "no_aprobada",
     }));
     return { ok: true, filas, verCostos: a.verCostos, decide: a.decide };
   } catch (e) {
@@ -71,7 +71,7 @@ export type ProductoLista = { ref: string; nombre: string; seccion: string; prec
 export type Plantilla = { id: string; nombre: string; partes: EntradaCotizacion["partes"]; propia: boolean };
 
 /** Lo que necesita el formulario: productos con su precio de carta, atajos y plantillas. Sin costos para nadie. */
-export async function getFormularioCotizador(): Promise<{ ok: true; productos: ProductoLista[]; atajos: { nombre: string; refs: string[] }[]; plantillas: Plantilla[] } | Falla> {
+export async function getFormularioCotizador(): Promise<{ ok: true; productos: ProductoLista[]; atajos: { nombre: string; refs: string[] }[]; plantillas: Plantilla[]; descuentoColaborador: number } | Falla> {
   const a = await acceso();
   if (!a) return SIN_ACCESO;
   try {
@@ -82,7 +82,7 @@ export async function getFormularioCotizador(): Promise<{ ok: true; productos: P
     ]);
     if (productos.length === 0) return { ok: false, error: "No pude leer la carta. Reintenta en un momento." };
     return {
-      ok: true,
+      ok: true, descuentoColaborador: config.descuentoColaborador,
       productos: productos.map((p) => ({ ref: p.ref, nombre: p.nombre, seccion: p.seccion, precio: p.precio, temporada: p.temporada })),
       atajos: config.atajos.map((x) => ({ nombre: x.nombre, refs: x.refs })),
       plantillas: plantillas.map((p) => ({ id: p.id, nombre: p.nombre, partes: p.partes, propia: a.verCostos || p.businessId !== null })),
@@ -94,8 +94,8 @@ export async function getFormularioCotizador(): Promise<{ ok: true; productos: P
 
 type Armado = { r: Resultado; partes: PartePublica[]; interno: InternoGuardado; avisos: string[]; nombres: Map<string, string>; tasa: number; config: ConfigCotizador };
 
-/** El cálculo completo con los datos del servidor. */
-async function armar(e: Pick<EntradaCotizacion, "fechaEvento" | "personas" | "partes">, precio: number | null, productos: ProductoCotizador[], hoy: string): Promise<{ ok: true; d: Armado } | Falla> {
+/** El cálculo completo con los datos del servidor. Con `colaborador` (su nombre) el precio es el del beneficio: el escrito no cuenta. */
+async function armar(e: Pick<EntradaCotizacion, "fechaEvento" | "personas" | "partes">, precio: number | null, productos: ProductoCotizador[], hoy: string, colaborador: string | null): Promise<{ ok: true; d: Armado } | Falla> {
   const { config, tasas } = await leerAjustes(sql);
   const tasa = tasaEn(tasas, e.fechaEvento);
   if (tasa === null) return { ok: false, error: "No hay una tasa de impuesto cargada para esa fecha." };
@@ -107,14 +107,20 @@ async function armar(e: Pick<EntradaCotizacion, "fechaEvento" | "personas" | "pa
     usados.set(ref, p);
   }
   const partesCalculo = e.partes.map((p) => ({ nombre: p.nombre.trim(), unidades: p.unidades, opciones: p.refs.map((ref) => usados.get(ref)!) }));
-  const r = calcular({ partes: partesCalculo, personas: e.personas, tasa, tramos: config.tramos, margenMinimo: config.margenMinimo, precio });
+  const cuenta = (p: number | null) => calcular({ partes: partesCalculo, personas: e.personas, tasa, tramos: config.tramos, margenMinimo: config.margenMinimo, precio: p });
+  let r = cuenta(colaborador === null ? precio : null);
+  if (colaborador !== null) {
+    const p = precioColaborador(r, config.descuentoColaborador);
+    if (p === null) return { ok: false, error: "El precio de grupo ya es igual o mejor que el de colaborador. Quita el beneficio para continuar." };
+    r = cuenta(p);
+  }
   const viejos = insumosViejos([...usados.values()], hoy);
   return {
     ok: true,
     d: {
       r, tasa, config,
       partes: partesCalculo.map((p) => ({ nombre: p.nombre, unidades: p.unidades, texto: textoParte(p, config.atajos), opciones: p.opciones.map((o) => ({ ref: o.ref, nombre: o.nombre, precio: o.precio })) })),
-      interno: { margenMinimo: config.margenMinimo, costos: Object.fromEntries([...usados].map(([ref, p]) => [ref, p.costo])), resultado: r.interno, viejos },
+      interno: { margenMinimo: config.margenMinimo, costos: Object.fromEntries([...usados].map(([ref, p]) => [ref, p.costo])), resultado: r.interno, viejos, ...(colaborador !== null ? { colaborador: { nombre: colaborador, porcentaje: config.descuentoColaborador } } : {}) },
       // La carta guarda un solo precio por producto (el de hoy): para un evento futuro se avisa.
       avisos: avisosPublicos(r, { preciosDeHoy: e.fechaEvento > hoy, hayViejos: viejos.length > 0 }),
       nombres: new Map([...usados].map(([ref, p]) => [ref, p.nombre])),
@@ -127,7 +133,7 @@ const precioEscrito = (p: number | null | undefined): number | null | "malo" => 
   return Number.isFinite(p) && p > 0 && p < 10000 ? Math.round(p * 100) / 100 : "malo";
 };
 
-export async function calcularCotizacion(e: Pick<EntradaCotizacion, "fechaEvento" | "personas" | "partes"> & { precio: number | null }): Promise<{ ok: true; calculo: VistaCalculo } | Falla> {
+export async function calcularCotizacion(e: Pick<EntradaCotizacion, "fechaEvento" | "personas" | "partes"> & { precio: number | null; beneficio?: boolean }): Promise<{ ok: true; calculo: VistaCalculo } | Falla> {
   const a = await acceso();
   if (!a) return SIN_ACCESO;
   const hoy = getToday();
@@ -136,7 +142,7 @@ export async function calcularCotizacion(e: Pick<EntradaCotizacion, "fechaEvento
   const precio = precioEscrito(e.precio);
   if (precio === "malo") return { ok: false, error: "Escribe un precio mayor a cero." };
   try {
-    const x = await armar(e, precio, await productosParaCalcular(sql), hoy);
+    const x = await armar(e, precio, await productosParaCalcular(sql), hoy, e.beneficio === true ? "" : null);
     if (!x.ok) return x;
     return { ok: true, calculo: vistaCalculo(x.d.r, x.d.avisos, x.d.interno, x.d.nombres, a.verCostos) };
   } catch (err) {
@@ -144,9 +150,11 @@ export async function calcularCotizacion(e: Pick<EntradaCotizacion, "fechaEvento
   }
 }
 
-/** Crea o vuelve a guardar (borrador o por aprobar). Bajo el mínimo: Jahnn la guarda aprobada; los demás solo pidiendo aprobación. */
+/** Crea o vuelve a guardar (borrador o por aprobar). Bajo el mínimo o con beneficio de colaborador: Jahnn la guarda aprobada; los demás solo pidiendo aprobación. */
 export async function guardarCotizacion(e: EntradaCotizacion & {
   precio: number | null; id?: string | null; version?: number; pedirAprobacion?: boolean; nota?: string | null;
+  /** Nombre del colaborador que recibe el beneficio; null o ausente = precio normal. */
+  colaborador?: string | null;
 }): Promise<{ ok: true; cotizacion: VistaCotizacion } | Falla> {
   const a = await acceso();
   const [sede] = a ? sedesDe(a, String(e?.sede ?? "-")) : [];
@@ -156,18 +164,21 @@ export async function guardarCotizacion(e: EntradaCotizacion & {
   if (mal) return { ok: false, error: mal };
   const precio = precioEscrito(e.precio);
   if (precio === "malo") return { ok: false, error: "Escribe un precio mayor a cero." };
+  const colaborador = typeof e.colaborador === "string" ? e.colaborador.trim() : null;
+  if (colaborador !== null && (!colaborador || colaborador.length > 100)) return { ok: false, error: "Escribe el nombre del colaborador." };
   try {
-    const x = await armar(e, precio, await leerProductos(sql), hoy);
+    const x = await armar(e, precio, await leerProductos(sql), hoy, colaborador);
     if (!x.ok) return x;
     const { r, tasa, config } = x.d;
-    const cumple = precioAutorizado({ precio: r.precio, minimo: r.minimo, aprobada: false });
+    const cumple = precioAutorizado({ precio: r.precio, minimo: r.minimo, aprobada: false, colaborador: colaborador !== null });
     if (!cumple && !a.decide && !e.pedirAprobacion) {
+      if (colaborador !== null) return { ok: false, error: "El beneficio de colaborador lo aprueba Jahnn: usa «Pedir aprobación»." };
       return { ok: false, error: r.minimo === null ? "Falta el costo de un producto: usa «Pedir aprobación»." : `El precio mínimo es S/ ${r.minimo.toFixed(2)}. Para bajar más, usa «Pedir aprobación».` };
     }
     const nota = (e.nota ?? "").trim().slice(0, 300) || null;
     const d: DatosGuardar = {
       businessId: sede, cliente: e.cliente.trim(), contacto: (e.contacto ?? "").trim() || null, fechaEvento: e.fechaEvento, hora: e.hora || null, personas: e.personas,
-      partes: x.d.partes, regularMin: r.regularMin, regularMax: r.regularMax, descuentoMax: r.descuentoMax, descuentoTexto: textoDescuento(r),
+      partes: x.d.partes, regularMin: r.regularMin, regularMax: r.regularMax, descuentoMax: r.descuentoMax, descuentoTexto: textoDescuentoDe(r, x.d.interno.colaborador),
       sugerido: r.sugerido, minimo: r.minimo, precio: r.precio, total: r.total, tasa, avisos: x.d.avisos, interno: x.d.interno,
       estado: cumple || a.decide ? "borrador" : "por_aprobar", aprobada: !cumple && a.decide, solicitudNota: cumple || a.decide ? null : nota,
       emitidaEl: hoy, validaHasta: validaHasta(hoy, config.vigenciaDias, e.fechaEvento),
@@ -212,7 +223,7 @@ export async function cambiarEstadoCotizacion(id: string, version: number, accio
     const paso = accion === "enviar" ? { de: ["borrador"], a: "enviada" } : accion === "rechazar" ? { de: ["enviada"], a: "rechazada" } : accion === "deshacer" ? { de: ["aceptada", "rechazada"], a: "enviada" } : null;
     if (!paso || !paso.de.includes(f.estado)) return { ok: false, error: "Esa cotización ya cambió de estado. Vuelve a abrirla." };
     if (accion === "enviar") {
-      const no = motivoNoExportable({ estado: f.estado, precio: f.precio, minimo: f.minimo, aprobada: f.aprobacion === "aprobada", validaHasta: f.validaHasta }, hoy);
+      const no = motivoNoExportable({ estado: f.estado, precio: f.precio, minimo: f.minimo, aprobada: f.aprobacion === "aprobada", colaborador: !!f.interno.colaborador, validaHasta: f.validaHasta }, hoy);
       if (no) return { ok: false, error: no };
     }
     const r = (await sql`UPDATE cotizaciones SET estado = ${paso.a}, version = version + 1, actualizado_por = ${a.firma}, actualizado_en = now()
@@ -251,7 +262,7 @@ export async function aceptarCotizacion(id: string, version: number, elecciones:
 /** Solo Jahnn. La versión ata la aprobación al precio que él vio en pantalla. */
 export async function resolverAprobacion(id: string, version: number, aprobar: boolean, nota: string | null): Promise<{ ok: true; cotizacion: VistaCotizacion } | Falla> {
   const a = await acceso();
-  if (!a?.decide) return { ok: false, error: "Solo Jahnn aprueba precios por debajo del mínimo." };
+  if (!a?.decide) return { ok: false, error: "Solo Jahnn aprueba precios por debajo del mínimo y beneficios de colaborador." };
   try {
     if (!(await leerCotizacion(sql, String(id), a.sedes))) return NO_EXISTE;
     const r = (await sql`UPDATE cotizaciones SET estado = 'borrador', aprobacion = ${aprobar === true ? "aprobada" : "no_aprobada"}, respuesta_nota = ${(nota ?? "").trim().slice(0, 300) || null}::text,

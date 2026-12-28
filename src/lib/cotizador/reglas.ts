@@ -56,13 +56,16 @@ export function validaHasta(emision: string, dias: number, evento: string): stri
   return v < evento ? v : evento;
 }
 
-/** ¿El precio respeta el mínimo, o Jahnn lo aprobó? Sin mínimo (falta un costo) hace falta su aprobación. */
-export const precioAutorizado = (c: { precio: number; minimo: number | null; aprobada: boolean }) =>
-  c.aprobada || (c.minimo !== null && c.precio >= c.minimo);
+/**
+ * ¿El precio respeta el mínimo, o Jahnn lo aprobó? Sin mínimo (falta un costo) hace falta su aprobación, y el beneficio de
+ * colaborador la necesita siempre, aunque respete el mínimo.
+ */
+export const precioAutorizado = (c: { precio: number; minimo: number | null; aprobada: boolean; colaborador: boolean }) =>
+  c.aprobada || (!c.colaborador && c.minimo !== null && c.precio >= c.minimo);
 
 /** Mensaje, Word y PDF: nunca con un precio sin autorizar. Un borrador viejo se vuelve a guardar para tomar precios de hoy. */
-export function motivoNoExportable(c: { estado: EstadoGuardado; precio: number; minimo: number | null; aprobada: boolean; validaHasta: string }, hoy: string): string | null {
-  return motivoPorEstado({ ...c, autorizado: precioAutorizado(c), sinAutorizar: "El precio está por debajo del mínimo y no está aprobado." }, hoy);
+export function motivoNoExportable(c: { estado: EstadoGuardado; precio: number; minimo: number | null; aprobada: boolean; colaborador: boolean; validaHasta: string }, hoy: string): string | null {
+  return motivoPorEstado({ ...c, autorizado: precioAutorizado(c), sinAutorizar: c.colaborador ? "El beneficio de colaborador no está aprobado." : "El precio está por debajo del mínimo y no está aprobado." }, hoy);
 }
 
 /** La parte común a las cotizaciones de grupos y a las B2B de Atelier. */

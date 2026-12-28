@@ -54,7 +54,7 @@ describe("reglas", () => {
     expect(estadoEfectivo({ estado: "aceptada", validaHasta: "2026-12-28" }, "2026-12-29")).toBe("aceptada");
   });
   it("no se exporta por aprobar ni bajo el mínimo sin aprobar", () => {
-    const c = { estado: "borrador" as const, precio: 25, minimo: 27, aprobada: false, validaHasta: "2027-01-01" };
+    const c = { estado: "borrador" as const, precio: 25, minimo: 27, aprobada: false, colaborador: false, validaHasta: "2027-01-01" };
     expect(motivoNoExportable(c, "2026-12-27")).toMatch(/debajo del mínimo/);
     expect(motivoNoExportable({ ...c, estado: "por_aprobar" }, "2026-12-27")).toMatch(/por aprobar/);
     expect(motivoNoExportable({ ...c, minimo: null }, "2026-12-27")).toBeTruthy();

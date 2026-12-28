@@ -38,7 +38,9 @@ export function FormularioCotizacion({ sede, origen, duplicar, onListo, onVolver
   const [hora, setHora] = useState(origen?.hora ?? "");
   const [personas, setPersonas] = useState(origen ? String(origen.personas) : "");
   const [partes, setPartes] = useState<Parte[]>(() => origen ? origen.partes.map((p) => parte(p.nombre, p.unidades, p.opciones.map((o) => o.ref))) : [parte("Principal"), parte("Bebida"), parte("Postre")]);
-  const [precio, setPrecio] = useState(editando && editando.precio !== editando.sugerido ? String(editando.precio) : "");
+  const [precio, setPrecio] = useState(editando && !editando.colaborador && editando.precio !== editando.sugerido ? String(editando.precio) : "");
+  // null = sin beneficio. Al duplicar no se arrastra: es para un caso puntual.
+  const [colaborador, setColaborador] = useState<string | null>(editando?.colaborador?.nombre ?? null);
   const [nota, setNota] = useState(editando?.solicitudNota ?? "");
   const [calculo, setCalculo] = useState<VistaCalculo | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -60,7 +62,7 @@ export function FormularioCotizacion({ sede, origen, duplicar, onListo, onVolver
   const n = Number(personas);
   const listo = llenas.length > 0 && llenas.every((p) => p.nombre.trim()) && !!fecha && Number.isInteger(n) && n > 0;
   const precioNum = precio.trim() ? Number(precio.replace(",", ".")) : null;
-  const pedido = listo ? JSON.stringify({ fechaEvento: fecha, personas: n, partes: llenas, precio: precioNum }) : null;
+  const pedido = listo ? JSON.stringify({ fechaEvento: fecha, personas: n, partes: llenas, precio: colaborador === null ? precioNum : null, beneficio: colaborador !== null }) : null;
 
   useEffect(() => {
     const mio = ++turno.current;
@@ -81,7 +83,7 @@ export function FormularioCotizacion({ sede, origen, duplicar, onListo, onVolver
   async function guardar(pedirAprobacion: boolean) {
     setGuardando(true);
     const r = await guardarCotizacion({
-      sede: laSede, cliente, contacto: contacto || null, fechaEvento: fecha, hora: hora || null, personas: n, partes: llenas, precio: precioNum,
+      sede: laSede, cliente, contacto: contacto || null, fechaEvento: fecha, hora: hora || null, personas: n, partes: llenas, precio: colaborador === null ? precioNum : null, colaborador,
       id: editando?.id ?? null, version: editando?.version, pedirAprobacion, nota,
     }).catch(() => ({ ok: false as const, error: "No pude guardar. Revisa tu internet y reintenta." }));
     setGuardando(false);
@@ -185,6 +187,15 @@ export function FormularioCotizacion({ sede, origen, duplicar, onListo, onVolver
 
         <div className="space-y-4 lg:sticky lg:top-6">
           <Tarjeta titulo="El precio" accion={calculando ? <Loader2 className="h-4 w-4 animate-spin text-gray-400" /> : undefined}>
+            {base?.ok && (
+              <div className="mb-3 rounded-lg border border-gray-200 p-3">
+                <label className="flex cursor-pointer items-start gap-2.5 text-sm text-gray-900">
+                  <input type="checkbox" checked={colaborador !== null} onChange={(e) => setColaborador(e.target.checked ? "" : null)} className="mt-0.5 h-4 w-4 accent-primary" />
+                  <span><b className="font-semibold">Beneficio de colaborador ({base.descuentoColaborador}%)</b><span className="block text-xs text-gray-500">Reemplaza al descuento de grupo. Siempre lo aprueba Jahnn.</span></span>
+                </label>
+                {colaborador !== null && <div className="mt-3"><Campo etiqueta="Nombre del colaborador"><input value={colaborador} maxLength={100} onChange={(e) => setColaborador(e.target.value)} className={CAMPO} placeholder="Quién recibe el beneficio" /></Campo></div>}
+              </div>
+            )}
             {!pedido && <p className="text-sm text-gray-500">Pon la fecha, las personas y al menos un producto para ver el precio.</p>}
             {pedido && error && <p className="text-sm text-red-700">{error}</p>}
             {pedido && !error && !calculo && <p className="text-sm text-gray-500">Calculando…</p>}
@@ -202,12 +213,12 @@ export function FormularioCotizacion({ sede, origen, duplicar, onListo, onVolver
                   <Linea k="Descuento" v={visible.descuentoTexto} />
                   <Linea k="Combinaciones" v={visible.combinaciones} />
                 </div>
-                <div className="mt-3">
+                {colaborador === null && <div className="mt-3">
                   <Campo etiqueta="Otro precio por persona (opcional)">
                     <input inputMode="decimal" value={precio} onChange={(e) => setPrecio(e.target.value)} placeholder={`Sugerido: ${visible.sugerido}`} className={CAMPO} />
                   </Campo>
-                </div>
-                {bajo && visible.minimo !== null && <p className="mt-2 text-xs font-medium text-red-700">Está por debajo del precio mínimo.</p>}
+                </div>}
+                {visible.minimo !== null && visible.precio < visible.minimo && <p className="mt-2 text-xs font-medium text-red-700">Está por debajo del precio mínimo.</p>}
                 <div className="mt-3"><Avisos avisos={visible.avisos} /></div>
               </div>
             )}
@@ -215,9 +226,10 @@ export function FormularioCotizacion({ sede, origen, duplicar, onListo, onVolver
           {visible && !error && visible.interno && <InternoVista interno={visible.interno} personas={n} />}
           {visible && !error && (
             <div className="space-y-2">
-              {bajo && !visible.interno && <Campo etiqueta="¿Por qué conviene este precio? (la lee Jahnn)"><textarea value={nota} maxLength={300} rows={2} onChange={(e) => setNota(e.target.value)} className={CAMPO} /></Campo>}
-              <BotonGuardar bajo={bajo} direccion={!!visible.interno} ocupado={guardando || calculando || !cliente.trim()} onGuardar={guardar} />
+              {bajo && !visible.interno && <Campo etiqueta={colaborador === null ? "¿Por qué conviene este precio? (la lee Jahnn)" : "¿Para qué ocasión es? (la lee Jahnn)"}><textarea value={nota} maxLength={300} rows={2} onChange={(e) => setNota(e.target.value)} className={CAMPO} /></Campo>}
+              <BotonGuardar bajo={bajo} direccion={!!visible.interno} ocupado={guardando || calculando || !cliente.trim() || colaborador?.trim() === ""} onGuardar={guardar} />
               {!cliente.trim() && <p className="text-center text-xs text-gray-500">Falta el nombre del cliente.</p>}
+              {colaborador?.trim() === "" && <p className="text-center text-xs text-gray-500">Falta el nombre del colaborador.</p>}
             </div>
           )}
         </div>

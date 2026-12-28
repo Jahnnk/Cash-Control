@@ -85,12 +85,15 @@ export async function leerCotizacion(sql: Sql, id: string, sedes: number[]): Pro
 export type ResumenFila = {
   id: string; numero: string; businessId: number; cliente: string; fechaEvento: string; personas: number; precio: number; total: number;
   estado: FilaCotizacion["estado"]; aprobacion: FilaCotizacion["aprobacion"]; validaHasta: string;
+  /** Nombre del colaborador, si lleva el beneficio. */
+  colaborador: string | null;
 };
 
 export async function listarCotizaciones(sql: Sql, sedes: number[]): Promise<ResumenFila[]> {
   return (await sql`
     SELECT id::text, numero, business_id AS "businessId", cliente, fecha_evento::text AS "fechaEvento", personas,
-           precio::float AS precio, total::float AS total, estado, aprobacion, valida_hasta::text AS "validaHasta"
+           precio::float AS precio, total::float AS total, estado, aprobacion, valida_hasta::text AS "validaHasta",
+           interno->'colaborador'->>'nombre' AS colaborador
     FROM cotizaciones WHERE business_id = ANY(${sedes}::int[])
     ORDER BY (estado = 'por_aprobar') DESC, creado_en DESC LIMIT 200`) as ResumenFila[];
 }
