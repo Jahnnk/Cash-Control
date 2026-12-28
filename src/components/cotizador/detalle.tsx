@@ -12,6 +12,7 @@ import { useToast } from "@/components/toast-provider";
 import { Aprobacion, EnvioCliente, RespuestaJahnn } from "./envio";
 import { Avisos, Linea, PastillaEstado, PRINCIPAL, rangoSoles, SECUNDARIO, Tarjeta } from "./piezas";
 import { InternoVista } from "./interno-vista";
+import { avisarResuelta } from "./usar-por-aprobar";
 
 type Respuesta = { ok: true; cotizacion: VistaCotizacion } | { ok: false; error: string };
 
@@ -45,8 +46,8 @@ export function DetalleCotizacion({ cotizacion: c, decide, onCambio, onEditar, o
       </div>
 
       {c.estado === "por_aprobar" && (
-        <Aprobacion pide={`Pide ${c.colaborador ? `el beneficio de colaborador (${c.colaborador.porcentaje}%) para ${c.colaborador.nombre}: ` : ""}${soles(c.precio)} por persona${c.minimo !== null ? `; el mínimo es ${soles(c.minimo)}` : "; falta el costo de un producto"}.`} nota={c.solicitudNota} autor={c.creadoPor}
-          decide={decide} ocupado={!!ocupado} boton={`Aprobar ${soles(c.precio)}`} onResolver={(si, r) => void hacer("aprobar", () => resolverAprobacion(c.id, c.version, si, r), si ? "Aprobada" : "Devuelta sin aprobar")} />
+        <Aprobacion pide={`Pide ${c.colaborador ? `el beneficio de colaborador para ${c.colaborador.nombre}: ` : ""}${soles(c.precio)} por persona${c.minimo !== null ? `. El sugerido es ${soles(c.sugerido)} y el mínimo, ${soles(c.minimo)}` : "; falta el costo de un producto"}.`} nota={c.solicitudNota} autor={c.creadoPor}
+          decide={decide} ocupado={!!ocupado} boton={`Aprobar ${soles(c.precio)}`} onResolver={(si, r) => void hacer("aprobar", () => resolverAprobacion(c.id, c.version, si, r).finally(avisarResuelta), si ? "Aprobada" : "Devuelta sin aprobar")} />
       )}
       {c.aprobacion && c.estado !== "por_aprobar" && <RespuestaJahnn aprobacion={c.aprobacion} nota={c.respuestaNota} />}
 

@@ -4,9 +4,9 @@
  * Cotizador de grupos · Actions (27-dic-2026). Cada una resuelve la sesión y pregunta a `accesoCotizador`:
  *   · Administradora de Fonavi o Centro: solo su sede; nunca recibe costos ni ganancia (lib/cotizador/vista.ts).
  *   · Dirección: las dos sedes, con costos.
- *   · Aprobar, bajar del mínimo y configurar: solo Jahnn.
+ *   · Aprobar, bajar del sugerido y configurar: solo Jahnn.
  * Precios, costos, mínimo y total se calculan SIEMPRE aquí: lo que mande el navegador no cuenta, salvo el precio escrito,
- * que se compara con el mínimo recién calculado. Sin las tablas (SQL sin pegar) responde `falta: true` y nada se rompe.
+ * que se compara con el sugerido recién calculado. Sin las tablas (SQL sin pegar) responde `falta: true` y nada se rompe.
  */
 
 import { neon } from "@neondatabase/serverless";
@@ -92,9 +92,9 @@ export async function getFormularioCotizador(): Promise<{ ok: true; productos: P
   }
 }
 
-type Armado = { r: Resultado; partes: PartePublica[]; interno: InternoGuardado; avisos: string[]; nombres: Map<string, string>; tasa: number; config: ConfigCotizador };
+type Armado = { r: Resultado; partes: PartePublica[]; interno: InternoGuardado; avisos: string[]; nombres: Map<string, string>; tasa: number; config: ConfigCotizador; precioColaborador: number | null };
 
-/** El cálculo completo con los datos del servidor. Con `colaborador` (su nombre) el precio es el del beneficio: el escrito no cuenta. */
+/** El cálculo completo con los datos del servidor. Con `colaborador` (su nombre) el precio es el del beneficio, salvo que se escriba otro. */
 async function armar(e: Pick<EntradaCotizacion, "fechaEvento" | "personas" | "partes">, precio: number | null, productos: ProductoCotizador[], hoy: string, colaborador: string | null): Promise<{ ok: true; d: Armado } | Falla> {
   const { config, tasas } = await leerAjustes(sql);
   const tasa = tasaEn(tasas, e.fechaEvento);
@@ -109,18 +109,19 @@ async function armar(e: Pick<EntradaCotizacion, "fechaEvento" | "personas" | "pa
   const partesCalculo = e.partes.map((p) => ({ nombre: p.nombre.trim(), unidades: p.unidades, opciones: p.refs.map((ref) => usados.get(ref)!) }));
   const cuenta = (p: number | null) => calcular({ partes: partesCalculo, personas: e.personas, tasa, tramos: config.tramos, margenMinimo: config.margenMinimo, precio: p });
   let r = cuenta(colaborador === null ? precio : null);
+  const conBeneficio = colaborador === null ? null : precioColaborador(r, config.descuentoColaborador);
   if (colaborador !== null) {
-    const p = precioColaborador(r, config.descuentoColaborador);
-    if (p === null) return { ok: false, error: "El precio de grupo ya es igual o mejor que el de colaborador. Quita el beneficio para continuar." };
+    const p = precio ?? conBeneficio;
+    if (p === null || p >= r.sugerido) return { ok: false, error: "El precio de grupo ya es igual o mejor que el de colaborador. Quita el beneficio o escribe un precio menor." };
     r = cuenta(p);
   }
   const viejos = insumosViejos([...usados.values()], hoy);
   return {
     ok: true,
     d: {
-      r, tasa, config,
+      r, tasa, config, precioColaborador: conBeneficio,
       partes: partesCalculo.map((p) => ({ nombre: p.nombre, unidades: p.unidades, texto: textoParte(p, config.atajos), opciones: p.opciones.map((o) => ({ ref: o.ref, nombre: o.nombre, precio: o.precio })) })),
-      interno: { margenMinimo: config.margenMinimo, costos: Object.fromEntries([...usados].map(([ref, p]) => [ref, p.costo])), resultado: r.interno, viejos, ...(colaborador !== null ? { colaborador: { nombre: colaborador, porcentaje: config.descuentoColaborador } } : {}) },
+      interno: { margenMinimo: config.margenMinimo, costos: Object.fromEntries([...usados].map(([ref, p]) => [ref, p.costo])), resultado: r.interno, viejos, ...(colaborador !== null ? { colaborador: { nombre: colaborador, porcentaje: r.precio === conBeneficio ? config.descuentoColaborador : null } } : {}) },
       // La carta guarda un solo precio por producto (el de hoy): para un evento futuro se avisa.
       avisos: avisosPublicos(r, { preciosDeHoy: e.fechaEvento > hoy, hayViejos: viejos.length > 0 }),
       nombres: new Map([...usados].map(([ref, p]) => [ref, p.nombre])),
@@ -144,13 +145,13 @@ export async function calcularCotizacion(e: Pick<EntradaCotizacion, "fechaEvento
   try {
     const x = await armar(e, precio, await productosParaCalcular(sql), hoy, e.beneficio === true ? "" : null);
     if (!x.ok) return x;
-    return { ok: true, calculo: vistaCalculo(x.d.r, x.d.avisos, x.d.interno, x.d.nombres, a.verCostos) };
+    return { ok: true, calculo: { ...vistaCalculo(x.d.r, x.d.avisos, x.d.interno, x.d.nombres, a.verCostos), precioColaborador: x.d.precioColaborador } };
   } catch (err) {
     return falla(err, "calcular", "No pude calcular. Reintenta.");
   }
 }
 
-/** Crea o vuelve a guardar (borrador o por aprobar). Bajo el mínimo o con beneficio de colaborador: Jahnn la guarda aprobada; los demás solo pidiendo aprobación. */
+/** Crea o vuelve a guardar (borrador o por aprobar). Bajo el sugerido o con beneficio de colaborador: Jahnn la guarda aprobada; los demás solo pidiendo aprobación. */
 export async function guardarCotizacion(e: EntradaCotizacion & {
   precio: number | null; id?: string | null; version?: number; pedirAprobacion?: boolean; nota?: string | null;
   /** Nombre del colaborador que recibe el beneficio; null o ausente = precio normal. */
@@ -170,10 +171,10 @@ export async function guardarCotizacion(e: EntradaCotizacion & {
     const x = await armar(e, precio, await leerProductos(sql), hoy, colaborador);
     if (!x.ok) return x;
     const { r, tasa, config } = x.d;
-    const cumple = precioAutorizado({ precio: r.precio, minimo: r.minimo, aprobada: false, colaborador: colaborador !== null });
+    const cumple = precioAutorizado({ precio: r.precio, sugerido: r.sugerido, minimo: r.minimo, aprobada: false, colaborador: colaborador !== null });
     if (!cumple && !a.decide && !e.pedirAprobacion) {
       if (colaborador !== null) return { ok: false, error: "El beneficio de colaborador lo aprueba Jahnn: usa «Pedir aprobación»." };
-      return { ok: false, error: r.minimo === null ? "Falta el costo de un producto: usa «Pedir aprobación»." : `El precio mínimo es S/ ${r.minimo.toFixed(2)}. Para bajar más, usa «Pedir aprobación».` };
+      return { ok: false, error: r.minimo === null ? "Falta el costo de un producto: usa «Pedir aprobación»." : `El precio sugerido es S/ ${r.sugerido.toFixed(2)}. Para cobrar menos, usa «Pedir aprobación».` };
     }
     const nota = (e.nota ?? "").trim().slice(0, 300) || null;
     const d: DatosGuardar = {
@@ -223,7 +224,7 @@ export async function cambiarEstadoCotizacion(id: string, version: number, accio
     const paso = accion === "enviar" ? { de: ["borrador"], a: "enviada" } : accion === "rechazar" ? { de: ["enviada"], a: "rechazada" } : accion === "deshacer" ? { de: ["aceptada", "rechazada"], a: "enviada" } : null;
     if (!paso || !paso.de.includes(f.estado)) return { ok: false, error: "Esa cotización ya cambió de estado. Vuelve a abrirla." };
     if (accion === "enviar") {
-      const no = motivoNoExportable({ estado: f.estado, precio: f.precio, minimo: f.minimo, aprobada: f.aprobacion === "aprobada", colaborador: !!f.interno.colaborador, validaHasta: f.validaHasta }, hoy);
+      const no = motivoNoExportable({ estado: f.estado, precio: f.precio, sugerido: f.sugerido, minimo: f.minimo, aprobada: f.aprobacion === "aprobada", colaborador: !!f.interno.colaborador, validaHasta: f.validaHasta }, hoy);
       if (no) return { ok: false, error: no };
     }
     const r = (await sql`UPDATE cotizaciones SET estado = ${paso.a}, version = version + 1, actualizado_por = ${a.firma}, actualizado_en = now()
@@ -262,7 +263,7 @@ export async function aceptarCotizacion(id: string, version: number, elecciones:
 /** Solo Jahnn. La versión ata la aprobación al precio que él vio en pantalla. */
 export async function resolverAprobacion(id: string, version: number, aprobar: boolean, nota: string | null): Promise<{ ok: true; cotizacion: VistaCotizacion } | Falla> {
   const a = await acceso();
-  if (!a?.decide) return { ok: false, error: "Solo Jahnn aprueba precios por debajo del mínimo y beneficios de colaborador." };
+  if (!a?.decide) return { ok: false, error: "Solo Jahnn aprueba precios por debajo del sugerido y beneficios de colaborador." };
   try {
     if (!(await leerCotizacion(sql, String(id), a.sedes))) return NO_EXISTE;
     const r = (await sql`UPDATE cotizaciones SET estado = 'borrador', aprobacion = ${aprobar === true ? "aprobada" : "no_aprobada"}, respuesta_nota = ${(nota ?? "").trim().slice(0, 300) || null}::text,

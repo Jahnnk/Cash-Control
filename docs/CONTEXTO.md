@@ -763,8 +763,10 @@ Tablas `vales_consumo` y `vales_caja_pin` (migración
   El cliente puede recibir el precio completo o detallado por producto (`desglose.ts`: las líneas ya llevan el
   precio de grupo y suman exacto el total).
   Beneficio de colaborador (28-dic-2026, `precioColaborador`): 20% editable sobre el precio regular, al céntimo.
-  REEMPLAZA al descuento de grupo y siempre lo aprueba Jahnn, aunque respete el mínimo. Nombre y % van en
+  REEMPLAZA al descuento de grupo; se le puede escribir otro precio (el cliente lee «precio especial»). Nombre y % van en
   `cotizaciones.interno.colaborador` (sin columna nueva); el cliente ve el %, nunca el nombre.
+  Visto bueno (28-dic-2026): los administradores y Finanzas piden aprobación para TODA rebaja bajo el sugerido (antes, solo
+  bajo el mínimo). A Jahnn le sale en Inicio y en el menú de Grupo (`actions/cotizador-aprobaciones.ts`).
 - **Cotizador B2B de Atelier (28-dic-2026)**: `/atelier/cotizador` y la pestaña Atelier de `/grupo/cotizador`.
   Pedido con total o lista de precios (`src/lib/cotizador/b2b.ts`, puro y probado). Usa el precio de lista B2B
   (Byte manda; si no, `precios_b2b`); bajar de la lista lo aprueba Jahnn. El administrador no recibe costos.
