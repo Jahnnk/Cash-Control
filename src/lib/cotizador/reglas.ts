@@ -57,15 +57,15 @@ export function validaHasta(emision: string, dias: number, evento: string): stri
 }
 
 /**
- * ¿El precio respeta el mínimo, o Jahnn lo aprobó? Sin mínimo (falta un costo) hace falta su aprobación, y el beneficio de
- * colaborador la necesita siempre, aunque respete el mínimo.
+ * ¿El precio es el sugerido o más, o Jahnn lo aprobó? Desde el 28-dic-2026 (pedido suyo) TODA rebaja bajo el sugerido pide
+ * su visto bueno, aunque respete el mínimo. También sin mínimo (falta un costo) y con el beneficio de colaborador.
  */
-export const precioAutorizado = (c: { precio: number; minimo: number | null; aprobada: boolean; colaborador: boolean }) =>
-  c.aprobada || (!c.colaborador && c.minimo !== null && c.precio >= c.minimo);
+export const precioAutorizado = (c: { precio: number; sugerido: number; minimo: number | null; aprobada: boolean; colaborador: boolean }) =>
+  c.aprobada || (!c.colaborador && c.minimo !== null && c.precio >= c.sugerido);
 
 /** Mensaje, Word y PDF: nunca con un precio sin autorizar. Un borrador viejo se vuelve a guardar para tomar precios de hoy. */
-export function motivoNoExportable(c: { estado: EstadoGuardado; precio: number; minimo: number | null; aprobada: boolean; colaborador: boolean; validaHasta: string }, hoy: string): string | null {
-  return motivoPorEstado({ ...c, autorizado: precioAutorizado(c), sinAutorizar: c.colaborador ? "El beneficio de colaborador no está aprobado." : "El precio está por debajo del mínimo y no está aprobado." }, hoy);
+export function motivoNoExportable(c: { estado: EstadoGuardado; precio: number; sugerido: number; minimo: number | null; aprobada: boolean; colaborador: boolean; validaHasta: string }, hoy: string): string | null {
+  return motivoPorEstado({ ...c, autorizado: precioAutorizado(c), sinAutorizar: c.colaborador ? "El beneficio de colaborador no está aprobado." : "El precio está por debajo del sugerido y no está aprobado." }, hoy);
 }
 
 /** La parte común a las cotizaciones de grupos y a las B2B de Atelier. */

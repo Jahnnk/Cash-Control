@@ -15,7 +15,7 @@ import { ConfiguracionCotizador } from "./configuracion";
 type Pantalla = { que: "lista" } | { que: "config" } | { que: "form"; origen: VistaB2B | null; duplicar: boolean } | { que: "detalle"; c: VistaB2B };
 const leer = () => listarCotizacionesB2B().catch(() => ({ ok: false as const, error: "No pude leer las cotizaciones. Revisa tu internet." }));
 
-export function CotizadorB2B() {
+export function CotizadorB2B({ abrirId = null }: { /** Abre directo esta cotización (viene del aviso del Inicio). */ abrirId?: string | null }) {
   const { showToast } = useToast();
   const [pantalla, setPantalla] = useState<Pantalla>({ que: "lista" });
   const [datos, setDatos] = useState<Awaited<ReturnType<typeof leer>> | null>(null);
@@ -26,6 +26,13 @@ export function CotizadorB2B() {
     void leer().then((d) => { if (vivo) setDatos(d); });
     return () => { vivo = false; };
   }, []);
+
+  useEffect(() => {
+    if (!abrirId) return;
+    let vivo = true;
+    void getCotizacionB2B(abrirId).then((r) => { if (vivo && r.ok) setPantalla({ que: "detalle", c: r.cotizacion }); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [abrirId]);
 
   const ir = (p: Pantalla) => { setPantalla(p); window.scrollTo({ top: 0 }); };
   const volver = () => { ir({ que: "lista" }); void cargar(); };

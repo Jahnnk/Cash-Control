@@ -13,6 +13,8 @@ import { NOMBRE_APP, type BotonPuerta } from "@/lib/puerta";
 import type { PendientesInicio } from "@/lib/acuerdos-inicio";
 import { AvisoTareas } from "./aviso-tareas";
 import { AvisoPrecios } from "./aviso-precios";
+import { AvisoCotizaciones } from "./aviso-cotizaciones";
+import type { PorAprobar } from "@/app/actions/cotizador-aprobaciones";
 import type { AvisoPrecios as DatosAvisoPrecios } from "@/app/actions/precios-por-revisar";
 
 const ICONO: Record<string, ComponentType<{ className?: string }>> = {
@@ -28,9 +30,10 @@ const COLOR: Record<BotonPuerta["app"], string> = {
   produccion: "bg-violet-50 text-violet-600",
 };
 
-export function PuertaVista({ nombre, botones, esDireccion, tareas = null, hrefTareas = "/grupo/acuerdos", precios = null }: {
+export function PuertaVista({ nombre, botones, esDireccion, tareas = null, hrefTareas = "/grupo/acuerdos", precios = null, porAprobar = [] }: {
   nombre: string | null; botones: BotonPuerta[]; esDireccion: boolean; tareas?: PendientesInicio | null; hrefTareas?: string;
   precios?: DatosAvisoPrecios | null;
+  porAprobar?: PorAprobar[];
 }) {
   const otras = botones.some((b) => b.externa);
   return (
@@ -46,6 +49,7 @@ export function PuertaVista({ nombre, botones, esDireccion, tareas = null, hrefT
 
       <BannerSaludo nombre={nombre} bajada={esDireccion ? "Todo Yayi's desde una sola puerta." : "Todo lo que usas, en un solo lugar."} />
 
+      {porAprobar.length > 0 && <AvisoCotizaciones filas={porAprobar} />}
       {tareas && <AvisoTareas p={tareas} href={hrefTareas} />}
       {precios && <AvisoPrecios a={precios} />}
 

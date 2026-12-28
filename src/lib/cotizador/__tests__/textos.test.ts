@@ -53,14 +53,14 @@ describe("reglas", () => {
     expect(estadoEfectivo({ estado: "enviada", validaHasta: "2026-12-28" }, "2026-12-29")).toBe("vencida");
     expect(estadoEfectivo({ estado: "aceptada", validaHasta: "2026-12-28" }, "2026-12-29")).toBe("aceptada");
   });
-  it("no se exporta por aprobar ni bajo el mínimo sin aprobar", () => {
-    const c = { estado: "borrador" as const, precio: 25, minimo: 27, aprobada: false, colaborador: false, validaHasta: "2027-01-01" };
-    expect(motivoNoExportable(c, "2026-12-27")).toMatch(/debajo del mínimo/);
+  it("no se exporta por aprobar ni bajo el sugerido sin aprobar", () => {
+    const c = { estado: "borrador" as const, precio: 27, sugerido: 30, minimo: 27, aprobada: false, colaborador: false, validaHasta: "2027-01-01" };
+    expect(motivoNoExportable(c, "2026-12-27")).toMatch(/debajo del sugerido/);
     expect(motivoNoExportable({ ...c, estado: "por_aprobar" }, "2026-12-27")).toMatch(/por aprobar/);
     expect(motivoNoExportable({ ...c, minimo: null }, "2026-12-27")).toBeTruthy();
     expect(motivoNoExportable({ ...c, aprobada: true }, "2026-12-27")).toBeNull();
-    expect(motivoNoExportable({ ...c, precio: 27 }, "2026-12-27")).toBeNull();
-    expect(motivoNoExportable({ ...c, precio: 27 }, "2027-01-02")).toMatch(/vencieron/);
+    expect(motivoNoExportable({ ...c, precio: 30 }, "2026-12-27")).toBeNull();
+    expect(motivoNoExportable({ ...c, precio: 30 }, "2027-01-02")).toMatch(/vencieron/);
   });
   it("número y nombre de archivo", () => {
     expect(numeroCotizacion(2, 2027, 1)).toBe("COT-FON-2027-001");

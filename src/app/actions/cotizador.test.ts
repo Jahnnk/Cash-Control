@@ -124,11 +124,15 @@ describe("la administradora nunca recibe costos ni ganancia", () => {
   }, 20000);
 });
 
-describe("precio por debajo del mínimo", () => {
+describe("precio por debajo del sugerido", () => {
   it("la administradora no puede guardarlo, pero sí pedir aprobación; mientras tanto no se exporta", async () => {
     como(FONAVI);
-    expect(await acc.guardarCotizacion({ ...BASE, precio: 25 })).toMatchObject({ ok: false, error: expect.stringContaining("26.00") });
-    expect((await crear(FONAVI, { precio: 26 })).estado).toBe("borrador");
+    expect(await acc.guardarCotizacion({ ...BASE, precio: 25 })).toMatchObject({ ok: false, error: expect.stringContaining("30.00") });
+    // Entre el mínimo (26) y el sugerido (30) también: toda rebaja la aprueba Jahnn.
+    expect(await acc.guardarCotizacion({ ...BASE, precio: 27 })).toMatchObject({ ok: false });
+    expect(await crear(FONAVI, { precio: 27, pedirAprobacion: true })).toMatchObject({ estado: "por_aprobar", noExportable: expect.stringContaining("por aprobar") });
+    expect((await crear(FONAVI, { precio: 30 })).estado).toBe("borrador");
+    expect((await crear(FONAVI, { precio: 32 })).estado).toBe("borrador");
     const c = await crear(FONAVI, { precio: 25, pedirAprobacion: true, nota: "cliente grande" });
     expect(c).toMatchObject({ estado: "por_aprobar", mensaje: null, solicitudNota: "cliente grande" });
     expect((await descargar(c.id, "word")).status).toBe(409);
@@ -169,9 +173,9 @@ describe("precio por debajo del mínimo", () => {
 
 describe("beneficio de colaborador", () => {
   const COL = { colaborador: " Ana Prueba " };
-  it("20% exacto sobre el regular, sin sumarse al de grupo ni hacer caso al precio escrito", async () => {
+  it("20% exacto sobre el regular, sin sumarse al de grupo", async () => {
     como(FONAVI);
-    const r = await acc.calcularCotizacion({ ...BASE, precio: 5, beneficio: true });
+    const r = await acc.calcularCotizacion({ ...BASE, beneficio: true });
     limpio(r);
     expect(r).toMatchObject({ calculo: { precio: 26.4, total: 396, sugerido: 30, descuentoTexto: "20% por colaborador", necesitaAprobacion: true } });
   });
@@ -209,6 +213,16 @@ describe("beneficio de colaborador", () => {
     expect(c).toMatchObject({ estado: "borrador", aprobacion: "aprobada", precio: 26.4 });
     expect(await crear(JAHNN, { id: c.id, version: 1 })).toMatchObject({ precio: 30, colaborador: null, aprobacion: null });
     expect(await acc.guardarCotizacion({ ...BASE, colaborador: "  " })).toMatchObject({ ok: false, error: expect.stringContaining("nombre") });
+  });
+  it("se puede poner otro precio a mano: el cliente lee «precio especial», sin un % que no es", async () => {
+    const c = await crear(JAHNN, { ...COL, precio: 24 });
+    expect(c).toMatchObject({ precio: 24, total: 360, aprobacion: "aprobada", colaborador: { nombre: "Ana Prueba", porcentaje: null }, descuentoTexto: "27.3% por colaborador" });
+    expect(c.mensaje).toContain("Precio especial por ser colaborador de Yayi's.");
+    expect(c.mensaje).not.toContain("%");
+    expect(await crear(JAHNN, { ...COL, precio: 26.4 })).toMatchObject({ colaborador: { porcentaje: 20 } });
+    como(JAHNN);
+    expect(await acc.guardarCotizacion({ ...BASE, ...COL, precio: 30 })).toMatchObject({ ok: false });
+    expect(await crear(FONAVI, { ...COL, precio: 24, pedirAprobacion: true })).toMatchObject({ estado: "por_aprobar" });
   });
   it("si el precio de grupo ya es igual o mejor, lo dice", async () => {
     const { precioColaborador } = await import("@/lib/cotizador/calculo");
@@ -249,6 +263,13 @@ describe("cada una en su sede", () => {
     como(JAHNN);
     expect(await acc.guardarConfigCotizador(CONFIG_INICIAL)).toMatchObject({ ok: true });
   });
+});
+
+it("el aviso de «por aprobar» solo le llega a Jahnn", async () => {
+  const { getCotizacionesPorAprobar } = await import("./cotizador-aprobaciones");
+  for (const r of [null, KELLY, FONAVI, { kind: "admin", sede: 1 }] as SessionRole[]) { como(r); expect(await getCotizacionesPorAprobar()).toBeNull(); }
+  como(JAHNN);
+  expect(await getCotizacionesPorAprobar()).toEqual([]);
 });
 
 it("una enviada no cambia: hay que duplicarla", async () => {

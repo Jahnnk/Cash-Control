@@ -66,13 +66,14 @@ export function textoParte(parte: { nombre: string; unidades: number; opciones: 
 }
 
 /** Cómo se le dice al cliente. El nombre del colaborador es interno: aquí no va. */
-export const textoBeneficio = (porcentaje: number) => `${porcentaje}% de descuento por ser colaborador de Yayi's`;
+/** Con otro precio que el del % (lo puso una persona), no se promete un %. */
+export const textoBeneficio = (porcentaje: number | null) => (porcentaje === null ? "Precio especial por ser colaborador de Yayi's" : `${porcentaje}% de descuento por ser colaborador de Yayi's`);
 
 /** El mensaje para Slack o WhatsApp (los dos ponen en negrita lo que va entre asteriscos). */
 export function mensajeCotizacion(c: {
   precio: number; total: number; lineas: string[]; eligen: boolean; hora: string | null;
-  /** % del beneficio de colaborador, si lo lleva. */
-  beneficio?: number;
+  /** El beneficio de colaborador, si lo lleva. */
+  beneficio?: { porcentaje: number | null } | null;
   /** Con él, el mensaje dice además cuánto cuesta cada producto. */
   detalle?: { nombre: string; cantidad: number; unitario: number; subtotal: number }[];
 }): string {
@@ -81,7 +82,7 @@ export function mensajeCotizacion(c: {
     : c.hora ? "Por favor, confirmar la cantidad de personas." : "Por favor, confirmar la hora y la cantidad de personas.";
   return [
     `*Precio: ${soles(c.precio)} por persona. Total: ${soles(c.total)}*, con IGV incluido.`,
-    ...(c.beneficio ? [`Incluye ${textoBeneficio(c.beneficio)}.`] : []),
+    ...(c.beneficio ? [`${c.beneficio.porcentaje === null ? "" : "Incluye "}${textoBeneficio(c.beneficio.porcentaje)}.`] : []),
     "",
     "Cada persona recibe:",
     ...c.lineas.map((l) => `• ${l}`),

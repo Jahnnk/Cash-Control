@@ -34,6 +34,7 @@ import {
 import { BUSINESS_THEMES, type ScopeCode } from "@/lib/business-theme";
 import { clearRole } from "@/app/actions/role";
 import { logout } from "@/app/actions/auth";
+import { usePorAprobar } from "@/components/cotizador/usar-por-aprobar";
 
 type ScopeKey = ScopeCode;
 
@@ -151,7 +152,7 @@ function subscribeNever(): () => void {
   return () => {};
 }
 
-function ItemMenu({ item, href, activo, onClick }: { item: NavItem; href: string; activo: boolean; onClick: () => void }) {
+function ItemMenu({ item, href, activo, onClick, aviso = 0 }: { item: NavItem; href: string; activo: boolean; onClick: () => void; /** Cuántas cosas esperan ahí. */ aviso?: number }) {
   return (
     <Link
       href={href}
@@ -163,6 +164,7 @@ function ItemMenu({ item, href, activo, onClick }: { item: NavItem; href: string
     >
       <item.icon className="w-[18px] h-[18px] shrink-0" />
       {item.label}
+      {aviso > 0 && <span className="ml-auto rounded-full bg-amber-400 px-1.5 py-0.5 text-[11px] font-bold leading-none text-gray-900" aria-label={`${aviso} por aprobar`}>{aviso}</span>}
     </Link>
   );
 }
@@ -209,6 +211,9 @@ export function Sidebar() {
   }, [scope, isScopedAdmin, isScopedHighlight, isLector, isEquipo, isFinanzas]);
   const conConfiguracion = !isScopedAdmin && !isScopedHighlight && !isLector && !isEquipo && !isFinanzas;
 
+  // Cotizaciones por aprobar: solo Jahnn (sin pista de alcance y con su rol); el servidor lo vuelve a revisar.
+  const porAprobar = usePorAprobar(scope === "grupo" && !scopeHint && role !== "kelly");
+
   // Verificador: su única pantalla (/[sede]/verificacion) no está en el
   // menú — un sidebar vacío solo estorba en el celular.
   if (!scope || isScopedVerif) return null;
@@ -239,6 +244,7 @@ export function Sidebar() {
         style={{ color: theme.color }}
       >
         <Menu className="w-5 h-5" />
+        {porAprobar > 0 && <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-white bg-amber-500" aria-label={`${porAprobar} cotizaciones por aprobar`} />}
       </button>
 
       {open && (
@@ -341,7 +347,7 @@ export function Sidebar() {
                 <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/45">{sec.titulo}</div>
               )}
               <div className="space-y-0.5">
-                {sec.items.map((item) => <ItemMenu key={item.segment} item={item} href={hrefFor(item.segment)} activo={isActive(item.segment)} onClick={() => setOpen(false)} />)}
+                {sec.items.map((item) => <ItemMenu key={item.segment} item={item} href={hrefFor(item.segment)} activo={isActive(item.segment)} onClick={() => setOpen(false)} aviso={item.segment === "cotizador" ? porAprobar : 0} />)}
               </div>
             </div>
           ))}

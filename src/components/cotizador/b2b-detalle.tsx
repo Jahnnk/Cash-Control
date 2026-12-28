@@ -11,6 +11,7 @@ import { METAS } from "@/lib/precios-sugeridos";
 import { useToast } from "@/components/toast-provider";
 import { Aprobacion, EnvioCliente, RespuestaJahnn } from "./envio";
 import { Linea, PastillaEstado, PRINCIPAL, SECUNDARIO, Tarjeta } from "./piezas";
+import { avisarResuelta } from "./usar-por-aprobar";
 
 type Respuesta = Awaited<ReturnType<typeof cambiarEstadoB2B>>;
 const pct = (m: number | null) => (m === null ? "sin costo" : `${Math.round(m * 1000) / 10}%`);
@@ -39,7 +40,7 @@ export function DetalleB2B({ cotizacion: c, decide, onCambio, onEditar, onDuplic
       </div>
       {c.estado === "por_aprobar" && (
         <Aprobacion pide={`Pide bajar de la lista: ${bajo.map((l) => `${l.nombre} a ${soles(l.precio)} (lista ${soles(l.lista)})`).join("; ")}.`} nota={c.solicitudNota} autor={c.creadoPor}
-          decide={decide} ocupado={ocupado} boton="Aprobar estos precios" onResolver={(si, r) => void hacer(() => resolverAprobacionB2B(c.id, c.version, si, r), si ? "Aprobada" : "Devuelta sin aprobar")} />
+          decide={decide} ocupado={ocupado} boton="Aprobar estos precios" onResolver={(si, r) => void hacer(() => resolverAprobacionB2B(c.id, c.version, si, r).finally(avisarResuelta), si ? "Aprobada" : "Devuelta sin aprobar")} />
       )}
       {c.aprobacion && c.estado !== "por_aprobar" && <RespuestaJahnn aprobacion={c.aprobacion} nota={c.respuestaNota} />}
 

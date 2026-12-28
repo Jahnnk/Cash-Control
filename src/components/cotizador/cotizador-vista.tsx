@@ -17,7 +17,7 @@ import { ConfiguracionCotizador } from "./configuracion";
 
 type Pantalla = { que: "lista" } | { que: "config" } | { que: "form"; origen: VistaCotizacion | null; duplicar: boolean } | { que: "detalle"; c: VistaCotizacion };
 
-export function CotizadorVista({ sede }: { sede: "fonavi" | "centro" | null }) {
+export function CotizadorVista({ sede, abrirId = null }: { sede: "fonavi" | "centro" | null; /** Abre directo esta cotización (viene del aviso del Inicio). */ abrirId?: string | null }) {
   const { showToast } = useToast();
   const [pantalla, setPantalla] = useState<Pantalla>({ que: "lista" });
   const [datos, setDatos] = useState<Awaited<ReturnType<typeof listarCotizador>> | null>(null);
@@ -31,6 +31,13 @@ export function CotizadorVista({ sede }: { sede: "fonavi" | "centro" | null }) {
     void listarCotizador(sede).catch(() => ({ ok: false as const, error: "No pude leer las cotizaciones. Revisa tu internet." })).then((d) => { if (vivo) setDatos(d); });
     return () => { vivo = false; };
   }, [sede]);
+
+  useEffect(() => {
+    if (!abrirId) return;
+    let vivo = true;
+    void getCotizacion(abrirId).then((r) => { if (vivo && r.ok) setPantalla({ que: "detalle", c: r.cotizacion }); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [abrirId]);
 
   const ir = (p: Pantalla) => { setPantalla(p); window.scrollTo({ top: 0 }); };
   const volver = () => { ir({ que: "lista" }); void cargar(); };

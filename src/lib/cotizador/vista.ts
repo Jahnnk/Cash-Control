@@ -23,8 +23,8 @@ export type InternoGuardado = {
   /** Beneficio de colaborador (28-dic-2026). Va aquí para no cambiar la tabla; NO es secreto: la vista lo entrega a todos. */
   colaborador?: Colaborador | null;
 };
-/** A quién se le dio y con qué % (congelado al guardar). */
-export type Colaborador = { nombre: string; porcentaje: number };
+/** A quién se le dio y con qué % (congelado al guardar). null = se le puso otro precio a mano. */
+export type Colaborador = { nombre: string; porcentaje: number | null };
 
 export type FilaCotizacion = {
   id: string; numero: string; businessId: number; cliente: string; contacto: string | null; fechaEvento: string; hora: string | null;
@@ -61,8 +61,8 @@ export type VistaCotizacion = {
 export function vistaCotizacion(f: FilaCotizacion, hoy: string, verCostos: boolean): VistaCotizacion {
   const sede = sedePorId(f.businessId)!;
   const col = f.interno.colaborador ? { nombre: f.interno.colaborador.nombre, porcentaje: f.interno.colaborador.porcentaje } : null;
-  const noExportable = motivoNoExportable({ estado: f.estado, precio: f.precio, minimo: f.minimo, aprobada: f.aprobacion === "aprobada", colaborador: !!col, validaHasta: f.validaHasta }, hoy);
-  const texto = { precio: f.precio, total: f.total, lineas: f.partes.map((p) => p.texto), eligen: f.partes.some((p) => p.opciones.length > 1), hora: f.hora, beneficio: col?.porcentaje };
+  const noExportable = motivoNoExportable({ estado: f.estado, precio: f.precio, sugerido: f.sugerido, minimo: f.minimo, aprobada: f.aprobacion === "aprobada", colaborador: !!col, validaHasta: f.validaHasta }, hoy);
+  const texto = { precio: f.precio, total: f.total, lineas: f.partes.map((p) => p.texto), eligen: f.partes.some((p) => p.opciones.length > 1), hora: f.hora, beneficio: col };
   const v: VistaCotizacion = {
     id: f.id, numero: f.numero, sede: sede.code, sedeNombre: sede.nombre, cliente: f.cliente, contacto: f.contacto,
     fechaEvento: f.fechaEvento, hora: f.hora, personas: f.personas,
@@ -88,12 +88,14 @@ export function vistaCotizacion(f: FilaCotizacion, hoy: string, verCostos: boole
 }
 
 /** «20% por colaborador», o el texto de siempre. */
-export const textoDescuentoDe = (r: Resultado, c: Colaborador | null | undefined) => (c ? `${c.porcentaje}% por colaborador` : textoDescuento(r));
+export const textoDescuentoDe = (r: Resultado, c: Colaborador | null | undefined) => (c ? `${c.porcentaje ?? r.descuentoAplicado}% por colaborador` : textoDescuento(r));
 
 export type VistaCalculo = {
   combinaciones: number; regularMin: number; regularMax: number; sugerido: number; minimo: number | null; precio: number; total: number;
   descuentoTexto: string; avisos: string[];
-  /** El precio está por debajo del mínimo, falta un costo, o lleva el beneficio de colaborador. */
+  /** El precio con el beneficio, si se marcó y sirve de algo: para volver a él después de escribir otro. */
+  precioColaborador?: number | null;
+  /** El precio está por debajo del sugerido, falta un costo, o lleva el beneficio de colaborador. */
   necesitaAprobacion: boolean;
   interno?: DetalleInterno;
 };
@@ -102,7 +104,7 @@ export function vistaCalculo(r: Resultado, avisos: string[], interno: InternoGua
   const v: VistaCalculo = {
     combinaciones: r.combinaciones, regularMin: r.regularMin, regularMax: r.regularMax, sugerido: r.sugerido, minimo: r.minimo,
     precio: r.precio, total: r.total, descuentoTexto: textoDescuentoDe(r, interno.colaborador), avisos,
-    necesitaAprobacion: !!interno.colaborador || r.minimo === null || r.precio < r.minimo,
+    necesitaAprobacion: !!interno.colaborador || r.minimo === null || r.precio < r.sugerido,
   };
   if (!verCostos) return v;
   v.interno = {

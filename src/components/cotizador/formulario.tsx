@@ -38,7 +38,7 @@ export function FormularioCotizacion({ sede, origen, duplicar, onListo, onVolver
   const [hora, setHora] = useState(origen?.hora ?? "");
   const [personas, setPersonas] = useState(origen ? String(origen.personas) : "");
   const [partes, setPartes] = useState<Parte[]>(() => origen ? origen.partes.map((p) => parte(p.nombre, p.unidades, p.opciones.map((o) => o.ref))) : [parte("Principal"), parte("Bebida"), parte("Postre")]);
-  const [precio, setPrecio] = useState(editando && !editando.colaborador && editando.precio !== editando.sugerido ? String(editando.precio) : "");
+  const [precio, setPrecio] = useState(editando && (editando.colaborador ? editando.colaborador.porcentaje === null : editando.precio !== editando.sugerido) ? String(editando.precio) : "");
   // null = sin beneficio. Al duplicar no se arrastra: es para un caso puntual.
   const [colaborador, setColaborador] = useState<string | null>(editando?.colaborador?.nombre ?? null);
   const [nota, setNota] = useState(editando?.solicitudNota ?? "");
@@ -62,7 +62,7 @@ export function FormularioCotizacion({ sede, origen, duplicar, onListo, onVolver
   const n = Number(personas);
   const listo = llenas.length > 0 && llenas.every((p) => p.nombre.trim()) && !!fecha && Number.isInteger(n) && n > 0;
   const precioNum = precio.trim() ? Number(precio.replace(",", ".")) : null;
-  const pedido = listo ? JSON.stringify({ fechaEvento: fecha, personas: n, partes: llenas, precio: colaborador === null ? precioNum : null, beneficio: colaborador !== null }) : null;
+  const pedido = listo ? JSON.stringify({ fechaEvento: fecha, personas: n, partes: llenas, precio: precioNum, beneficio: colaborador !== null }) : null;
 
   useEffect(() => {
     const mio = ++turno.current;
@@ -83,7 +83,7 @@ export function FormularioCotizacion({ sede, origen, duplicar, onListo, onVolver
   async function guardar(pedirAprobacion: boolean) {
     setGuardando(true);
     const r = await guardarCotizacion({
-      sede: laSede, cliente, contacto: contacto || null, fechaEvento: fecha, hora: hora || null, personas: n, partes: llenas, precio: colaborador === null ? precioNum : null, colaborador,
+      sede: laSede, cliente, contacto: contacto || null, fechaEvento: fecha, hora: hora || null, personas: n, partes: llenas, precio: precioNum, colaborador,
       id: editando?.id ?? null, version: editando?.version, pedirAprobacion, nota,
     }).catch(() => ({ ok: false as const, error: "No pude guardar. Revisa tu internet y reintenta." }));
     setGuardando(false);
@@ -111,6 +111,8 @@ export function FormularioCotizacion({ sede, origen, duplicar, onListo, onVolver
   // La dirección ve si decide por la respuesta del servidor al guardar; aquí solo se muestra el botón que toca.
   const bajo = calculo?.necesitaAprobacion ?? false;
   const visible = pedido ? calculo : null;
+  // El precio de partida: el del beneficio si está marcado; si no, el sugerido. Escribir otro lo reemplaza.
+  const partida = visible ? (colaborador !== null ? visible.precioColaborador ?? null : visible.sugerido) : null;
 
   if (base && !base.ok) {
     return <div className="space-y-4"><Volver onClick={onVolver} /><Tarjeta><p className="text-center text-sm text-gray-600">{base.error}</p></Tarjeta></div>;
@@ -199,6 +201,21 @@ export function FormularioCotizacion({ sede, origen, duplicar, onListo, onVolver
             {!pedido && <p className="text-sm text-gray-500">Pon la fecha, las personas y al menos un producto para ver el precio.</p>}
             {pedido && error && <p className="text-sm text-red-700">{error}</p>}
             {pedido && !error && !calculo && <p className="text-sm text-gray-500">Calculando…</p>}
+            {pedido && (
+              <div className="mb-3">
+                <Campo etiqueta="Cambiar el precio por persona (S/)">
+                  <input inputMode="decimal" value={precio} onChange={(e) => setPrecio(e.target.value)} placeholder={partida !== null ? partida.toFixed(2) : "Escribe un precio"} className={CAMPO} />
+                </Campo>
+                {(partida !== null || precio.trim() !== "") && (
+                  <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Precios para elegir">
+                    <OpcionPrecio activo={precioNum === null} onClick={() => setPrecio("")}>{colaborador !== null ? "Con beneficio" : "Sugerido"}{partida !== null ? ` ${soles(partida)}` : ""}</OpcionPrecio>
+                    {visible && visible.minimo !== null && partida !== null && visible.minimo < partida && (
+                      <OpcionPrecio activo={precioNum === visible.minimo} onClick={() => setPrecio(String(visible.minimo))}>Mínimo {soles(visible.minimo)}</OpcionPrecio>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
             {visible && !error && (
               <div className={calculando ? "opacity-60" : ""}>
                 <div className="rounded-xl bg-primary p-4 text-white">
@@ -213,12 +230,8 @@ export function FormularioCotizacion({ sede, origen, duplicar, onListo, onVolver
                   <Linea k="Descuento" v={visible.descuentoTexto} />
                   <Linea k="Combinaciones" v={visible.combinaciones} />
                 </div>
-                {colaborador === null && <div className="mt-3">
-                  <Campo etiqueta="Otro precio por persona (opcional)">
-                    <input inputMode="decimal" value={precio} onChange={(e) => setPrecio(e.target.value)} placeholder={`Sugerido: ${visible.sugerido}`} className={CAMPO} />
-                  </Campo>
-                </div>}
                 {visible.minimo !== null && visible.precio < visible.minimo && <p className="mt-2 text-xs font-medium text-red-700">Está por debajo del precio mínimo.</p>}
+                {bajo && !visible.interno && <p className="mt-2 text-xs font-medium text-amber-800">Este precio necesita el visto bueno de Jahnn.</p>}
                 <div className="mt-3"><Avisos avisos={visible.avisos} /></div>
               </div>
             )}
@@ -238,8 +251,12 @@ export function FormularioCotizacion({ sede, origen, duplicar, onListo, onVolver
   );
 }
 
+const OpcionPrecio = ({ activo, onClick, children }: { activo: boolean; onClick: () => void; children: React.ReactNode }) => (
+  <button type="button" aria-pressed={activo} onClick={onClick} className={`rounded-full border px-3 py-1.5 text-xs font-medium tabular-nums ${activo ? "border-primary bg-primary text-white" : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"}`}>{children}</button>
+);
+
 function BotonGuardar({ bajo, direccion, ocupado, onGuardar }: { bajo: boolean; direccion: boolean; ocupado: boolean; onGuardar: (pedir: boolean) => void }) {
-  // Bajo el mínimo: la administradora pide aprobación. En dirección el servidor decide: a Jahnn se la guarda aprobada
+  // Bajo el sugerido o con beneficio: la administradora pide aprobación. En dirección el servidor decide: a Jahnn se la guarda aprobada
   // y a los demás se la manda a él.
   const texto = bajo ? (direccion ? "Guardar con este precio" : "Pedir aprobación") : "Guardar y ver mensaje";
   return <button type="button" disabled={ocupado} onClick={() => onGuardar(bajo)} className={`${PRINCIPAL} w-full`}>{texto}</button>;
