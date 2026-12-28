@@ -97,9 +97,9 @@ describe("EBITDA si se cumple la meta", () => {
   it("negativo: siempre rojo, incluso si el objetivo es más negativo todavía", () => {
     for (const objetivo of [10, 0, -5, -50, null]) expect(ebitdaEsperado(8_000, lineas, objetivo)).toMatchObject({ ebitda: -200, tono: "mal", texto: "Pérdida" });
   });
-  it("cero con objetivo negativo no es pérdida; sin objetivo no juzga", () => {
+  it("cero con objetivo negativo no es pérdida: es un objetivo por revisar; sin objetivo no juzga", () => {
     const justo: Linea[] = [{ categoria: "PLANILLA", modo: "soles", valor: 1_000 }];
-    expect(ebitdaEsperado(1_000, justo, -5)).toMatchObject({ ebitda: 0, tono: "bien" });
+    expect(ebitdaEsperado(1_000, justo, -5)).toMatchObject({ ebitda: 0, tono: "ojo" });
     expect(ebitdaEsperado(1_100, justo, null)).toMatchObject({ tono: "neutro", gastoPermitido: null });
   });
   it("sin meta o sin presupuesto no inventa", () => {

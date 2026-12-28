@@ -45,6 +45,12 @@ export function pesosPorDiaSemana(ventas: ReadonlyMap<string, number>, periodo =
   return total.map((t, i) => (dias[i] > 0 ? t / dias[i] : 0));
 }
 
+/** Lo que la sede vendería esos días a su ritmo: el promedio de cada día de la semana. null = sin historia. */
+export function ventaAlRitmo(dias: string[], pesos: number[]): number | null {
+  const total = suma(dias.map((f) => pesos[diaSemana(f)] ?? 0));
+  return total > 0 ? cent(total) / 100 : null;
+}
+
 /** La meta de cada día de atención. Suma exactamente la meta; sin historia, en partes iguales. */
 export function repartirMeta(meta: number, dias: string[], pesos: number[]): Map<string, number> {
   const out = new Map<string, number>();
@@ -173,6 +179,8 @@ export function ebitdaEsperado(meta: number | null, lineas: Linea[], objetivoPct
   // Perder plata es rojo siempre, aunque el objetivo también sea negativo.
   const [tono, texto]: [TonoMeta, string] = ebitda < 0 ? ["mal", "Pérdida"]
     : objetivoPct === null ? ["neutro", "Sin objetivo"]
+    // Un objetivo de perder plata no es un logro: lo decide la dirección (27-dic-2026).
+    : objetivoPct < 0 ? ["ojo", "Objetivo por revisar"]
     : pasado > 0 ? ["ojo", "Debajo del objetivo"] : ["bien", "Llega al objetivo"];
   return { presupuesto, ebitda, pct: (ebitda / meta) * 100, gastoPermitido, pasado, tono, texto };
 }

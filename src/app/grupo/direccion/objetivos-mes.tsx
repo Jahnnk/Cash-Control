@@ -15,7 +15,8 @@ import type { ComparacionVentas } from "@/lib/comparacion-ventas";
 import { diferenciaPuntos } from "@/lib/escalera-ebitda";
 import type { TonoMeta } from "@/lib/metas-avance";
 import { ebitdaEsperado, TEXTO_ESTADO, type AvanceTarjeta, type EstadoTarjeta, type sumaDeSedes } from "@/lib/objetivos-tarjeta";
-import { DetalleComparacion, PorcentajeMeta } from "./comparacion-ventas";
+import { partesDeAtelier, type VentasJuntas } from "@/lib/ventas-juntas";
+import { aumento, ContraRitmo, DetalleComparacion, PorcentajeMeta } from "./comparacion-ventas";
 import { EditarMes } from "./objetivos-editar";
 import { diaMes, nombreMes, pct1, puntos, soles, soles2 } from "./objetivos-formato";
 import { ResumenPresupuestoCelda } from "./presupuesto-celda";
@@ -55,9 +56,50 @@ export function SumaDeSedes({ suma, titulo }: { suma: ReturnType<typeof sumaDeSe
   );
 }
 
-export function TarjetaMes({ c, sede, businessId, r, k, e, pres, soloMirar, mesActual, onGuardado }: {
+/** Atelier y Fonavi como la sola empresa que eran: la única comparación pareja con enero a marzo del año pasado. */
+export function VentasDeLasDosJuntas({ juntas }: { juntas: VentasJuntas }) {
+  const anioMeta = juntas.filas[0].mes.slice(0, 4), anioPasado = String(Number(anioMeta) - 1);
+  const celda = "py-1.5 pl-2 text-right tabular-nums";
+  return (
+    <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm" aria-label="Fonavi y Atelier juntas">
+      <h2 className="text-base font-semibold text-gray-900">Fonavi + Atelier juntas, con los mismos días de {anioPasado}</h2>
+      {juntas.fraccion === null ? (
+        <p className="mt-1 text-xs text-gray-600">Falta cargar cuánto vende Atelier a Fonavi. Con ese dato se calcula esta comparación.</p>
+      ) : (
+        <>
+          <p className="text-xs text-gray-600">Descuenta lo que Atelier vende a Fonavi (aproximado).</p>
+          <table className="mt-2 w-full max-w-2xl text-xs text-gray-900 sm:text-sm">
+            <thead>
+              <tr className="text-gray-600">
+                <th scope="col" className="py-1.5 text-left font-medium">Mes</th>
+                <th scope="col" className="py-1.5 pl-2 text-right font-medium">{anioPasado}</th>
+                <th scope="col" className="py-1.5 pl-2 text-right font-medium">Meta {anioMeta}</th>
+                <th scope="col" className="py-1.5 pl-2 text-right font-medium">Cambio</th>
+              </tr>
+            </thead>
+            <tbody>
+              {juntas.filas.map((f) => (
+                <tr key={f.mes} className="border-t border-gray-100">
+                  <th scope="row" className="py-1.5 text-left font-medium">{nombreMes(f.mes)}{f.dias && ` (${f.dias.desde} al ${f.dias.hasta})`}</th>
+                  <td className={celda}>{f.antes !== null ? soles(f.antes) : "Sin dato"}</td>
+                  <td className={celda}>{f.meta !== null ? soles(f.meta) : "Sin meta"}</td>
+                  <td className={`${celda} font-semibold ${f.pct === null ? "text-gray-600" : f.pct >= 0 ? "text-emerald-700" : "text-red-700"}`}>{f.pct !== null ? aumento(f.pct) : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </section>
+  );
+}
+
+export function TarjetaMes({ c, sede, businessId, r, k, e, pres, fraccionFonavi = null, soloMirar, mesActual, onGuardado }: {
   c: CeldaMetaVentas; sede: string; businessId: number; r: Referencia; k: ComparacionVentas; e: EbitdaMes;
-  pres?: CeldaPresupuesto; soloMirar: boolean; mesActual: string; onGuardado: () => void;
+  pres?: CeldaPresupuesto;
+  /** Qué parte de lo que vende Atelier va a Fonavi (0–1). null = sin el dato. */
+  fraccionFonavi?: number | null;
+  soloMirar: boolean; mesActual: string; onGuardado: () => void;
 }) {
   const [abierto, setAbierto] = useState(false);
   const [editando, setEditando] = useState(false);
@@ -74,8 +116,9 @@ export function TarjetaMes({ c, sede, businessId, r, k, e, pres, soloMirar, mesA
       <p className="mt-3 text-xs text-gray-600">Meta del mes</p>
       <div className="flex flex-wrap items-baseline gap-x-2">
         <p className="text-2xl font-bold tabular-nums text-[#004C40]">{c.meta !== null ? soles(c.meta) : "Sin meta"}</p>
-        {c.meta !== null && <PorcentajeMeta comparacion={k} contra={r.contra} anioPasado={c.anioPasado.mes.slice(0, 4)} />}
+        {c.meta !== null && k.tipo !== "ritmo" && <PorcentajeMeta comparacion={k} contra={r.contra} anioPasado={c.anioPasado.mes.slice(0, 4)} />}
       </div>
+      {k.tipo === "ritmo" && <ContraRitmo ritmo={k} meta={c.meta} />}
 
       <Avance a={a} meta={c.meta} />
 
@@ -115,7 +158,7 @@ export function TarjetaMes({ c, sede, businessId, r, k, e, pres, soloMirar, mesA
       </div>
       {abierto && (
         <div id={id} className="mt-3 border-t border-gray-100 pt-3">
-          <Detalle c={c} businessId={businessId} r={r} k={k} e={e} pres={pres} gastoPermitido={esperado?.gastoPermitido ?? null} />
+          <Detalle c={c} businessId={businessId} r={r} k={k} e={e} pres={pres} fraccionFonavi={fraccionFonavi} gastoPermitido={esperado?.gastoPermitido ?? null} />
         </div>
       )}
       {editando && <EditarMes c={c} sede={sede} businessId={businessId} k={k} contra={r.contra} e={e} pres={pres} mesActual={mesActual}
@@ -184,23 +227,33 @@ function RealYObjetivo({ nombre, real, meta }: { nombre: string; real: number | 
   );
 }
 
-function Detalle({ c, businessId, r, k, e, pres, gastoPermitido }: {
-  c: CeldaMetaVentas; businessId: number; r: Referencia; k: ComparacionVentas; e: EbitdaMes; pres?: CeldaPresupuesto; gastoPermitido: number | null;
+function Detalle({ c, businessId, r, k, e, pres, fraccionFonavi, gastoPermitido }: {
+  c: CeldaMetaVentas; businessId: number; r: Referencia; k: ComparacionVentas; e: EbitdaMes; pres?: CeldaPresupuesto; fraccionFonavi: number | null; gastoPermitido: number | null;
 }) {
   const p = c.anioPasado;
   const fuente = p.todoByte ? "Byte" : "Sistema";
   // Atelier (1) y Fonavi (2) se separaron en marzo de 2026. Se explica una sola vez: si la comparación ya trae el motivo, aquí no.
-  const eranUna = (businessId === 1 || businessId === 2) && p.mes < "2026-04" && k.tipo !== "sin_comparacion" && (r.monto === null || r.estimado) && !r.esMeta;
+  const eranUna = (businessId === 1 || businessId === 2) && p.mes < "2026-04" && k.tipo !== "sin_comparacion" && k.tipo !== "ritmo" && (r.monto === null || r.estimado) && !r.esMeta;
+  const reparto = k.tipo === "ritmo";
+  const partes = businessId === 1 && c.comparacion?.tipo === "ritmo" ? partesDeAtelier(c.meta, fraccionFonavi) : null;
   return (
     <div className="space-y-3 text-xs text-gray-700">
       <dl className="space-y-1">
-        <Fila nombre={r.etiqueta}>{r.monto !== null ? `${r.estimado ? "≈ " : ""}${soles2(r.monto)}` : "—"}</Fila>
+        <Fila nombre={r.etiqueta}>{r.monto !== null ? `${r.estimado || reparto ? "≈ " : ""}${soles2(r.monto)}` : "—"}</Fila>
+        {k.tipo === "ritmo" && <Fila nombre={`Ritmo real de ${k.anio}`}>{soles2(k.base)}</Fila>}
         {p.aMano && p.byte !== null && p.vendido !== null && Math.abs(p.byte - p.vendido) >= 0.005 && (
           <p className="text-amber-800">Ventas {p.mes.slice(0, 4)} corregidas a mano · {fuente}: {soles2(p.byte)}</p>
         )}
         <Fila nombre={`Meta de venta ${c.mes.slice(0, 4)}`}>{c.meta !== null ? soles2(c.meta) : "Sin meta"}</Fila>
       </dl>
       <DetalleComparacion comparacion={k} atencion={c.atencion} mes={c.mes} />
+      {partes && (
+        <dl className="space-y-1">
+          <p className="font-semibold text-gray-900">De qué se compone la meta (aproximado)</p>
+          <Fila nombre={`Venta a Fonavi (${pct1(partes.fonavi.pct)})`}>{soles(partes.fonavi.monto)}</Fila>
+          <Fila nombre={`Venta a Centro y clientes B2B (${pct1(partes.resto.pct)})`}>{soles(partes.resto.monto)}</Fila>
+        </dl>
+      )}
       {eranUna && <p>Atelier y Fonavi eran una sola empresa{r.estimado ? ": la venta de cada una es un estimado" : ""}.</p>}
       {r.esMeta && <p>Se compara con una meta: ese periodo todavía no tiene toda su venta.</p>}
       {businessId !== 1 && c.meta !== null && c.fuente !== "escrita" && <p>Esta meta es el promedio de 3 meses que usa el bono.</p>}

@@ -25,7 +25,7 @@ import type { ComparacionVentas } from "@/lib/comparacion-ventas";
 import { sumaDeSedes } from "@/lib/objetivos-tarjeta";
 import { aumento } from "./comparacion-ventas";
 import { MESES, nombreMes, pct1, puntos, soles } from "./objetivos-formato";
-import { SumaDeSedes, TarjetaMes, type Referencia } from "./objetivos-mes";
+import { SumaDeSedes, TarjetaMes, VentasDeLasDosJuntas, type Referencia } from "./objetivos-mes";
 import { PlanDelMesPalancas } from "./plan-del-mes";
 import { SeccionUtilidad } from "./metas-client";
 import { getUtilidadNetaMeses, type CeldaMetaVentas, type UtilidadMeses } from "@/app/actions/metas-empresa";
@@ -154,6 +154,7 @@ export function ObjetivosClient({ soloMirar = false }: { soloMirar?: boolean }) 
           {actual.trimestres[qActiva - 1] && (
             <SumaDeSedes titulo={`Meta del ${ORDINAL[qActiva - 1]} trimestre`} suma={sumaDeSedes(actual.trimestres[qActiva - 1].meses, actual.trimestres[qActiva - 1].sedes)} />
           )}
+          {actual.trimestres[qActiva - 1]?.juntas && <VentasDeLasDosJuntas juntas={actual.trimestres[qActiva - 1].juntas!} />}
           <BarraComparar valor={comparar} onCambio={setComparar} />
           <GrillaTrimestre datos={actual} q={qActiva} comparar={comparar} presupuesto={presupuesto} soloMirar={soloMirar} onGuardado={recargar} />
           <TarjetasDelAnio datos={actual} />
@@ -283,7 +284,7 @@ function GrillaTrimestre({ datos, q, comparar, presupuesto, soloMirar, onGuardad
                 return (
                   <TarjetaMes key={c.mes} c={c} sede={s.sede} businessId={s.businessId} r={r} k={k}
                     e={datos.ebitda[`${s.businessId}|${c.mes}`] ?? SIN_EBITDA} pres={presupuesto[`${s.businessId}|${c.mes}`]}
-                    soloMirar={soloMirar} mesActual={datos.mesActual} onGuardado={onGuardado} />
+                    fraccionFonavi={t.juntas?.fraccion ?? null} soloMirar={soloMirar} mesActual={datos.mesActual} onGuardado={onGuardado} />
                 );
               })}
             </div>
@@ -388,10 +389,11 @@ function NotasCriterios({ datos, comparar }: { datos: ObjetivosAnio; comparar: C
     trimestre: "Ventas: se compara con el promedio de los tres meses anteriores. Si alguno no tiene venta, entra su meta.",
   };
   const rango = datos.resumen.baseMeses.length > 0 ? `${corto(datos.resumen.baseMeses[0])}–${corto(datos.resumen.baseMeses.at(-1)!)}` : "los últimos meses";
+  const conRitmo = comparar === "anio" && datos.trimestres.some((t) => t.sedes.some((x) => x.celdas.some((c) => c.comparacion.tipo === "ritmo")));
   return (
     <Caja icono={Info} titulo="Notas y criterios">
       <ul className="space-y-3 text-xs text-gray-700 leading-relaxed">
-        <li className="rounded-xl bg-emerald-50 p-3"><b className="block text-gray-900">Ventas</b>{texto[comparar]}</li>
+        <li className="rounded-xl bg-emerald-50 p-3"><b className="block text-gray-900">Ventas</b>{texto[comparar]}{conRitmo && ` De enero a marzo, Atelier y Fonavi se comparan con su ritmo de ${datos.anio - 1}.`}</li>
         <li><b className="block text-gray-900">EBITDA objetivo</b>
           Parte del EBITDA acumulado de los 3 últimos meses cerrados de cada sede y sube lo mismo cada mes hasta diciembre. No usa el EBITDA de cada mes del año anterior.</li>
         <li><b className="block text-gray-900">EBITDA real y diferencia</b>

@@ -15,7 +15,9 @@ import { getSeisCifras } from "./seis-cifras";
 import { ventasAnioPasadoManual } from "@/lib/ventas-anio-pasado-sql";
 import { atencionDelMes, compararVentas, diasCerrados, type AtencionMes, type ComparacionVentas } from "@/lib/comparacion-ventas";
 import { datosComparacion } from "@/lib/comparacion-ventas-sql";
-import { avanceTarjeta, PERIODO_REFERENCIA, pesosPorDiaSemana, type AvanceTarjeta, type DiaVenta } from "@/lib/objetivos-tarjeta";
+import { ventasInternasAtelier } from "@/lib/ventas-juntas-sql";
+import { ventasJuntas, type VentasJuntas } from "@/lib/ventas-juntas";
+import { avanceTarjeta, diasDeAtencion, PERIODO_REFERENCIA, pesosPorDiaSemana, ventaAlRitmo, type AvanceTarjeta, type DiaVenta } from "@/lib/objetivos-tarjeta";
 import { DIAS_ESPERADOS } from "@/lib/kpis/config-sedes";
 import { metaDiaria } from "@/lib/meta-diaria";
 
@@ -55,6 +57,8 @@ export type MetasTrimestre = {
   trimestre: string;
   meses: string[];
   hoy: string;
+  /** Fonavi + Atelier como una sola empresa, contra los mismos días del año pasado. null = ese trimestre no lo necesita. */
+  juntas: VentasJuntas | null;
   sedes: {
     businessId: number;
     sede: string;
@@ -71,15 +75,19 @@ export async function getMetasTrimestre(trimestre: string): Promise<{ ok: true; 
   try {
     const hoy = hoyLima();
     const mesHoy = hoy.slice(0, 7);
-    const [metas, manuales, cmp] = await Promise.all([
+    const [metas, manuales, cmp, internas] = await Promise.all([
       metasDeVentas(SEDES.map((s) => s.id), meses),
       ventasAnioPasadoManual(SEDES.map((s) => s.id), meses.map(mismoMesAnioPasado)),
       datosComparacion(SEDES.map((s) => s.id), meses, meses.map(mismoMesAnioPasado)),
+      ventasInternasAtelier(),
     ]);
     const sedes = await Promise.all(SEDES.map(async (s) => {
       const cerradosSede = new Set([...cmp.cerrados].filter((k) => k.startsWith(`${s.id}|`)).map((k) => k.split("|")[1]));
-      // Cuánto vende cada día de la semana: solo hace falta con un mes en curso (así no se consulta de más).
-      const ref = meses.includes(mesHoy) ? await conciliacionVentas(s.id, PERIODO_REFERENCIA.desde, PERIODO_REFERENCIA.hasta) : null;
+      // Cuánto vende cada día de la semana: solo hace falta con un mes en curso o para medir el ritmo (así no se consulta de más).
+      // El ritmo solo sirve para meses posteriores al periodo con que se mide.
+      const conRitmo = (mes: string) => mes > PERIODO_REFERENCIA.hasta.slice(0, 7)
+        && cmp.sinComparacion.some((x) => x.businessId === s.id && x.mesDesde <= mismoMesAnioPasado(mes) && mismoMesAnioPasado(mes) <= x.mesHasta);
+      const ref = meses.includes(mesHoy) || meses.some(conRitmo) ? await conciliacionVentas(s.id, PERIODO_REFERENCIA.desde, PERIODO_REFERENCIA.hasta) : null;
       const pesos = pesosPorDiaSemana(new Map((ref?.dias ?? []).map((d) => [d.date, d.totalVendido])));
       const celdas = await Promise.all(meses.map(async (mes): Promise<CeldaMetaVentas> => {
         const estado: EstadoMes = mes < mesHoy ? "terminado" : mes === mesHoy ? "en_curso" : "futuro";
@@ -102,6 +110,9 @@ export async function getMetasTrimestre(trimestre: string): Promise<{ ok: true; 
         const byte = cp && cp.totalVendido > 0 ? cp.totalVendido : null;
         const manual = manuales.get(`${s.id}|${mesPasado}`) ?? null;
         const vendidoPasado = manual?.monto ?? byte;
+        const cerradosMes = new Set([...cerradosSede, ...[...diasCerrados(s.id, mes, cmp.cierres)].map((d) => `${mes}-${String(d).padStart(2, "0")}`)]);
+        const abiertos = diasDeAtencion(mes, cerradosMes);
+        const alRitmo = conRitmo(mes) ? ventaAlRitmo(abiertos, pesos) : null;
         const diaCorte = estado === "terminado" ? dm : hasta ? Number(hasta.slice(8, 10)) : 0;
         return {
           mes, estado, fuente: m?.fuente ?? null, hasta,
@@ -109,7 +120,7 @@ export async function getMetasTrimestre(trimestre: string): Promise<{ ok: true; 
           atencion: atencionDelMes(s.id, mes, cmp.cierres),
           avance: avanceTarjeta({
             mes, hoy, meta: m?.meta ?? null, ventas, pesos, diasQueReporta: DIAS_ESPERADOS[s.id],
-            cerrados: new Set([...cerradosSede, ...[...diasCerrados(s.id, mes, cmp.cierres)].map((d) => `${mes}-${String(d).padStart(2, "0")}`)]),
+            cerrados: cerradosMes,
           }),
           metaPanel: metaDiaria(mes, m?.meta ?? null, cmp.pausados.filter((x) => x.businessId === s.id)),
           comparacion: compararVentas({
@@ -117,6 +128,7 @@ export async function getMetasTrimestre(trimestre: string): Promise<{ ok: true; 
             ventasDiarias: new Map((cp?.dias ?? []).map((d) => [d.date, d.totalVendido])),
             cierres: cmp.cierres, sinComparacion: cmp.sinComparacion,
             cerradosAnioPasado: cerradosSede,
+            ritmo: alRitmo === null ? null : { monto: alRitmo, anio: PERIODO_REFERENCIA.desde.slice(0, 4), diasAtencion: abiertos.length },
           }),
           ...avanceMeta({ meta: m?.meta ?? null, vendido, diasDelMes: dm, diaCorte, estado }) };
       }));
@@ -131,7 +143,12 @@ export async function getMetasTrimestre(trimestre: string): Promise<{ ok: true; 
         total: { meta: metaTotal, vendido: vendidoTotal, pct: metaTotal ? (vendidoTotal / metaTotal) * 100 : null, anioPasado: pasadoTotal, anioPasadoEstimado: pasadoEstimado, aumentoPct: aumentoContra(metaTotal, pasadoTotal) },
       };
     }));
-    return { ok: true, data: { trimestre, meses, hoy, sedes } };
+    const juntas = ventasJuntas({
+      meses, internas,
+      atelier: sedes.find((s) => s.businessId === 1)?.celdas ?? [],
+      fonavi: sedes.find((s) => s.businessId === 2)?.celdas ?? [],
+    });
+    return { ok: true, data: { trimestre, meses, hoy, juntas, sedes } };
   } catch (e) {
     console.error("[getMetasTrimestre] failed:", e);
     return { ok: false, error: "No se pudo leer el avance de las metas." };
