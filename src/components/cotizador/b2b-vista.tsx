@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { getCotizacionB2B, listarCotizacionesB2B } from "@/app/actions/cotizador-b2b";
 import type { VistaB2B } from "@/lib/cotizador/b2b";
 import { fechaCorta, soles } from "@/lib/cotizador/mensaje";
+import { puedeEliminar } from "@/lib/cotizador/reglas";
 import { useToast } from "@/components/toast-provider";
 import { ListaCotizaciones } from "./lista";
 import { FormularioB2B } from "./b2b-formulario";
@@ -46,7 +47,7 @@ export function CotizadorB2B({ abrirId = null }: { /** Abre directo esta cotizac
   if (pantalla.que === "form") return <FormularioB2B origen={pantalla.origen} duplicar={pantalla.duplicar} onListo={(c) => ir({ que: "detalle", c })} onVolver={volver} />;
   if (pantalla.que === "detalle") {
     const c = pantalla.c;
-    return <DetalleB2B key={`${c.id}-${c.version}`} cotizacion={c} decide={datos?.ok ? datos.decide : false} onCambio={(n) => setPantalla({ que: "detalle", c: n })}
+    return <DetalleB2B key={`${c.id}-${c.version}`} cotizacion={c} decide={datos?.ok ? datos.decide : false} eliminable={datos?.ok ? puedeEliminar(c, datos) : false} onCambio={(n) => setPantalla({ que: "detalle", c: n })}
       onEditar={() => ir({ que: "form", origen: c, duplicar: false })} onDuplicar={() => ir({ que: "form", origen: c, duplicar: true })} onVolver={volver} />;
   }
   if (pantalla.que === "config") return <ConfiguracionCotizador onVolver={volver} />;

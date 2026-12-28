@@ -17,11 +17,11 @@ import { calcular, precioColaborador, validarElecciones, type Elecciones, type R
 import { limpiarConfig, validarConfig, type ConfigCotizador } from "@/lib/cotizador/config";
 import { textoParte } from "@/lib/cotizador/mensaje";
 import {
-  accesoCotizador, estadoEfectivo, motivoNoExportable, precioAutorizado, sedePorId, SEDES_COTIZADOR, validaHasta, validarCalculo, validarEntrada, validarPartes,
+  accesoCotizador, estadoEfectivo, motivoNoExportable, NO_ELIMINA, precioAutorizado, puedeEliminar, sedePorId, SEDES_COTIZADOR, validaHasta, validarCalculo, validarEntrada, validarPartes,
   type Acceso, type EntradaCotizacion, type Estado,
 } from "@/lib/cotizador/reglas";
 import {
-  actualizarCotizacion, crearCotizacion, faltaMigracion, insumosViejos, leerAjustes, leerCotizacion, leerProductos, listarCotizaciones, productosParaCalcular,
+  actualizarCotizacion, crearCotizacion, eliminarFila, faltaMigracion, insumosViejos, leerAjustes, leerCotizacion, leerProductos, listarCotizaciones, productosParaCalcular,
   type DatosGuardar, type ProductoCotizador,
 } from "@/lib/cotizador/sql";
 import { avisosPublicos, textoDescuentoDe, vistaCalculo, vistaCotizacion, type InternoGuardado, type PartePublica, type VistaCalculo, type VistaCotizacion } from "@/lib/cotizador/vista";
@@ -51,7 +51,7 @@ function sedesDe(a: Acceso, sede: string | null): number[] {
 
 export type FilaLista = { id: string; numero: string; sede: string; cliente: string; fechaEvento: string; personas: number; precio: number; total: number; estado: Estado; noAprobada: boolean; colaborador: string | null };
 
-export async function listarCotizador(sede: string | null): Promise<{ ok: true; filas: FilaLista[]; verCostos: boolean; decide: boolean } | Falla> {
+export async function listarCotizador(sede: string | null): Promise<{ ok: true; filas: FilaLista[]; verCostos: boolean; decide: boolean; firma: string } | Falla> {
   const a = await acceso();
   const sedes = a ? sedesDe(a, sede) : [];
   if (!a || sedes.length === 0) return SIN_ACCESO;
@@ -61,7 +61,7 @@ export async function listarCotizador(sede: string | null): Promise<{ ok: true; 
       id: f.id, numero: f.numero, sede: sedePorId(f.businessId)?.nombre ?? "", cliente: f.cliente, fechaEvento: f.fechaEvento, personas: f.personas,
       precio: f.precio, total: f.total, estado: estadoEfectivo(f, hoy), colaborador: f.colaborador ?? null, noAprobada: f.estado === "borrador" && f.aprobacion === "no_aprobada",
     }));
-    return { ok: true, filas, verCostos: a.verCostos, decide: a.decide };
+    return { ok: true, filas, verCostos: a.verCostos, decide: a.decide, firma: a.firma };
   } catch (e) {
     return falla(e, "listar", "No pude leer las cotizaciones. Reintenta.");
   }
@@ -257,6 +257,20 @@ export async function aceptarCotizacion(id: string, version: number, elecciones:
     return getCotizacion(f.id);
   } catch (e) {
     return falla(e, "aceptar", "No pude guardar. Reintenta.");
+  }
+}
+
+/** Sale de la lista, pero la fila queda guardada (ver `eliminarFila`). La versión evita eliminar algo distinto de lo que se vio. */
+export async function eliminarCotizacion(id: string, version: number): Promise<{ ok: true } | Falla> {
+  const a = await acceso();
+  if (!a) return SIN_ACCESO;
+  try {
+    const f = await leerCotizacion(sql, String(id), a.sedes);
+    if (!f) return NO_EXISTE;
+    if (!puedeEliminar(f, a)) return { ok: false, error: NO_ELIMINA };
+    return (await eliminarFila(sql, f.id, Number(version) || 0, a.firma)) ? { ok: true } : CAMBIO;
+  } catch (e) {
+    return falla(e, "eliminar", "No pude eliminarla. Reintenta.");
   }
 }
 

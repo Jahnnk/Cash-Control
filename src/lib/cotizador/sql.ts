@@ -77,7 +77,7 @@ export async function leerCotizacion(sql: Sql, id: string, sedes: number[]): Pro
            sugerido::float AS sugerido, minimo::float AS minimo, precio::float AS precio, total::float AS total, tasa::float AS tasa, avisos, interno,
            estado, aprobacion, solicitud_nota AS "solicitudNota", respuesta_nota AS "respuestaNota",
            emitida_el::text AS "emitidaEl", valida_hasta::text AS "validaHasta", condiciones, elecciones, version, creado_por AS "creadoPor"
-    FROM cotizaciones WHERE id = ${id}::uuid AND business_id = ANY(${sedes}::int[])`) as FilaSql[];
+    FROM cotizaciones WHERE id = ${id}::uuid AND business_id = ANY(${sedes}::int[]) AND interno->'_eliminada' IS NULL`) as FilaSql[];
   return r[0] ?? null;
 }
 
@@ -94,7 +94,7 @@ export async function listarCotizaciones(sql: Sql, sedes: number[]): Promise<Res
     SELECT id::text, numero, business_id AS "businessId", cliente, fecha_evento::text AS "fechaEvento", personas,
            precio::float AS precio, total::float AS total, estado, aprobacion, valida_hasta::text AS "validaHasta",
            interno->'colaborador'->>'nombre' AS colaborador
-    FROM cotizaciones WHERE business_id = ANY(${sedes}::int[])
+    FROM cotizaciones WHERE business_id = ANY(${sedes}::int[]) AND interno->'_eliminada' IS NULL
     ORDER BY (estado = 'por_aprobar') DESC, creado_en DESC LIMIT 200`) as ResumenFila[];
 }
 
@@ -120,6 +120,17 @@ export async function crearCotizacion(sql: Sql, d: DatosGuardar, prefijo: string
       ${d.emitidaEl}::date, ${d.validaHasta}::date, ${JSON.stringify(d.condiciones)}::jsonb, ${d.firma}::text, ${d.firma}::text
     FROM n RETURNING id::text`) as { id: string }[];
   return r[0].id;
+}
+
+/**
+ * «Eliminar» no borra la fila: la marca con quién y cuándo dentro de `interno`, y toda lectura la salta. Para recuperarla:
+ * UPDATE cotizaciones SET interno = interno - '_eliminada' WHERE numero = '…'. false = alguien la cambió.
+ */
+export async function eliminarFila(sql: Sql, id: string, version: number, firma: string): Promise<boolean> {
+  const marca = JSON.stringify({ _eliminada: { por: firma, en: new Date().toISOString() } });
+  const r = (await sql`UPDATE cotizaciones SET interno = interno || ${marca}::jsonb, version = version + 1, actualizado_por = ${firma}, actualizado_en = now()
+    WHERE id = ${id}::uuid AND version = ${version} AND interno->'_eliminada' IS NULL RETURNING id`) as unknown[];
+  return r.length === 1;
 }
 
 /** Vuelve a guardar un borrador o una por aprobar. Lo aprobado antes se pierde: valía para lo que Jahnn vio. false = alguien la cambió. */

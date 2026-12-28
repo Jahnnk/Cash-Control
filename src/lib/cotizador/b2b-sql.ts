@@ -43,8 +43,16 @@ export async function leerB2B(sql: Sql, id: string): Promise<FilaB2B | null> {
     SELECT id::text, numero, tipo, cliente, ruc, contacto, entrega::text AS entrega, lugar, lineas, total::float AS total, tasa::float AS tasa, costos,
            estado, aprobacion, solicitud_nota AS "solicitudNota", respuesta_nota AS "respuestaNota",
            emitida_el::text AS "emitidaEl", valida_hasta::text AS "validaHasta", condiciones, version, creado_por AS "creadoPor"
-    FROM cotizaciones_b2b WHERE id = ${id}::uuid`) as FilaB2B[];
+    FROM cotizaciones_b2b WHERE id = ${id}::uuid AND costos->'_eliminada' IS NULL`) as FilaB2B[];
   return r[0] ?? null;
+}
+
+/** Igual que `eliminarFila` de las cafeterías: marca, no borra. Aquí la marca va en `costos`, el JSON interno de esta tabla. */
+export async function eliminarFilaB2B(sql: Sql, id: string, version: number, firma: string): Promise<boolean> {
+  const marca = JSON.stringify({ _eliminada: { por: firma, en: new Date().toISOString() } });
+  const r = (await sql`UPDATE cotizaciones_b2b SET costos = costos || ${marca}::jsonb, version = version + 1, actualizado_por = ${firma}, actualizado_en = now()
+    WHERE id = ${id}::uuid AND version = ${version} AND costos->'_eliminada' IS NULL RETURNING id`) as unknown[];
+  return r.length === 1;
 }
 
 /** La lista de cotizaciones: los costos ni se leen. */
@@ -56,7 +64,7 @@ export async function listarB2B(sql: Sql): Promise<ResumenB2B[]> {
   return (await sql`
     SELECT id::text, numero, tipo, cliente, entrega::text AS entrega, total::float AS total, jsonb_array_length(lineas) AS productos,
            estado, aprobacion, valida_hasta::text AS "validaHasta"
-    FROM cotizaciones_b2b ORDER BY (estado = 'por_aprobar') DESC, creado_en DESC LIMIT 200`) as ResumenB2B[];
+    FROM cotizaciones_b2b WHERE costos->'_eliminada' IS NULL ORDER BY (estado = 'por_aprobar') DESC, creado_en DESC LIMIT 200`) as ResumenB2B[];
 }
 
 export type DatosB2B = {

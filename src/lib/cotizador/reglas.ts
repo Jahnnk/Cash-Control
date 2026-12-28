@@ -21,6 +21,13 @@ export type Acceso = {
   firma: string;
 };
 
+/**
+ * Quién elimina (28-dic-2026, acordado con Jahnn): él, cualquiera; los demás, solo sus propios borradores. Así no
+ * desaparece una que ya se envió ni una que espera su visto bueno.
+ */
+export const puedeEliminar = (c: { estado: Estado; creadoPor: string }, a: { decide: boolean; firma: string }) => a.decide || (c.estado === "borrador" && c.creadoPor === a.firma);
+export const NO_ELIMINA = "Solo puedes eliminar los borradores que hiciste tú. Pídeselo a Jahnn.";
+
 /** null = sin acceso. Lista blanca: un rol nuevo no entra hasta que se escriba aquí. */
 export function accesoCotizador(role: SessionRole): Acceso | null {
   if (role?.kind === "full") {

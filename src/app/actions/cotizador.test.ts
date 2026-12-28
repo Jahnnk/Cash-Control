@@ -46,6 +46,7 @@ vi.mock("@/lib/cotizador/sql", async (orig) => ({
     m.filas.set(id, { ...d, id, numero: `COT-X-2026-00${m.filas.size + 1}`, aprobacion: d.aprobada ? "aprobada" : null, respuestaNota: null, elecciones: null, version: 1, creadoPor: d.firma });
     return id;
   },
+  eliminarFila: async (_: unknown, id: string, version: number) => (m.filas.get(id) as FilaCotizacion).version === version && m.filas.delete(id),
   actualizarCotizacion: async (_: unknown, id: string, version: number, _s: number[], d: DatosGuardar) => {
     const f = m.filas.get(id) as FilaCotizacion;
     if (f.version !== version) return false;
@@ -263,6 +264,24 @@ describe("cada una en su sede", () => {
     como(JAHNN);
     expect(await acc.guardarConfigCotizador(CONFIG_INICIAL)).toMatchObject({ ok: true });
   });
+});
+
+it("eliminar: Jahnn, cualquiera; los demás, solo sus borradores", async () => {
+  const mio = await crear(FONAVI), deJahnn = await crear(JAHNN), pendiente = await crear(FONAVI, { precio: 20, pedirAprobacion: true });
+  for (const r of [null, CENTRO] as SessionRole[]) { como(r); expect(await acc.eliminarCotizacion(mio.id, mio.version)).toMatchObject({ ok: false }); }
+  como(KELLY);
+  expect(await acc.eliminarCotizacion(mio.id, mio.version)).toMatchObject({ ok: false });
+  como(FONAVI);
+  for (const c of [deJahnn, pendiente]) expect(await acc.eliminarCotizacion(c.id, c.version)).toMatchObject({ ok: false, error: expect.stringContaining("borradores") });
+  expect(await acc.eliminarCotizacion(mio.id, mio.version + 1)).toMatchObject({ ok: false });
+  expect(await acc.eliminarCotizacion(mio.id, mio.version)).toEqual({ ok: true });
+  expect(await acc.getCotizacion(mio.id)).toMatchObject({ ok: false });
+  const enviada = await crear(FONAVI, { personas: 16 });
+  const e = await acc.cambiarEstadoCotizacion(enviada.id, enviada.version, "enviar");
+  if (!e.ok) throw new Error(e.error);
+  expect(await acc.eliminarCotizacion(enviada.id, e.cotizacion.version)).toMatchObject({ ok: false });
+  como(JAHNN);
+  expect(await acc.eliminarCotizacion(enviada.id, e.cotizacion.version)).toEqual({ ok: true });
 });
 
 it("el aviso de «por aprobar» solo le llega a Jahnn", async () => {
