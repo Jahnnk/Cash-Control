@@ -39,13 +39,12 @@ describe("menú lateral", () => {
     expect(segmentos("atelier").slice(-3)).toEqual(["fonavi", "prestamos-socio", "configuracion"]);
     expect(MENU.atelier.map((s) => s.titulo)).not.toContain("Clientes");
     expect(segmentos("centro")).toHaveLength(7);
-    expect(segmentos("atelier")).toHaveLength(9);
+    expect(segmentos("atelier")).toHaveLength(10); // + Cotizador B2B (28-dic-2026)
     // Vales de consumo (Primer cliente): desde el 23-nov-2026 viven en Grupo (solo Jahnn los emite), no en las sedes.
     for (const sede of ["fonavi", "centro", "atelier"] as const) expect(segmentos(sede)).not.toContain("vales");
     expect(segmentos("grupo")).toContain("vales");
-    // Cotizador de grupos (27-dic-2026): las cafeterías y Grupo; Atelier no.
-    for (const sede of ["fonavi", "centro", "grupo"] as const) expect(segmentos(sede)).toContain("cotizador");
-    expect(segmentos("atelier")).not.toContain("cotizador");
+    // Cotizadores: grupos en las cafeterías (27-dic-2026), clientes B2B en Atelier (28-dic-2026), los dos en Grupo.
+    for (const sede of ["fonavi", "centro", "atelier", "grupo"] as const) expect(segmentos(sede)).toContain("cotizador");
     // Proveedores salió de las sedes (21-nov-2026): los administradores usan Control de Caja.
     for (const sede of ["fonavi", "centro", "atelier"] as const) expect(segmentos(sede)).not.toContain("panel/proveedores");
   });

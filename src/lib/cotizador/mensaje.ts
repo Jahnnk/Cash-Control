@@ -25,6 +25,9 @@ export function nombreCliente(nombre: string, nombreCarta: string | null | undef
 const minusculas = (s: string) => s.toLocaleLowerCase("es").replace(/yayi[’']?s/g, "Yayi's");
 const mayuscula = (s: string) => s.charAt(0).toLocaleUpperCase("es") + s.slice(1);
 
+/** Un nombre de la carta («PIE DE MANZANA») como se le escribe al cliente: «Pie de manzana». */
+export const nombreEnTexto = (s: string) => mayuscula(minusculas(s));
+
 /** «a, b o c» (y «u» antes de o-/ho-). */
 export function unirConO(xs: string[]): string {
   if (xs.length <= 1) return xs[0] ?? "";
@@ -63,7 +66,11 @@ export function textoParte(parte: { nombre: string; unidades: number; opciones: 
 }
 
 /** El mensaje para Slack o WhatsApp (los dos ponen en negrita lo que va entre asteriscos). */
-export function mensajeCotizacion(c: { precio: number; total: number; lineas: string[]; eligen: boolean; hora: string | null }): string {
+export function mensajeCotizacion(c: {
+  precio: number; total: number; lineas: string[]; eligen: boolean; hora: string | null;
+  /** Con él, el mensaje dice además cuánto cuesta cada producto. */
+  detalle?: { nombre: string; cantidad: number; unitario: number; subtotal: number }[];
+}): string {
   const pedir = c.eligen
     ? c.hora ? "Por favor, confirmar cuántas personas eligen cada opción." : "Por favor, confirmar la hora y cuántas personas eligen cada opción."
     : c.hora ? "Por favor, confirmar la cantidad de personas." : "Por favor, confirmar la hora y la cantidad de personas.";
@@ -72,6 +79,7 @@ export function mensajeCotizacion(c: { precio: number; total: number; lineas: st
     "",
     "Cada persona recibe:",
     ...c.lineas.map((l) => `• ${l}`),
+    ...(c.detalle?.length ? ["", "Precio de cada producto:", ...c.detalle.map((d) => `• ${d.nombre}: ${d.cantidad} × ${soles(d.unitario)} = ${soles(d.subtotal)}`)] : []),
     "",
     pedir,
   ].join("\n");

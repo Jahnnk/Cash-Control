@@ -7,6 +7,7 @@
 
 import { estadoEfectivo, motivoNoExportable, sedePorId, type EstadoGuardado, type Estado } from "./reglas";
 import { listaCocina, quedaReal, textoDescuento, type Elecciones, type Interno, type Resultado } from "./calculo";
+import { desglosar } from "./desglose";
 import { mensajeCotizacion } from "./mensaje";
 import { textoTasa } from "@/lib/tasa-impuesto";
 
@@ -45,6 +46,8 @@ export type VistaCotizacion = {
   emitidaEl: string; validaHasta: string; elecciones: Elecciones | null; cocina: { nombre: string; cantidad: number }[] | null;
   /** null mientras no se pueda enviar (y `noExportable` dice por qué). */
   mensaje: string | null;
+  /** El mismo mensaje con el precio de cada producto, para quien lo pida. */
+  mensajeDetallado: string | null;
   noExportable: string | null;
   version: number; creadoPor: string;
   interno?: DetalleInterno;
@@ -53,6 +56,7 @@ export type VistaCotizacion = {
 export function vistaCotizacion(f: FilaCotizacion, hoy: string, verCostos: boolean): VistaCotizacion {
   const sede = sedePorId(f.businessId)!;
   const noExportable = motivoNoExportable({ estado: f.estado, precio: f.precio, minimo: f.minimo, aprobada: f.aprobacion === "aprobada", validaHasta: f.validaHasta }, hoy);
+  const texto = { precio: f.precio, total: f.total, lineas: f.partes.map((p) => p.texto), eligen: f.partes.some((p) => p.opciones.length > 1), hora: f.hora };
   const v: VistaCotizacion = {
     id: f.id, numero: f.numero, sede: sede.code, sedeNombre: sede.nombre, cliente: f.cliente, contacto: f.contacto,
     fechaEvento: f.fechaEvento, hora: f.hora, personas: f.personas,
@@ -62,7 +66,8 @@ export function vistaCotizacion(f: FilaCotizacion, hoy: string, verCostos: boole
     estado: estadoEfectivo(f, hoy), aprobacion: f.aprobacion, solicitudNota: f.solicitudNota, respuestaNota: f.respuestaNota,
     emitidaEl: f.emitidaEl, validaHasta: f.validaHasta, elecciones: f.elecciones,
     cocina: f.elecciones ? listaCocina(f.partes, f.elecciones).map((l) => ({ nombre: l.nombre, cantidad: l.cantidad })) : null,
-    mensaje: noExportable ? null : mensajeCotizacion({ precio: f.precio, total: f.total, lineas: f.partes.map((p) => p.texto), eligen: f.partes.some((p) => p.opciones.length > 1), hora: f.hora }),
+    mensaje: noExportable ? null : mensajeCotizacion(texto),
+    mensajeDetallado: noExportable ? null : mensajeCotizacion({ ...texto, detalle: desglosar(f.partes, f.precio, f.personas) }),
     noExportable, version: f.version, creadoPor: f.creadoPor,
   };
   if (!verCostos) return v;

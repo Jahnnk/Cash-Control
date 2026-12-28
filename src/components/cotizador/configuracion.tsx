@@ -55,6 +55,7 @@ export function ConfiguracionCotizador({ onVolver }: { onVolver: () => void }) {
       {!c && !error && <Tarjeta><p className="text-sm text-gray-500">Cargando…</p></Tarjeta>}
       {c && (
         <>
+          <h2 className="pt-2 text-base font-bold text-gray-900">Cafeterías: grupos</h2>
           <Tarjeta titulo="Descuento máximo por tamaño">
             <div className="space-y-2">
               {c.tramos.map((t, i) => (
@@ -96,8 +97,17 @@ export function ConfiguracionCotizador({ onVolver }: { onVolver: () => void }) {
               <button type="button" onClick={() => pon({ atajos: [...c.atajos, { nombre: "", texto: "", refs: [] }] })} className={SECUNDARIO}><Plus className="h-4 w-4" />Otro atajo</button>
             </div>
           </Tarjeta>
+          <h2 className="pt-2 text-base font-bold text-gray-900">Atelier: clientes B2B</h2>
+          <Tarjeta titulo="Condiciones para clientes B2B">
+            <div className="space-y-3">
+              <Campo etiqueta="Vigencia (días)"><input type="number" inputMode="numeric" value={c.b2b.vigenciaDias} onChange={(e) => pon({ b2b: { ...c.b2b, vigenciaDias: Number(e.target.value) } })} className={`${CAMPO} sm:max-w-40`} /></Campo>
+              {([["pago", "Forma de pago"], ["entrega", "Entrega y pedido mínimo"], ["condiciones", "Otras condiciones"]] as const).map(([k, t]) => (
+                <Campo key={k} etiqueta={`${t} (vacío = no sale en el Word)`}><textarea rows={2} maxLength={600} value={c.b2b[k]} onChange={(e) => pon({ b2b: { ...c.b2b, [k]: e.target.value } })} className={CAMPO} /></Campo>
+              ))}
+            </div>
+          </Tarjeta>
           <button type="button" disabled={guardando} onClick={() => void guardar()} className={`${PRINCIPAL} w-full`}>Guardar configuración</button>
-          <Tarjeta titulo="Impuesto (IGV) según la fecha del evento">
+          <Tarjeta titulo="Impuesto (IGV) según la fecha del evento o de la entrega">
             <ul className="mb-3 divide-y divide-gray-100 text-sm">{tasas.map((t) => <li key={t.desde} className="flex justify-between py-1.5"><span className="text-gray-600">Desde el {fechaCorta(t.desde)}</span><b>{textoTasa(t.tasa)}</b></li>)}</ul>
             <div className="grid grid-cols-2 items-end gap-2 sm:grid-cols-[1fr_1fr_auto]">
               <Campo etiqueta="Rige desde"><input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} className={CAMPO} /></Campo>

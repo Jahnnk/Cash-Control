@@ -62,8 +62,13 @@ export const precioAutorizado = (c: { precio: number; minimo: number | null; apr
 
 /** Mensaje, Word y PDF: nunca con un precio sin autorizar. Un borrador viejo se vuelve a guardar para tomar precios de hoy. */
 export function motivoNoExportable(c: { estado: EstadoGuardado; precio: number; minimo: number | null; aprobada: boolean; validaHasta: string }, hoy: string): string | null {
+  return motivoPorEstado({ ...c, autorizado: precioAutorizado(c), sinAutorizar: "El precio está por debajo del mínimo y no está aprobado." }, hoy);
+}
+
+/** La parte común a las cotizaciones de grupos y a las B2B de Atelier. */
+export function motivoPorEstado(c: { estado: EstadoGuardado; validaHasta: string; autorizado: boolean; sinAutorizar: string }, hoy: string): string | null {
   if (c.estado === "por_aprobar") return "Está por aprobar: se podrá enviar cuando Jahnn la apruebe.";
-  if (!precioAutorizado(c)) return "El precio está por debajo del mínimo y no está aprobado.";
+  if (!c.autorizado) return c.sinAutorizar;
   if (c.estado === "borrador" && c.validaHasta < hoy) return "Los precios de este borrador ya vencieron: ábrelo y guárdalo otra vez.";
   return null;
 }
@@ -81,7 +86,7 @@ export type EntradaCotizacion = {
   partes: { nombre: string; unidades: number; refs: string[] }[];
 };
 
-const fechaValida = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T12:00:00Z`)) && new Date(`${s}T12:00:00Z`).toISOString().startsWith(s);
+export const fechaValida = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T12:00:00Z`)) && new Date(`${s}T12:00:00Z`).toISOString().startsWith(s);
 
 export function validarPartes(partes: EntradaCotizacion["partes"]): string | null {
   if (!Array.isArray(partes) || partes.length === 0) return "Agrega al menos una parte al combo.";

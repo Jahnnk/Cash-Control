@@ -127,7 +127,8 @@ scope — ver `src/lib/auth-token.ts` y `src/lib/session-access.ts`):
 | `verif-centro` | `VERIF_PASSWORD_CENTRO` | `/centro/verificacion` |
 
 Desde el 27-dic-2026, `admin-fonavi` y `admin-centro` también abren el
-Cotizador de grupos de su sede (`/{sede}/cotizador`).
+Cotizador de grupos de su sede (`/{sede}/cotizador`); desde el 28-dic-2026,
+`admin-atelier` abre el Cotizador B2B (`/atelier/cotizador`).
 
 El middleware bloquea todo fuera del prefijo permitido y las server
 actions re-verifican con `getSessionRole()` de
