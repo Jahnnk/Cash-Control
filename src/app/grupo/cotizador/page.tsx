@@ -1,6 +1,6 @@
-import { CotizadorVista } from "@/components/cotizador/cotizador-vista";
+import { CotizadorGrupo } from "@/components/cotizador/grupo-vista";
 
-/** Grupo → Cotizador de grupos: las cotizaciones de Fonavi y Centro. */
+/** Grupo → Cotizador: el de las cafeterías (grupos) y el de Atelier (clientes B2B). */
 export default function CotizadorGrupoPage() {
-  return <CotizadorVista sede={null} />;
+  return <CotizadorGrupo />;
 }

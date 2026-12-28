@@ -33,6 +33,22 @@ const celda = (children: Paragraph[], ancho: number, o: { fondo?: string; linea?
   margins: { top: 90, bottom: 90, left: o.lados ?? 0, right: o.lados ?? 0 },
 });
 
+/** Productos con su precio. Si pasa de una página, los títulos de las columnas se repiten. */
+function tablaProductos(x: NonNullable<DocumentoCotizacion["tabla"]>) {
+  const otras = x.columnas.length - 1;
+  const ancho = otras > 1 ? 1750 : 2600;
+  const anchos = [ANCHO - ancho * otras, ...Array<number>(otras).fill(ancho)];
+  const fila = (textos: string[], cabeza: boolean) => new TableRow({
+    cantSplit: true, tableHeader: cabeza,
+    children: textos.map((v, i) => celda([p([t(v, { b: cabeza || i === otras, size: cabeza ? 18 : 20, color: cabeza ? GRIS : TINTA })], { align: i === 0 ? AlignmentType.LEFT : AlignmentType.RIGHT, after: 0 })], anchos[i], { linea: true })),
+  });
+  return new Table({
+    width: { size: ANCHO, type: WidthType.DXA }, columnWidths: anchos,
+    borders: { ...SIN, insideHorizontal: NADA, insideVertical: NADA },
+    rows: [fila(x.columnas, true), ...x.filas.map((f) => fila(f, false))],
+  });
+}
+
 export async function cotizacionWord(d: DocumentoCotizacion): Promise<Buffer> {
   const ancho = 170;
   const tercio = Math.floor(ANCHO / 3);
@@ -55,15 +71,16 @@ export async function cotizacionWord(d: DocumentoCotizacion): Promise<Buffer> {
             p([t(`Fecha de emisión: ${d.emision}`, { size: 19, color: GRIS })], { align: AlignmentType.RIGHT, after: 0 }),
           ], 4820),
         ]]),
-        titulo("Datos del evento"),
+        titulo(d.tituloDatos),
         tabla([2600, ANCHO - 2600], d.datos.map(([k, v]) => [celda([p([t(k, { color: GRIS })], { after: 0 })], 2600, { linea: true }), celda([p([t(v, { b: true })], { after: 0 })], ANCHO - 2600, { linea: true })])),
-        titulo("Cada persona recibe"),
+        ...(d.combo.length ? [titulo("Cada persona recibe")] : []),
         ...d.combo.map((x) => new Paragraph({ children: [t("•", { b: true, color: MEDIO }), t(`\t${x}`)], spacing: { after: 80 }, indent: { left: 300, hanging: 300 }, tabStops: [{ type: "left", position: 300 }], keepLines: true })),
-        titulo("Precio"),
-        tabla([tercio, tercio, ANCHO - tercio * 2], [d.cifras.map(([k, v], i) => celda([
+        titulo(d.tabla?.titulo ?? "Precio"),
+        ...(d.tabla ? [tablaProductos(d.tabla), p([], { after: 60 })] : []),
+        ...(d.cifras.length ? [tabla([tercio, tercio, ANCHO - tercio * 2], [d.cifras.map(([k, v], i) => celda([
           p([t(k, { size: 18, color: i === 2 ? "FFFFFF" : GRIS })], { align: AlignmentType.CENTER, after: 30 }),
           p([t(v, { b: true, size: i === 2 ? 32 : 28, color: i === 2 ? "FFFFFF" : OSCURO })], { align: AlignmentType.CENTER, after: 0 }),
-        ], i === 2 ? ANCHO - tercio * 2 : tercio, { fondo: i === 2 ? OSCURO : "F0F7F4", lados: 100 }))]),
+        ], i === 2 ? ANCHO - tercio * 2 : tercio, { fondo: i === 2 ? OSCURO : "F0F7F4", lados: 100 }))])] : []),
         p([t(d.impuesto, { size: 19, color: GRIS })], { align: AlignmentType.RIGHT, before: 100, after: 0 }),
         titulo("Vigencia y condiciones"),
         p([t(d.vigencia, { b: true })]),

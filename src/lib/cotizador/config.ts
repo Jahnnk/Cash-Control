@@ -26,7 +26,11 @@ export type ConfigCotizador = {
   adelanto: string;
   cancelacion: string;
   atajos: Atajo[];
+  /** Clientes B2B de Atelier (28-dic-2026). Va en la misma fila; si falta, valen los textos vacíos. */
+  b2b: ConfigB2B;
 };
+
+export type ConfigB2B = { vigenciaDias: number; pago: string; entrega: string; condiciones: string };
 
 /** Lo mismo que siembra el SQL. Solo se usa si la fila trae un campo vacío o dañado. */
 export const CONFIG_INICIAL: ConfigCotizador = {
@@ -37,6 +41,7 @@ export const CONFIG_INICIAL: ConfigCotizador = {
   adelanto: "",
   cancelacion: "",
   atajos: [],
+  b2b: { vigenciaDias: 15, pago: "", entrega: "", condiciones: "" },
 };
 
 export function validarConfig(c: ConfigCotizador): string | null {
@@ -56,16 +61,20 @@ export function validarConfig(c: ConfigCotizador): string | null {
     if (!a.texto?.trim() || a.texto.length > 80) return `Falta cómo se escribe «${a.nombre}» en el mensaje.`;
     if (!Array.isArray(a.refs) || a.refs.length === 0 || a.refs.length > 30) return `El atajo «${a.nombre}» no tiene productos.`;
   }
+  if (!Number.isInteger(c.b2b?.vigenciaDias) || c.b2b.vigenciaDias < 1 || c.b2b.vigenciaDias > 90) return "La vigencia de Atelier va de 1 a 90 días.";
+  if ([c.b2b.pago, c.b2b.entrega, c.b2b.condiciones].some((t) => typeof t !== "string" || t.length > 600)) return "Cada condición de Atelier admite hasta 600 letras.";
   return null;
 }
 
 /** Deja solo los campos conocidos (lo que llegue de más no se guarda). */
 export function limpiarConfig(c: Partial<ConfigCotizador> | null | undefined): ConfigCotizador {
   const b = { ...CONFIG_INICIAL, ...(c ?? {}) };
+  const at = { ...CONFIG_INICIAL.b2b, ...(b.b2b ?? {}) };
   return {
     tramos: b.tramos.map((t) => ({ desde: Number(t.desde), descuento: Number(t.descuento) })),
     margenMinimo: Number(b.margenMinimo), vigenciaDias: Number(b.vigenciaDias),
     condiciones: String(b.condiciones ?? "").trim(), adelanto: String(b.adelanto ?? "").trim(), cancelacion: String(b.cancelacion ?? "").trim(),
     atajos: b.atajos.map((a) => ({ nombre: String(a.nombre ?? "").trim(), texto: String(a.texto ?? "").trim(), refs: [...new Set((a.refs ?? []).map(String))] })),
+    b2b: { vigenciaDias: Number(at.vigenciaDias), pago: String(at.pago ?? "").trim(), entrega: String(at.entrega ?? "").trim(), condiciones: String(at.condiciones ?? "").trim() },
   };
 }

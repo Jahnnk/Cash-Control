@@ -69,8 +69,10 @@ const I = {
   preciosCompra: { segment: "precios-compra", label: "Precios de compra", icon: Truck },
   // Primer cliente (22-nov-2026): vales de consumo digitales, solo cafeterías.
   vales: { segment: "vales", label: "Vales de consumo", icon: Ticket },
-  // Combos para grupos con margen mínimo, mensaje y Word (27-dic-2026): Grupo y las dos cafeterías.
+  // Combos para grupos con margen mínimo, mensaje y Word (27-dic-2026): las dos cafeterías; Atelier, el de clientes B2B (28-dic-2026); Grupo, los dos.
   cotizador: { segment: "cotizador", label: "Cotizador de grupos", icon: Calculator },
+  cotizadorB2B: { segment: "cotizador", label: "Cotizador B2B", icon: Calculator },
+  cotizadores: { segment: "cotizador", label: "Cotizadores", icon: Calculator },
   clientes: { segment: "clientes", label: "Clientes", icon: Users },
   porCobrar: { segment: "fonavi", label: "Cobros entre sedes", icon: Handshake },
   prestamos: { segment: "prestamos-socio", label: "Préstamos socio", icon: Banknote },
@@ -85,7 +87,7 @@ export const CONFIGURACION: NavItem = { segment: "configuracion", label: "Config
  * en Grupo, Reportes justo debajo de Dashboard y Productos justo debajo de Sistema de Dirección.
  */
 const SEDE = (atelier: boolean): NavSeccion[] => [
-  { titulo: null, items: atelier ? [I.dashboard, I.panel] : [I.dashboard, I.panel, I.cotizador] },
+  { titulo: null, items: atelier ? [I.dashboard, I.panel, I.cotizadorB2B] : [I.dashboard, I.panel, I.cotizador] },
   // Atelier: Clientes es lo de Byte (quién compra y cuánto te deben), junto a los análisis (8-oct-2026).
   { titulo: "Análisis", items: atelier ? [I.reportes, I.productos, I.clientes, I.presupuesto] : [I.reportes, I.productos, I.presupuesto] },
   // 8-dic-2026 (pedido de Jahnn: menos apartados sin uso): salen del menú Propinas (nadie asignó ni pagó
@@ -98,7 +100,7 @@ export const MENU: Record<ScopeKey, NavSeccion[]> = {
   grupo: [
     { titulo: null, items: [I.dashboard, I.reportes] },
     // Productos vive dentro de La carta desde el 11-dic-2026 (buscador, ventas por carta, «Ventas y datos»).
-    { titulo: "Dirección", items: [I.direccion, I.carta, I.presupuesto, I.preciosCompra, I.vales, I.cotizador] },
+    { titulo: "Dirección", items: [I.direccion, I.carta, I.presupuesto, I.preciosCompra, I.vales, I.cotizadores] },
     // Highlight y Supervisiones viven dentro de Acuerdos y tareas desde el 8-dic-2026 (pedido de Jahnn).
     { titulo: "Equipo", items: [I.acuerdos, I.incentivos] },
     { titulo: "Datos", items: [I.insumos, I.recetas, I.porDefinir] },

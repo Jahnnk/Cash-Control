@@ -760,6 +760,12 @@ Tablas `vales_consumo` y `vales_caja_pin` (migración
   ventas. La administradora nunca recibe costos: `src/lib/cotizador/vista.ts` decide qué sale del servidor.
   El impuesto por fecha vive en `tasas_impuesto` (`src/lib/tasa-impuesto.ts`). Necesita
   `scripts/migrations/2026-12-27-cotizador-grupos.sql`; sin él, la pantalla solo avisa.
+  El cliente puede recibir el precio completo o detallado por producto (`desglose.ts`: las líneas ya llevan el
+  precio de grupo y suman exacto el total).
+- **Cotizador B2B de Atelier (28-dic-2026)**: `/atelier/cotizador` y la pestaña Atelier de `/grupo/cotizador`.
+  Pedido con total o lista de precios (`src/lib/cotizador/b2b.ts`, puro y probado). Usa el precio de lista B2B
+  (Byte manda; si no, `precios_b2b`); bajar de la lista lo aprueba Jahnn. El administrador no recibe costos.
+  Necesita `scripts/migrations/2026-12-28-cotizador-b2b.sql`.
 
 ## 9. Cómo verificar tu trabajo aquí
 

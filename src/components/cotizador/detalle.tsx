@@ -3,14 +3,14 @@
 /** Una cotización guardada: mensaje, Word, PDF, aprobación, estados, cantidades por opción y lista para cocina. */
 
 import { useState } from "react";
-import { ArrowLeft, Check, ClipboardCopy, Copy, FileDown, FileText, Loader2, Pencil, Send, Undo2, X } from "lucide-react";
+import { ArrowLeft, Check, Copy, Pencil, Send, Undo2, X } from "lucide-react";
 import { aceptarCotizacion, cambiarEstadoCotizacion, resolverAprobacion } from "@/app/actions/cotizador";
 import type { VistaCotizacion } from "@/lib/cotizador/vista";
 import type { Elecciones } from "@/lib/cotizador/calculo";
 import { fechaCorta, soles } from "@/lib/cotizador/mensaje";
-import { nombreArchivo } from "@/lib/cotizador/reglas";
 import { useToast } from "@/components/toast-provider";
-import { Avisos, CAMPO, Linea, PastillaEstado, PRINCIPAL, rangoSoles, SECUNDARIO, Tarjeta } from "./piezas";
+import { Aprobacion, EnvioCliente, RespuestaJahnn } from "./envio";
+import { Avisos, Linea, PastillaEstado, PRINCIPAL, rangoSoles, SECUNDARIO, Tarjeta } from "./piezas";
 import { InternoVista } from "./interno-vista";
 
 type Respuesta = { ok: true; cotizacion: VistaCotizacion } | { ok: false; error: string };
@@ -21,7 +21,8 @@ export function DetalleCotizacion({ cotizacion: c, decide, onCambio, onEditar, o
   const { showToast } = useToast();
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [aceptando, setAceptando] = useState(false);
-  const [respuesta, setRespuesta] = useState("");
+  // Vale para el mensaje, el Word y el PDF. No se guarda: se puede mandar uno y después el otro.
+  const [detallado, setDetallado] = useState(false);
   const editable = c.estado === "borrador" || c.estado === "por_aprobar";
 
   async function hacer(que: string, f: () => Promise<Respuesta>, listo: string) {
@@ -34,32 +35,6 @@ export function DetalleCotizacion({ cotizacion: c, decide, onCambio, onEditar, o
     onCambio(r.cotizacion);
   }
 
-  async function copiar() {
-    try {
-      await navigator.clipboard.writeText(c.mensaje!);
-      showToast("Mensaje copiado");
-    } catch {
-      showToast("No pude copiar. Mantén presionado el mensaje para copiarlo.", "error");
-    }
-  }
-
-  async function descargar(formato: "word" | "pdf") {
-    setOcupado(formato);
-    try {
-      const r = await fetch(`/api/cotizaciones/${c.id}?formato=${formato}`);
-      if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? "No se pudo armar el documento.");
-      const url = URL.createObjectURL(await r.blob());
-      const a = document.createElement("a");
-      a.href = url; a.download = nombreArchivo(c.numero, c.cliente, formato === "pdf" ? "pdf" : "docx");
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    } catch (e) {
-      showToast(e instanceof Error ? e.message : "No se pudo descargar.", "error");
-    } finally {
-      setOcupado(null);
-    }
-  }
-
   const estado = (accion: "enviar" | "rechazar" | "deshacer", listo: string) => hacer(accion, () => cambiarEstadoCotizacion(c.id, c.version, accion), listo);
   return (
     <div className="space-y-4">
@@ -70,37 +45,21 @@ export function DetalleCotizacion({ cotizacion: c, decide, onCambio, onEditar, o
       </div>
 
       {c.estado === "por_aprobar" && (
-        <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          <p className="font-semibold">Pide {soles(c.precio)} por persona{c.minimo !== null ? `; el mínimo es ${soles(c.minimo)}` : "; falta el costo de un producto"}.</p>
-          {c.solicitudNota && <p className="mt-1">«{c.solicitudNota}» — {c.creadoPor}</p>}
-          {decide ? (
-            <div className="mt-3 space-y-2">
-              <input value={respuesta} maxLength={300} onChange={(e) => setRespuesta(e.target.value)} placeholder="Comentario (opcional)" aria-label="Comentario" className={CAMPO} />
-              <div className="flex flex-wrap gap-2">
-                <button type="button" disabled={!!ocupado} onClick={() => hacer("aprobar", () => resolverAprobacion(c.id, c.version, true, respuesta), "Aprobada")} className={PRINCIPAL}><Check className="h-4 w-4" />Aprobar {soles(c.precio)}</button>
-                <button type="button" disabled={!!ocupado} onClick={() => hacer("no", () => resolverAprobacion(c.id, c.version, false, respuesta), "Devuelta sin aprobar")} className={SECUNDARIO}>No aprobar</button>
-              </div>
-            </div>
-          ) : <p className="mt-1">Jahnn la tiene que aprobar antes de enviarla.</p>}
-        </section>
+        <Aprobacion pide={`Pide ${soles(c.precio)} por persona${c.minimo !== null ? `; el mínimo es ${soles(c.minimo)}` : "; falta el costo de un producto"}.`} nota={c.solicitudNota} autor={c.creadoPor}
+          decide={decide} ocupado={!!ocupado} boton={`Aprobar ${soles(c.precio)}`} onResolver={(si, r) => void hacer("aprobar", () => resolverAprobacion(c.id, c.version, si, r), si ? "Aprobada" : "Devuelta sin aprobar")} />
       )}
-      {c.aprobacion && c.estado !== "por_aprobar" && (
-        <p className={`rounded-xl border p-3 text-sm ${c.aprobacion === "aprobada" ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-red-200 bg-red-50 text-red-900"}`}>
-          {c.aprobacion === "aprobada" ? "Jahnn aprobó este precio." : "Jahnn no aprobó este precio. Cámbialo para poder enviarla."}{c.respuestaNota ? ` «${c.respuestaNota}»` : ""}
-        </p>
-      )}
+      {c.aprobacion && c.estado !== "por_aprobar" && <RespuestaJahnn aprobacion={c.aprobacion} nota={c.respuestaNota} />}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
         <div className="min-w-0 space-y-4">
-          {c.mensaje ? (
-            <Tarjeta titulo="Mensaje para el cliente">
-              <pre className="whitespace-pre-wrap break-words rounded-lg bg-gray-50 p-3 font-sans text-sm text-gray-800">{c.mensaje}</pre>
-              <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-                <button type="button" onClick={() => void copiar()} className={`${PRINCIPAL} col-span-2`}><ClipboardCopy className="h-4 w-4" />Copiar mensaje</button>
-                <button type="button" disabled={!!ocupado} onClick={() => void descargar("word")} className={SECUNDARIO}>{ocupado === "word" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}Word</button>
-                <button type="button" disabled={!!ocupado} onClick={() => void descargar("pdf")} className={SECUNDARIO}>{ocupado === "pdf" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}PDF</button>
+          {c.mensaje && c.mensajeDetallado ? (
+            <EnvioCliente mensaje={detallado ? c.mensajeDetallado : c.mensaje} enlace={`/api/cotizaciones/${c.id}${detallado ? "?precio=detallado" : ""}`} numero={c.numero} cliente={c.cliente}>
+              <div className="mb-3 grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1" role="group" aria-label="Cómo mostrar el precio">
+                {([[false, "Precio completo"], [true, "Detallado por producto"]] as const).map(([v, t]) => (
+                  <button key={t} type="button" aria-pressed={detallado === v} onClick={() => setDetallado(v)} className={`rounded-md px-2 py-2 text-xs font-semibold ${detallado === v ? "bg-white text-primary shadow-sm" : "text-gray-600 hover:bg-gray-50"}`}>{t}</button>
+                ))}
               </div>
-            </Tarjeta>
+            </EnvioCliente>
           ) : c.estado !== "por_aprobar" && <Tarjeta titulo="Todavía no se puede enviar"><p className="text-sm text-gray-600">{c.noExportable}</p></Tarjeta>}
 
           <Tarjeta titulo="Seguimiento">

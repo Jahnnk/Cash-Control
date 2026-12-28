@@ -62,6 +62,7 @@ const PUBLIC_PAGE_PREFIXES = ["/vale/"];
  *                              middleware, así que queda acotado).
  *   · /api/cotizaciones/[id] → accesoCotizador + sede de la cotización
  *                              (Word y PDF; nunca llevan costos).
+ *   · /api/cotizaciones/b2b/[id] → accesoB2B (dirección y admin de Atelier).
  */
 const API_CON_ALCANCE = ["/api/highlight-photos", "/api/supervision-photos", "/api/attachments", "/api/cotizaciones"];
 
@@ -198,8 +199,8 @@ export async function middleware(request: NextRequest) {
       const [kind, sede] = scopedScope.split("-") as ["admin" | "verif", string];
       // admin → Panel de Sede completo; verif → SOLO la segunda firma.
       const allowedPrefix = kind === "admin" ? `/${sede}/panel` : `/${sede}/verificacion`;
-      // El cotizador de grupos (27-dic-2026) es la otra pantalla de las administradoras de cafetería.
-      const cotizador = kind === "admin" && (sede === "fonavi" || sede === "centro") && pathname === `/${sede}/cotizador`;
+      // El cotizador de su sede (27-dic-2026) es la otra pantalla de los administradores: grupos en las cafeterías, B2B en Atelier.
+      const cotizador = kind === "admin" && pathname === `/${sede}/cotizador`;
       const permitido =
         cotizador ||
         pathname === allowedPrefix ||
