@@ -12,8 +12,8 @@ import { tasaEn } from "@/lib/tasa-impuesto";
 import {
   accesoB2B, armarLineas, bajoLista, motivoNoExportableB2B, totalB2B, validarB2B, vistaB2B, type EntradaB2B, type TipoB2B, type VistaB2B,
 } from "@/lib/cotizador/b2b";
-import { actualizarB2B, crearB2B, leerB2B, leerProductosB2B, listarB2B, productosB2B, type DatosB2B } from "@/lib/cotizador/b2b-sql";
-import { estadoEfectivo, sumarDias, validaHasta, type Estado } from "@/lib/cotizador/reglas";
+import { eliminarFilaB2B, actualizarB2B, crearB2B, leerB2B, leerProductosB2B, listarB2B, productosB2B, type DatosB2B } from "@/lib/cotizador/b2b-sql";
+import { NO_ELIMINA, puedeEliminar, estadoEfectivo, sumarDias, validaHasta, type Estado } from "@/lib/cotizador/reglas";
 import { faltaMigracion, leerAjustes } from "@/lib/cotizador/sql";
 
 const sql = neon(process.env.DATABASE_URL!);
@@ -34,7 +34,7 @@ const acceso = async () => accesoB2B(await getSessionRole());
 
 export type FilaListaB2B = { id: string; numero: string; tipo: TipoB2B; cliente: string; entrega: string | null; total: number | null; productos: number; estado: Estado; noAprobada: boolean };
 
-export async function listarCotizacionesB2B(): Promise<{ ok: true; filas: FilaListaB2B[]; decide: boolean } | Falla> {
+export async function listarCotizacionesB2B(): Promise<{ ok: true; filas: FilaListaB2B[]; decide: boolean; firma: string } | Falla> {
   const a = await acceso();
   if (!a) return SIN_ACCESO;
   try {
@@ -43,7 +43,7 @@ export async function listarCotizacionesB2B(): Promise<{ ok: true; filas: FilaLi
       id: f.id, numero: f.numero, tipo: f.tipo, cliente: f.cliente, entrega: f.entrega, total: f.total, productos: f.productos,
       estado: estadoEfectivo(f, hoy), noAprobada: f.estado === "borrador" && f.aprobacion === "no_aprobada",
     }));
-    return { ok: true, filas, decide: a.decide };
+    return { ok: true, filas, decide: a.decide, firma: a.firma };
   } catch (e) {
     return falla(e, "listar", "No pude leer las cotizaciones. Reintenta.");
   }
@@ -141,6 +141,20 @@ export async function cambiarEstadoB2B(id: string, version: number, accion: Acci
     return r.length === 0 ? CAMBIO : getCotizacionB2B(f.id);
   } catch (e) {
     return falla(e, "estado", "No pude cambiar el estado. Reintenta.");
+  }
+}
+
+/** Sale de la lista, pero la fila queda guardada (ver `eliminarFilaB2B`). La versión evita eliminar algo distinto de lo que se vio. */
+export async function eliminarCotizacionB2B(id: string, version: number): Promise<{ ok: true } | Falla> {
+  const a = await acceso();
+  if (!a) return SIN_ACCESO;
+  try {
+    const f = await leerB2B(sql, String(id));
+    if (!f) return NO_EXISTE;
+    if (!puedeEliminar(f, a)) return { ok: false, error: NO_ELIMINA };
+    return (await eliminarFilaB2B(sql, f.id, Number(version) || 0, a.firma)) ? { ok: true } : CAMBIO;
+  } catch (e) {
+    return falla(e, "eliminar", "No pude eliminarla. Reintenta.");
   }
 }
 

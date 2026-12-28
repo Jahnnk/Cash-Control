@@ -4,20 +4,21 @@
 
 import { useState } from "react";
 import { ArrowLeft, Check, Copy, Pencil, Send, Undo2, X } from "lucide-react";
-import { cambiarEstadoB2B, resolverAprobacionB2B, type AccionB2B } from "@/app/actions/cotizador-b2b";
+import { cambiarEstadoB2B, eliminarCotizacionB2B, resolverAprobacionB2B, type AccionB2B } from "@/app/actions/cotizador-b2b";
 import { subtotal, type VistaB2B } from "@/lib/cotizador/b2b";
 import { fechaCorta, soles } from "@/lib/cotizador/mensaje";
 import { METAS } from "@/lib/precios-sugeridos";
 import { useToast } from "@/components/toast-provider";
 import { Aprobacion, EnvioCliente, RespuestaJahnn } from "./envio";
 import { Linea, PastillaEstado, PRINCIPAL, SECUNDARIO, Tarjeta } from "./piezas";
+import { Eliminar } from "./eliminar";
 import { avisarResuelta } from "./usar-por-aprobar";
 
 type Respuesta = Awaited<ReturnType<typeof cambiarEstadoB2B>>;
 const pct = (m: number | null) => (m === null ? "sin costo" : `${Math.round(m * 1000) / 10}%`);
 
-export function DetalleB2B({ cotizacion: c, decide, onCambio, onEditar, onDuplicar, onVolver }: {
-  cotizacion: VistaB2B; decide: boolean; onCambio: (c: VistaB2B) => void; onEditar: () => void; onDuplicar: () => void; onVolver: () => void;
+export function DetalleB2B({ cotizacion: c, decide, eliminable, onCambio, onEditar, onDuplicar, onVolver }: {
+  cotizacion: VistaB2B; decide: boolean; /** Si esta sesión puede eliminarla (el servidor lo vuelve a revisar). */ eliminable: boolean; onCambio: (c: VistaB2B) => void; onEditar: () => void; onDuplicar: () => void; onVolver: () => void;
 }) {
   const { showToast } = useToast();
   const [ocupado, setOcupado] = useState(false);
@@ -69,6 +70,7 @@ export function DetalleB2B({ cotizacion: c, decide, onCambio, onEditar, onDuplic
           <button type="button" onClick={onDuplicar} className={SECUNDARIO}><Copy className="h-4 w-4" />Duplicar</button>
         </div>
         <p className="mt-3 text-xs text-gray-500">Emitida el {fechaCorta(c.emitidaEl)}. Válida hasta el {fechaCorta(c.validaHasta)}.{c.estado === "vencida" ? " Duplícala para cotizar con los precios de hoy." : ""}</p>
+        {eliminable && <Eliminar numero={c.numero} cliente={c.cliente} accion={() => eliminarCotizacionB2B(c.id, c.version)} onListo={onVolver} />}
       </Tarjeta>
 
       {c.interno && (

@@ -4,7 +4,7 @@
 
 import { useState } from "react";
 import { ArrowLeft, Check, Copy, Pencil, Send, Undo2, X } from "lucide-react";
-import { aceptarCotizacion, cambiarEstadoCotizacion, resolverAprobacion } from "@/app/actions/cotizador";
+import { aceptarCotizacion, cambiarEstadoCotizacion, eliminarCotizacion, resolverAprobacion } from "@/app/actions/cotizador";
 import type { VistaCotizacion } from "@/lib/cotizador/vista";
 import type { Elecciones } from "@/lib/cotizador/calculo";
 import { fechaCorta, soles } from "@/lib/cotizador/mensaje";
@@ -12,12 +12,13 @@ import { useToast } from "@/components/toast-provider";
 import { Aprobacion, EnvioCliente, RespuestaJahnn } from "./envio";
 import { Avisos, Linea, PastillaEstado, PRINCIPAL, rangoSoles, SECUNDARIO, Tarjeta } from "./piezas";
 import { InternoVista } from "./interno-vista";
+import { Eliminar } from "./eliminar";
 import { avisarResuelta } from "./usar-por-aprobar";
 
 type Respuesta = { ok: true; cotizacion: VistaCotizacion } | { ok: false; error: string };
 
-export function DetalleCotizacion({ cotizacion: c, decide, onCambio, onEditar, onDuplicar, onVolver }: {
-  cotizacion: VistaCotizacion; decide: boolean; onCambio: (c: VistaCotizacion) => void; onEditar: () => void; onDuplicar: () => void; onVolver: () => void;
+export function DetalleCotizacion({ cotizacion: c, decide, eliminable, onCambio, onEditar, onDuplicar, onVolver }: {
+  cotizacion: VistaCotizacion; decide: boolean; /** Si esta sesión puede eliminarla (el servidor lo vuelve a revisar). */ eliminable: boolean; onCambio: (c: VistaCotizacion) => void; onEditar: () => void; onDuplicar: () => void; onVolver: () => void;
 }) {
   const { showToast } = useToast();
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -74,6 +75,7 @@ export function DetalleCotizacion({ cotizacion: c, decide, onCambio, onEditar, o
               <button type="button" onClick={onDuplicar} className={SECUNDARIO}><Copy className="h-4 w-4" />Duplicar</button>
             </div>
             <p className="mt-3 text-xs text-gray-500">Emitida el {fechaCorta(c.emitidaEl)}. Válida hasta el {fechaCorta(c.validaHasta)}.{c.estado === "vencida" ? " Duplícala para cotizar con los precios de hoy." : ""}</p>
+            {eliminable && <Eliminar numero={c.numero} cliente={c.cliente} accion={() => eliminarCotizacion(c.id, c.version)} onListo={onVolver} />}
             {aceptando && <Cantidades c={c} ocupado={!!ocupado} onCancelar={() => setAceptando(false)} onGuardar={(e) => hacer("aceptar", () => aceptarCotizacion(c.id, c.version, e), e ? "Cantidades guardadas" : "Marcada como aceptada")} />}
           </Tarjeta>
 

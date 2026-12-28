@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import { getCotizacion, listarCotizador } from "@/app/actions/cotizador";
 import type { VistaCotizacion } from "@/lib/cotizador/vista";
 import { fechaCorta, soles } from "@/lib/cotizador/mensaje";
+import { puedeEliminar } from "@/lib/cotizador/reglas";
 import { useToast } from "@/components/toast-provider";
 import { ListaCotizaciones } from "./lista";
 import { FormularioCotizacion } from "./formulario";
@@ -53,7 +54,7 @@ export function CotizadorVista({ sede, abrirId = null }: { sede: "fonavi" | "cen
   }
   if (pantalla.que === "detalle") {
     const c = pantalla.c;
-    return <DetalleCotizacion key={`${c.id}-${c.version}`} cotizacion={c} decide={datos?.ok ? datos.decide : false} onCambio={(n) => setPantalla({ que: "detalle", c: n })}
+    return <DetalleCotizacion key={`${c.id}-${c.version}`} cotizacion={c} decide={datos?.ok ? datos.decide : false} eliminable={datos?.ok ? puedeEliminar(c, datos) : false} onCambio={(n) => setPantalla({ que: "detalle", c: n })}
       onEditar={() => ir({ que: "form", origen: c, duplicar: false })} onDuplicar={() => ir({ que: "form", origen: c, duplicar: true })} onVolver={volver} />;
   }
   if (pantalla.que === "config") return <ConfiguracionCotizador onVolver={volver} />;

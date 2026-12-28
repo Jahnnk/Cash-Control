@@ -18,10 +18,10 @@ export async function getCotizacionesPorAprobar(): Promise<PorAprobar[] | null> 
   try {
     const filas = (await sql`
       SELECT id::text, numero, cliente, business_id AS "businessId", actualizado_por AS pide, precio::float AS precio, sugerido::float AS sugerido, total::float AS total, actualizado_en AS en
-      FROM cotizaciones WHERE estado = 'por_aprobar'
+      FROM cotizaciones WHERE estado = 'por_aprobar' AND interno->'_eliminada' IS NULL
       UNION ALL
       SELECT id::text, numero, cliente, 1, actualizado_por, NULL, NULL, total::float, actualizado_en
-      FROM cotizaciones_b2b WHERE estado = 'por_aprobar'
+      FROM cotizaciones_b2b WHERE estado = 'por_aprobar' AND costos->'_eliminada' IS NULL
       ORDER BY en DESC LIMIT 50`) as { id: string; numero: string; cliente: string; businessId: number; pide: string; precio: number | null; sugerido: number | null; total: number | null }[];
     return filas.map((f) => ({
       id: f.id, numero: f.numero, cliente: f.cliente, sede: sedePorId(f.businessId)?.nombre ?? "Atelier", atelier: f.businessId === 1,
