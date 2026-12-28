@@ -29,6 +29,7 @@ import {
   Ticket,
   Wheat,
   BookOpen,
+  Calculator,
 } from "lucide-react";
 import { BUSINESS_THEMES, type ScopeCode } from "@/lib/business-theme";
 import { clearRole } from "@/app/actions/role";
@@ -68,6 +69,8 @@ const I = {
   preciosCompra: { segment: "precios-compra", label: "Precios de compra", icon: Truck },
   // Primer cliente (22-nov-2026): vales de consumo digitales, solo cafeterías.
   vales: { segment: "vales", label: "Vales de consumo", icon: Ticket },
+  // Combos para grupos con margen mínimo, mensaje y Word (27-dic-2026): Grupo y las dos cafeterías.
+  cotizador: { segment: "cotizador", label: "Cotizador de grupos", icon: Calculator },
   clientes: { segment: "clientes", label: "Clientes", icon: Users },
   porCobrar: { segment: "fonavi", label: "Cobros entre sedes", icon: Handshake },
   prestamos: { segment: "prestamos-socio", label: "Préstamos socio", icon: Banknote },
@@ -82,7 +85,7 @@ export const CONFIGURACION: NavItem = { segment: "configuracion", label: "Config
  * en Grupo, Reportes justo debajo de Dashboard y Productos justo debajo de Sistema de Dirección.
  */
 const SEDE = (atelier: boolean): NavSeccion[] => [
-  { titulo: null, items: [I.dashboard, I.panel] },
+  { titulo: null, items: atelier ? [I.dashboard, I.panel] : [I.dashboard, I.panel, I.cotizador] },
   // Atelier: Clientes es lo de Byte (quién compra y cuánto te deben), junto a los análisis (8-oct-2026).
   { titulo: "Análisis", items: atelier ? [I.reportes, I.productos, I.clientes, I.presupuesto] : [I.reportes, I.productos, I.presupuesto] },
   // 8-dic-2026 (pedido de Jahnn: menos apartados sin uso): salen del menú Propinas (nadie asignó ni pagó
@@ -95,7 +98,7 @@ export const MENU: Record<ScopeKey, NavSeccion[]> = {
   grupo: [
     { titulo: null, items: [I.dashboard, I.reportes] },
     // Productos vive dentro de La carta desde el 11-dic-2026 (buscador, ventas por carta, «Ventas y datos»).
-    { titulo: "Dirección", items: [I.direccion, I.carta, I.presupuesto, I.preciosCompra, I.vales] },
+    { titulo: "Dirección", items: [I.direccion, I.carta, I.presupuesto, I.preciosCompra, I.vales, I.cotizador] },
     // Highlight y Supervisiones viven dentro de Acuerdos y tareas desde el 8-dic-2026 (pedido de Jahnn).
     { titulo: "Equipo", items: [I.acuerdos, I.incentivos] },
     { titulo: "Datos", items: [I.insumos, I.recetas, I.porDefinir] },
@@ -191,8 +194,8 @@ export function Sidebar() {
   // useMemo SIEMPRE se llama en el mismo orden — no condicional.
   const secciones = useMemo((): NavSeccion[] => {
     if (!scope) return [];
-    // Admin de sede: solo su Panel — el resto del menú lo rebotaría. Juani: Acuerdos y tareas.
-    const permitido = isScopedAdmin ? ["panel"] : isScopedHighlight ? ["acuerdos"] : isLector ? ["dashboard", "reportes", "direccion", "acuerdos"] : isEquipo ? ["acuerdos"] : null;
+    // Admin de sede: su Panel y el cotizador — el resto del menú lo rebotaría. Juani: Acuerdos y tareas.
+    const permitido = isScopedAdmin ? ["panel", "cotizador"] : isScopedHighlight ? ["acuerdos"] : isLector ? ["dashboard", "reportes", "direccion", "acuerdos"] : isEquipo ? ["acuerdos"] : null;
     if (!permitido) {
       if (!isFinanzas) return MENU[scope];
       return MENU[scope].map((sec) => ({ ...sec, items: sec.items.filter((i) => i.segment !== "direccion") })).filter((sec) => sec.items.length > 0);

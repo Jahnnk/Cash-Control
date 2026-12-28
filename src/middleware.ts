@@ -60,8 +60,10 @@ const PUBLIC_PAGE_PREFIXES = ["/vale/"];
  *                              negocio activo si es constancia de pago
  *                              (y la sede activa la inyecta este mismo
  *                              middleware, así que queda acotado).
+ *   · /api/cotizaciones/[id] → accesoCotizador + sede de la cotización
+ *                              (Word y PDF; nunca llevan costos).
  */
-const API_CON_ALCANCE = ["/api/highlight-photos", "/api/supervision-photos", "/api/attachments"];
+const API_CON_ALCANCE = ["/api/highlight-photos", "/api/supervision-photos", "/api/attachments", "/api/cotizaciones"];
 
 function esApiConAlcance(pathname: string): boolean {
   return API_CON_ALCANCE.some((p) => pathname === p || pathname.startsWith(p + "/"));
@@ -196,7 +198,10 @@ export async function middleware(request: NextRequest) {
       const [kind, sede] = scopedScope.split("-") as ["admin" | "verif", string];
       // admin → Panel de Sede completo; verif → SOLO la segunda firma.
       const allowedPrefix = kind === "admin" ? `/${sede}/panel` : `/${sede}/verificacion`;
+      // El cotizador de grupos (27-dic-2026) es la otra pantalla de las administradoras de cafetería.
+      const cotizador = kind === "admin" && (sede === "fonavi" || sede === "centro") && pathname === `/${sede}/cotizador`;
       const permitido =
+        cotizador ||
         pathname === allowedPrefix ||
         pathname.startsWith(allowedPrefix + "/") ||
         esApiConAlcance(pathname); // subir su evidencia y ver las fotos
