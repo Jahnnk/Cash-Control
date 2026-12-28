@@ -1,0 +1,213 @@
+/**
+ * Permisos del cotizador probados en el SERVIDOR (las actions de verdad, con la base simulada y cifras inventadas).
+ * La regla más importante: ninguna respuesta a la administradora, ni el mensaje, ni el Word, ni el PDF llevan costos.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { SessionRole } from "@/lib/session-access";
+import type { FilaCotizacion } from "@/lib/cotizador/vista";
+import type { DatosGuardar, ProductoCotizador } from "@/lib/cotizador/sql";
+
+const m = vi.hoisted(() => ({ role: null as unknown, filas: new Map<string, unknown>(), sinTabla: false, escrituras: [] as string[] }));
+vi.mock("@/lib/session-access", () => ({ getSessionRole: async () => m.role }));
+vi.mock("@/lib/utils", () => ({ getToday: () => "2026-12-27" }));
+vi.mock("@neondatabase/serverless", () => ({
+  neon: () => async (q: TemplateStringsArray, ...v: unknown[]) => {
+    const s = q.join("?");
+    if (!/UPDATE cotizaciones/.test(s)) { m.escrituras.push(s); return []; }
+    const f = [...m.filas.values()].find((x) => v.includes((x as FilaCotizacion).id)) as FilaCotizacion | undefined;
+    if (!f || !v.includes(f.version)) return [];
+    f.version++;
+    if (/aprobacion = \?/.test(s)) Object.assign(f, { estado: "borrador", aprobacion: v[0] });
+    else if (/estado = 'aceptada'/.test(s)) Object.assign(f, { estado: "aceptada", elecciones: JSON.parse(String(v[0])) });
+    else f.estado = v[0] as FilaCotizacion["estado"];
+    return [{ id: f.id }];
+  },
+}));
+// Costos «delatores»: si alguno aparece en una respuesta, se nota.
+const PRODUCTOS: ProductoCotizador[] = [
+  { ref: "P1", nombre: "Sánguche de Prueba", seccion: "Sánguches", precio: 18, costo: 5.4321, temporada: null, insumos: [{ nombre: "INSUMO-SECRETO", fecha: "2026-06-01" }] },
+  { ref: "B1", nombre: "Jugo de Prueba", seccion: "Jugos", precio: 6, costo: 1.2345, temporada: null, insumos: [] },
+  { ref: "D1", nombre: "Postre de Prueba", seccion: "Postres", precio: 9, costo: 6.6543, temporada: null, insumos: [] },
+  { ref: "S1", nombre: "Producto Nuevo", seccion: "Postres", precio: 5, costo: null, temporada: null, insumos: [] },
+];
+vi.mock("@/lib/cotizador/sql", async (orig) => ({
+  ...(await orig<typeof import("@/lib/cotizador/sql")>()),
+  leerProductos: async () => PRODUCTOS,
+  productosParaCalcular: async () => PRODUCTOS,
+  leerAjustes: async () => {
+    if (m.sinTabla) throw Object.assign(new Error('relation "cotizador_config" does not exist'), { code: "42P01" });
+    const { CONFIG_INICIAL } = await import("@/lib/cotizador/config");
+    return { config: { ...CONFIG_INICIAL, margenMinimo: 41.37 }, tasas: [{ desde: "2026-01-01", tasa: 0.105 }] };
+  },
+  listarCotizaciones: async (_: unknown, sedes: number[]) => [...m.filas.values()].filter((f) => sedes.includes((f as FilaCotizacion).businessId)),
+  leerCotizacion: async (_: unknown, id: string, sedes: number[]) => { const f = m.filas.get(id) as FilaCotizacion | undefined; return f && sedes.includes(f.businessId) ? f : null; },
+  crearCotizacion: async (_: unknown, d: DatosGuardar) => {
+    const id = `id-${m.filas.size + 1}`;
+    m.filas.set(id, { ...d, id, numero: `COT-X-2026-00${m.filas.size + 1}`, aprobacion: d.aprobada ? "aprobada" : null, respuestaNota: null, elecciones: null, version: 1, creadoPor: d.firma });
+    return id;
+  },
+  actualizarCotizacion: async (_: unknown, id: string, version: number, _s: number[], d: DatosGuardar) => {
+    const f = m.filas.get(id) as FilaCotizacion;
+    if (f.version !== version) return false;
+    m.filas.set(id, { ...f, ...d, aprobacion: d.aprobada ? "aprobada" : null, version: version + 1 });
+    return true;
+  },
+}));
+
+import * as acc from "./cotizador";
+import { GET } from "@/app/api/cotizaciones/[id]/route";
+
+const JAHNN: SessionRole = { kind: "full", quien: "jahnn" };
+const KELLY: SessionRole = { kind: "full", quien: "kelly", finanzas: true, nombre: "Kelly" };
+const FONAVI: SessionRole = { kind: "admin", sede: 2, nombre: "Admin Fonavi" };
+const CENTRO: SessionRole = { kind: "admin", sede: 3 };
+const como = (r: SessionRole) => { m.role = r; };
+const PARTES = [{ nombre: "Principal", unidades: 1, refs: ["P1"] }, { nombre: "Bebida", unidades: 1, refs: ["B1"] }, { nombre: "Postre", unidades: 1, refs: ["D1"] }];
+const BASE = { sede: "fonavi", cliente: "Cliente Uno", contacto: null, fechaEvento: "2026-12-28", hora: null, personas: 15, partes: PARTES, precio: null as number | null };
+// Costo 13.3209 → mínimo 13.3209 ÷ 0.5863 × 1.105 = 25.11 → 26. Regular 33 → sugerido 30.
+const DELATORES = ["5.4321", "1.2345", "6.6543", "13.3209", "41.37", "INSUMO-SECRETO", "interno", "costoM", "queda", "margen"];
+const limpio = (x: unknown) => { const s = typeof x === "string" ? x : JSON.stringify(x); for (const d of DELATORES) expect(s, d).not.toContain(d); };
+async function crear(r: SessionRole, x: Partial<Parameters<typeof acc.guardarCotizacion>[0]> = {}) {
+  como(r);
+  const g = await acc.guardarCotizacion({ ...BASE, ...x });
+  if (!g.ok) throw new Error(g.error);
+  return g.cotizacion;
+}
+const descargar = (id: string, formato: string) => GET(new Request(`http://localhost/api/cotizaciones/${id}?formato=${formato}`), { params: Promise.resolve({ id }) });
+
+beforeEach(() => { m.filas.clear(); m.sinTabla = false; m.escrituras.length = 0; m.role = null; });
+
+describe("la administradora nunca recibe costos ni ganancia", () => {
+  it("formulario, cálculo, guardar, lista, detalle, enviar y aceptar", async () => {
+    como(FONAVI);
+    limpio(await acc.getFormularioCotizador());
+    const calc = await acc.calcularCotizacion(BASE);
+    limpio(calc);
+    expect(calc).toMatchObject({ ok: true, calculo: { sugerido: 30, minimo: 26, regularMin: 33 } });
+    const c = await crear(FONAVI);
+    limpio(c);
+    limpio(await acc.listarCotizador(null));
+    limpio(await acc.getCotizacion(c.id));
+    limpio(await acc.cambiarEstadoCotizacion(c.id, 1, "enviar"));
+    const ac = await acc.aceptarCotizacion(c.id, 2, [{ P1: 15 }, { B1: 15 }, { D1: 15 }]);
+    limpio(ac);
+    expect(ac).toMatchObject({ ok: true, cotizacion: { estado: "aceptada", cocina: [{ cantidad: 15 }, { cantidad: 15 }, { cantidad: 15 }] } });
+    // La misma cotización, vista por Jahnn, sí trae lo que queda de verdad: 450 ÷ 1.105 − 13.3209 × 15.
+    como(JAHNN);
+    expect(await acc.getCotizacion(c.id)).toMatchObject({ cotizacion: { interno: { resultado: { costoReal: 199.81, quedaReal: 207.43 } } } });
+  });
+  it("Jahnn sí los ve; el aviso de insumo viejo llega a la administradora sin nombre", async () => {
+    como(JAHNN);
+    const j = await acc.calcularCotizacion(BASE);
+    expect(JSON.stringify(j)).toContain("INSUMO-SECRETO");
+    expect(j).toMatchObject({ calculo: { interno: { resultado: { costoMin: 13.3209 } } } });
+    como(FONAVI);
+    const f = await acc.calcularCotizacion(BASE);
+    expect(f.ok && f.calculo.avisos.join(" ")).toContain("más de 30 días");
+  });
+  it("mensaje, Word y PDF: sin costos, mínimo ni notas internas", async () => {
+    const c = await crear(FONAVI);
+    limpio(c.mensaje);
+    const w = await descargar(c.id, "word");
+    expect(w.status).toBe(200);
+    expect(decodeURIComponent(w.headers.get("Content-Disposition")!)).toContain(`${c.numero} Cliente Uno.docx`);
+    const JSZip = (await import("jszip")).default;
+    const zip = await JSZip.loadAsync(await w.arrayBuffer());
+    let texto = "";
+    for (const [n, a] of Object.entries(zip.files)) if (/\.(xml|rels)$/.test(n)) texto += await a.async("string");
+    const visible = texto.replace(/<[^>]+>/g, " ");
+    limpio(visible);
+    expect(visible).not.toMatch(/m[ií]nimo|descuento|costo|ganancia/i);
+    expect(visible).toContain("S/ 450.00");
+    const pdf = await descargar(c.id, "pdf");
+    expect(Buffer.from(await pdf.arrayBuffer()).subarray(0, 5).toString()).toBe("%PDF-");
+  }, 20000);
+});
+
+describe("precio por debajo del mínimo", () => {
+  it("la administradora no puede guardarlo, pero sí pedir aprobación; mientras tanto no se exporta", async () => {
+    como(FONAVI);
+    expect(await acc.guardarCotizacion({ ...BASE, precio: 25 })).toMatchObject({ ok: false, error: expect.stringContaining("26.00") });
+    expect((await crear(FONAVI, { precio: 26 })).estado).toBe("borrador");
+    const c = await crear(FONAVI, { precio: 25, pedirAprobacion: true, nota: "cliente grande" });
+    expect(c).toMatchObject({ estado: "por_aprobar", mensaje: null, solicitudNota: "cliente grande" });
+    expect((await descargar(c.id, "word")).status).toBe(409);
+    expect(await acc.cambiarEstadoCotizacion(c.id, 1, "enviar")).toMatchObject({ ok: false });
+    expect(await acc.resolverAprobacion(c.id, 1, true, null)).toMatchObject({ ok: false });
+    como(KELLY);
+    expect(await acc.resolverAprobacion(c.id, 1, true, null)).toMatchObject({ ok: false });
+    como(JAHNN);
+    expect(await acc.resolverAprobacion(c.id, 99, true, null)).toMatchObject({ ok: false }); // cambió después de que la vio
+    expect(await acc.resolverAprobacion(c.id, 1, true, null)).toMatchObject({ ok: true, cotizacion: { estado: "borrador", aprobacion: "aprobada" } });
+    como(FONAVI);
+    expect((await descargar(c.id, "word")).status).toBe(200);
+  });
+  it("si no la aprueba, sigue sin poder exportarse; y volver a guardar borra una aprobación anterior", async () => {
+    const c = await crear(FONAVI, { precio: 25, pedirAprobacion: true });
+    como(JAHNN);
+    await acc.resolverAprobacion(c.id, 1, false, "muy bajo");
+    expect((await descargar(c.id, "word")).status).toBe(409);
+    const d = await crear(FONAVI, { precio: 25, pedirAprobacion: true });
+    como(JAHNN); await acc.resolverAprobacion(d.id, 1, true, null);
+    expect(await crear(FONAVI, { id: d.id, version: 2, precio: 20, pedirAprobacion: true })).toMatchObject({ estado: "por_aprobar", aprobacion: null });
+  });
+  it("Jahnn lo guarda directo; la gerencia de finanzas, no", async () => {
+    expect(await crear(JAHNN, { precio: 20 })).toMatchObject({ estado: "borrador", aprobacion: "aprobada", noExportable: null });
+    como(KELLY);
+    expect(await acc.guardarCotizacion({ ...BASE, precio: 20 })).toMatchObject({ ok: false });
+  });
+  it("sin costo: lo dice, no hay mínimo ni margen, y la administradora pide aprobación", async () => {
+    const partes = [...PARTES, { nombre: "Extra", unidades: 1, refs: ["S1"] }];
+    como(FONAVI);
+    const r = await acc.calcularCotizacion({ ...BASE, partes });
+    expect(r).toMatchObject({ calculo: { minimo: null, necesitaAprobacion: true, avisos: expect.arrayContaining([expect.stringContaining("Producto Nuevo")]) } });
+    expect(await acc.guardarCotizacion({ ...BASE, partes })).toMatchObject({ ok: false });
+    como(JAHNN);
+    expect(await acc.calcularCotizacion({ ...BASE, partes })).toMatchObject({ calculo: { interno: { resultado: null } } });
+  });
+});
+
+describe("cada una en su sede", () => {
+  it("Centro no ve, descarga ni toca lo de Fonavi, ni crea en su nombre", async () => {
+    const c = await crear(FONAVI);
+    como(CENTRO);
+    expect(await acc.listarCotizador(null)).toMatchObject({ filas: [] });
+    expect(await acc.listarCotizador("fonavi")).toMatchObject({ ok: false });
+    expect(await acc.getCotizacion(c.id)).toMatchObject({ ok: false });
+    expect(await acc.cambiarEstadoCotizacion(c.id, 1, "enviar")).toMatchObject({ ok: false });
+    expect((await descargar(c.id, "word")).status).toBe(404);
+    expect(await acc.guardarCotizacion(BASE)).toMatchObject({ ok: false });
+    expect(await acc.guardarCotizacion({ ...BASE, sede: "centro", id: c.id, version: 1 })).toMatchObject({ ok: false });
+    como(JAHNN);
+    expect(await acc.listarCotizador(null)).toMatchObject({ filas: [{ id: c.id }] });
+  });
+  it("sin sesión, Atelier, verificador y bots: nada", async () => {
+    for (const r of [null, { kind: "admin", sede: 1 }, { kind: "verif", sede: 2 }, { kind: "lector", userId: 1, nombre: "b" }] as SessionRole[]) {
+      como(r);
+      for (const x of [await acc.listarCotizador(null), await acc.getFormularioCotizador(), await acc.calcularCotizacion(BASE), await acc.guardarCotizacion(BASE), await acc.getCotizacion("id-1"), await acc.guardarPlantilla("x", PARTES)]) expect(x.ok).toBe(false);
+      expect((await descargar("id-1", "word")).status).toBe(403);
+    }
+  });
+  it("la configuración y la tasa son solo de Jahnn", async () => {
+    const { CONFIG_INICIAL } = await import("@/lib/cotizador/config");
+    for (const r of [FONAVI, KELLY]) {
+      como(r);
+      for (const x of [await acc.getConfigCotizador(), await acc.guardarConfigCotizador(CONFIG_INICIAL), await acc.guardarTasaImpuesto({ desde: "2028-01-01", tasa: 0.18 })]) expect(x.ok).toBe(false);
+    }
+    expect(m.escrituras).toHaveLength(0);
+    como(JAHNN);
+    expect(await acc.guardarConfigCotizador(CONFIG_INICIAL)).toMatchObject({ ok: true });
+  });
+});
+
+it("una enviada no cambia: hay que duplicarla", async () => {
+  const c = await crear(FONAVI);
+  await acc.cambiarEstadoCotizacion(c.id, 1, "enviar");
+  expect(await acc.guardarCotizacion({ ...BASE, id: c.id, version: 2, precio: 33 })).toMatchObject({ ok: false, error: expect.stringContaining("Duplícala") });
+});
+
+it("sin el SQL pegado avisa con calma", async () => {
+  m.sinTabla = true;
+  como(FONAVI);
+  expect(await acc.getFormularioCotizador()).toMatchObject({ ok: false, falta: true });
+});

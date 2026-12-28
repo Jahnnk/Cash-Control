@@ -16,10 +16,10 @@ describe("menú lateral", () => {
   it("Grupo agrupa por para qué se entra y no pierde ninguna pantalla", () => {
     expect(MENU.grupo.map((s) => s.titulo)).toEqual([null, "Dirección", "Equipo", "Datos"]);
     const g = segmentos("grupo");
-    for (const s of ["dashboard", "reportes", "direccion", "carta", "presupuesto", "precios-compra", "vales", "acuerdos", "incentivos", "insumos", "recetas", "por-definir", "configuracion"]) {
+    for (const s of ["dashboard", "reportes", "direccion", "carta", "presupuesto", "precios-compra", "vales", "cotizador", "acuerdos", "incentivos", "insumos", "recetas", "por-definir", "configuracion"]) {
       expect(g.filter((x) => x === s), s).toHaveLength(1);
     }
-    expect(g).toHaveLength(13);
+    expect(g).toHaveLength(14);
   });
 
   it("las sedes: lo principal arriba y Configuración al final; solo Atelier tiene Clientes y lo de antes va en Datos", () => {
@@ -38,11 +38,14 @@ describe("menú lateral", () => {
     }
     expect(segmentos("atelier").slice(-3)).toEqual(["fonavi", "prestamos-socio", "configuracion"]);
     expect(MENU.atelier.map((s) => s.titulo)).not.toContain("Clientes");
-    expect(segmentos("centro")).toHaveLength(6);
+    expect(segmentos("centro")).toHaveLength(7);
     expect(segmentos("atelier")).toHaveLength(9);
     // Vales de consumo (Primer cliente): desde el 23-nov-2026 viven en Grupo (solo Jahnn los emite), no en las sedes.
     for (const sede of ["fonavi", "centro", "atelier"] as const) expect(segmentos(sede)).not.toContain("vales");
     expect(segmentos("grupo")).toContain("vales");
+    // Cotizador de grupos (27-dic-2026): las cafeterías y Grupo; Atelier no.
+    for (const sede of ["fonavi", "centro", "grupo"] as const) expect(segmentos(sede)).toContain("cotizador");
+    expect(segmentos("atelier")).not.toContain("cotizador");
     // Proveedores salió de las sedes (21-nov-2026): los administradores usan Control de Caja.
     for (const sede of ["fonavi", "centro", "atelier"] as const) expect(segmentos(sede)).not.toContain("panel/proveedores");
   });

@@ -754,6 +754,12 @@ Tablas `vales_consumo` y `vales_caja_pin` (migración
 - **Manuales en Dropbox** (`Instructivos/Manual_Panel_de_Sede...`)
   desactualizados tras los últimos PRs — regenerar cuando lo pida.
   SIN contraseñas dentro, siempre.
+- **Cotizador de grupos (27-dic-2026)**: `/grupo/cotizador` y `/{fonavi|centro}/cotizador`. Precio de un
+  combo para un grupo (`src/lib/cotizador/calculo.ts`, puro y probado), mensaje, Word y PDF, aprobación de
+  Jahnn y seguimiento. Lee precios y costos de `leerCartaConCostos` y no escribe en la carta, recetas ni
+  ventas. La administradora nunca recibe costos: `src/lib/cotizador/vista.ts` decide qué sale del servidor.
+  El impuesto por fecha vive en `tasas_impuesto` (`src/lib/tasa-impuesto.ts`). Necesita
+  `scripts/migrations/2026-12-27-cotizador-grupos.sql`; sin él, la pantalla solo avisa.
 
 ## 9. Cómo verificar tu trabajo aquí
 
