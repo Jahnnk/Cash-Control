@@ -71,6 +71,8 @@ export function catalogoBaseCafeteria(insumos: InsumoCafeteria[], atelier: Produ
  * Qué parte del costo de una receta de cafetería son productos de Atelier a precio interno (0–1). Con más de la mitad
  * (croissant relleno, cheesecake, torta porcionada) su meta es la de lo de Atelier en la carta (55%) y no la de cocina
  * propia (30%). La misma cuenta en el editor de recetas y en La carta (decisión de Jahnn, 23-dic-2026).
+ * Solo cuenta lo que Atelier entrega por UNIDAD: lo que va por peso (pavo, pollo, carne asada) es un ingrediente del
+ * sánguche, que sigue con la meta de 30% (decisión de Jahnn, 29-dic-2026).
  */
 export function parteDeAtelier(d: DetalleReceta, buscar: (ref: string) => Pick<CostoPreparacion, "unidad" | "costo"> | null | undefined): number {
   let total = 0, atelier = 0;
@@ -78,7 +80,7 @@ export function parteDeAtelier(d: DetalleReceta, buscar: (ref: string) => Pick<C
     const item = g.ref ? buscar(g.ref) : null;
     const costo = item ? costoIngrediente(item, g.cantidad, g.unidad) ?? 0 : 0;
     total += costo;
-    if (/^AT[-R]/i.test(g.ref ?? "")) atelier += costo;
+    if (g.unidad === "und" && /^AT[-R]/i.test(g.ref ?? "")) atelier += costo;
   }
   return total > 0 ? atelier / total : 0;
 }
