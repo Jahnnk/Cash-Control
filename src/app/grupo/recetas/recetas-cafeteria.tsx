@@ -110,8 +110,8 @@ export function RecetasCafeteria({ abiertaDesdeInicio = false }: { abiertaDesdeI
     return {
       clave: i.ref, nombre: i.nombre, categoria: i.categoria, buscar: carta ? `${carta.nombre} ${carta.seccion ?? ""}` : undefined, ingredientes: (i.detalle?.ingredientes ?? []).map((g) => g.nombre), archivada,
       contenido: (
-        <div className="flex items-center gap-3">
-          <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:flex-nowrap">
+          <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
             <div className="text-sm text-gray-900 flex flex-wrap items-center gap-x-2 gap-y-1">
               <button type="button" onClick={() => abrir(i)} title="Abrir" className="text-left hover:text-primary hover:underline">{i.nombre}</button>
               {carta && <Pastilla tono="marca">en la carta{carta.nombre !== i.nombre ? `: ${carta.nombre}` : ""}</Pastilla>}
