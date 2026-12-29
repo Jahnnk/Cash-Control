@@ -37,7 +37,8 @@ function VistaPrevia({ recetaRef, onCerrar }: { recetaRef: string; onCerrar: () 
   }, [recetaRef]);
 
   return (
-    <div className="fixed inset-0 z-[70] overflow-y-auto bg-white p-3 sm:p-6" role="dialog" aria-label="Vista previa de la receta">
+    // Ancho de la pantalla (no de la página): en el celular la tarjeta sale entera en la captura.
+    <div className="fixed left-0 top-0 z-[70] h-dvh w-screen overflow-y-auto bg-white p-3 sm:p-6" role="dialog" aria-label="Vista previa de la receta">
       <div className="mx-auto max-w-3xl">
         <div className="mb-3 flex justify-end">
           <button type="button" onClick={onCerrar} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-100">
