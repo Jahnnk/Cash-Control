@@ -16,6 +16,7 @@ import { ListaPorCategorias, type FilaLista } from "./lista-categorias";
 import { costoDeReceta, refDeReceta, type RecetaSistema } from "@/lib/recetas";
 import type { Catalogo } from "@/lib/catalogo-costos-sql";
 import type { CostoPreparacion } from "@/lib/costos-preparaciones";
+import { LineaUsos, useUsosDeRecetas } from "@/components/productos/usado-en";
 import { urlWord } from "./preparacion";
 import { EditorReceta, type Borrador } from "./editor-receta";
 import { AsistenteReceta, type RecetaDePartida } from "./nueva-receta";
@@ -39,6 +40,8 @@ export function RecetasClient() {
   // «Abrir» = la ficha única del producto (receta, ruta de precios y matriz), 25-nov-2026.
   const [ficha, setFicha] = useState<string | null>(null);
   const [precios, setPrecios] = useState<Record<string, PreciosVenta>>({});
+
+  const usos = useUsosDeRecetas(cat);
 
   const cargar = useCallback(async () => {
     const [r, p] = await Promise.all([getRecetas(), getPreciosVenta()]);
@@ -130,6 +133,7 @@ export function RecetasClient() {
               {i.origen !== "sistema" && !i.detalle && " · sin receta desglosada"}
               {i.detalle && ` · ${i.detalle.ingredientes.length} ingredientes`}
             </div>
+            <LineaUsos uso={usos[i.ref]} />
           </div>
           <div className="text-sm tabular-nums text-gray-900 whitespace-nowrap">{soles4(i.costo)} <span className="text-gray-400 text-xs">/ {i.unidad}</span></div>
           {i.detalle && i.detalle.ingredientes.length > 0 && (

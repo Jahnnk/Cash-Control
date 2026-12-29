@@ -126,6 +126,13 @@ function totalDe(ings: Ingrediente[]): string | null {
 const esBase = (f: FuenteReceta) => f.tipo === "preparacion" || /sub-?recetas/i.test(f.categoria ?? "") || /\(kg\)\s*$/i.test(f.nombre);
 const esGrand = (f: FuenteReceta) => /^adicional grand$/i.test(f.categoria?.trim() ?? "");
 
+/**
+ * Nombre para reconocer una sub-receta que otra receta lleva como insumo suelto (29-dic-2026): «Granola Yayi's» es
+ * «Granola Yayi's Kg»; «Pollo al horno 1kg», «Pollo al Horno (kg)». Quita pesos, «Yayi's» y «preparado»; nada más.
+ */
+const nombreBase = (s: string) => sinTildes(nombreLimpio(s)).replace(/\byayi['’]?s\b/g, " ").replace(/\bpreparad[oa]s?\b/g, " ")
+  .replace(/\b\d*[.,]?\d*\s*(?:kg|gr|g|ml|lt|l|und)\b/g, " ").replace(/[^a-z0-9]+/g, "");
+
 const ORDEN_SECCIONES = ["panaderia", "bolleria", "pasteleria", "empanadas", "sanguches", "desayunos", "postres", "bebidas", "adicionales"];
 const puesto = (s: string) => { const k = ORDEN_SECCIONES.indexOf(sinTildes(s)); return k < 0 ? 99 : k; };
 /** «PANADERÍA» → «Panadería»; las que ya vienen escritas normal no cambian. */
@@ -139,8 +146,12 @@ export function armarTarjetas(fuentes: FuenteReceta[]): Tarjeta[] {
   const porClave = new Map<string, FuenteReceta>();
   for (const f of fuentes) for (const k of f.claves) if (!porClave.has(k)) porClave.set(k, f);
   for (const f of fuentes) porClave.set(f.ref, f); // la ref propia manda
+  // Lo que va como insumo suelto pero se llama igual que una sub-receta también cuenta como uso (no cambia el costo).
+  const basePorNombre = new Map<string, FuenteReceta>();
+  for (const f of fuentes) { const n = nombreBase(f.nombre); if (n && esBase(f) && !f.archivada && !basePorNombre.has(n)) basePorNombre.set(n, f); }
+  const recetaDe = (i: Ingrediente) => (i.ref ? porClave.get(i.ref) : undefined) ?? (esEmpaque(i) ? undefined : basePorNombre.get(nombreBase(i.nombre)));
   const usaDe = new Map(fuentes.map((f) => [f.ref, [...new Set(
-    f.detalle.ingredientes.filter((i) => i.cantidad > 0 && i.ref).map((i) => porClave.get(i.ref!)?.ref).filter((r): r is string => !!r && r !== f.ref),
+    f.detalle.ingredientes.filter((i) => i.cantidad > 0).map((i) => recetaDe(i)?.ref).filter((r): r is string => !!r && r !== f.ref),
   )]]));
 
   // Vigentes: las no archivadas y todo lo que ellas usan.
