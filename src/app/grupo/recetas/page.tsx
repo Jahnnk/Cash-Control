@@ -1,3 +1,4 @@
+import { BookOpen } from "lucide-react";
 import { BotonExcelCarta } from "./boton-excel-carta";
 import { ProduccionVsExcel } from "./produccion-vs-excel";
 import { NuevaReceta } from "./nueva-receta";
@@ -20,6 +21,10 @@ export default function RecetasPage() {
         </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {/* Todas las recetas de Atelier y las cafeterías en un solo Word (29-dic-2026). */}
+          <a href="/api/recetario?completo=1" className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-primary bg-white border border-primary/40 hover:bg-emerald-50 rounded-xl whitespace-nowrap">
+            <BookOpen className="w-4 h-4" /> Recetario completo
+          </a>
           <BotonExcelCarta />
           <NuevaReceta />
         </div>

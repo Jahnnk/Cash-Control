@@ -9,7 +9,7 @@
  */
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Loader2, Pencil, X } from "lucide-react";
+import { Download, Loader2, Pencil, X } from "lucide-react";
 import { getFichaProducto, type DatosFicha } from "@/app/actions/ficha-producto";
 import { getMenuDeProducto, type MenuDeProducto } from "@/app/actions/productos-panorama";
 import { VentasPorMes } from "@/components/productos/ventas-por-mes";
@@ -19,6 +19,7 @@ import { precioPorFoodCost, sugeridoCafeteria, sugeridosAtelier } from "@/lib/pr
 import { CUADRANTES, type Cuadrante } from "@/lib/productos/matriz-carta";
 import { Pastilla, Segmentado } from "@/components/productos/ui";
 import { FormatosVenta } from "./formatos-venta";
+import { ListaPasos, urlWord } from "@/app/grupo/recetas/preparacion";
 import { EditorDesdeFicha } from "@/components/productos/editor-desde-ficha";
 
 const soles = (n: number) => `S/ ${n.toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -47,7 +48,7 @@ export function FichaProducto({ cartaRef = null, recetaRef = null, nombreByte = 
   // Sube en 1 para volver a leer la ficha (tras «volver a lo del Excel»).
   const [vuelta, setVuelta] = useState(0);
   /** «Editar receta» abre aquí mismo el editor de Recetas y costos (10-dic-2026). */
-  const [editando, setEditando] = useState(false);
+  const [editando, setEditando] = useState<false | "ingredientes" | "preparacion">(false);
 
   useEffect(() => {
     let vivo = true;
@@ -111,6 +112,7 @@ export function FichaProducto({ cartaRef = null, recetaRef = null, nombreByte = 
                   onGuardado={(ref, precio) => { if (ref === ficha.cartaRef) setFicha((f) => f && { ...f, precios: { ...f.precios, carta: precio }, cambiadoAqui: f.cambiadoAqui || !!f.excel }); }} />
                 {ficha.alcance?.publico !== false && <Matriz f={ficha} menu={menu} error={errorMenu} />}
                 <Receta f={ficha} />
+                <Preparacion f={ficha} onEditar={ficha.puedeEditar && ficha.recetaRef && ficha.recetaSede ? () => setEditando("preparacion") : undefined} />
               </>
             )}
         </div>
@@ -121,7 +123,7 @@ export function FichaProducto({ cartaRef = null, recetaRef = null, nombreByte = 
             {acciones}
             <button onClick={onCerrar} className="rounded-lg px-4 py-2 text-sm text-gray-600 hover:bg-gray-50">Cerrar</button>
             {ficha?.recetaRef && (
-              <button onClick={() => (onEditarReceta && ficha.recetaSede === "atelier" ? onEditarReceta(ficha.recetaRef!) : setEditando(true))}
+              <button onClick={() => (onEditarReceta && ficha.recetaSede === "atelier" ? onEditarReceta(ficha.recetaRef!) : setEditando("ingredientes"))}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-light"><Pencil className="h-4 w-4" /> Editar receta</button>
             )}
           </div>
@@ -129,7 +131,7 @@ export function FichaProducto({ cartaRef = null, recetaRef = null, nombreByte = 
       </div>
     </div>
     {editando && ficha?.recetaRef && ficha.recetaSede && (
-      <EditorDesdeFicha sede={ficha.recetaSede} recetaRef={ficha.recetaRef}
+      <EditorDesdeFicha sede={ficha.recetaSede} recetaRef={ficha.recetaRef} pestana={editando}
         onCerrar={() => setEditando(false)}
         onGuardada={() => { setEditando(false); setVuelta((v) => v + 1); }} />
     )}
@@ -373,6 +375,37 @@ function Receta({ f }: { f: DatosFicha }) {
           </table>
         )}
         {f.merma > 0 && <p className="mt-1 text-[11px] text-gray-500">Merma de preparación: {Math.round(f.merma * 1000) / 10}%.</p>}
+      </div>
+    </details>
+  );
+}
+
+/** Preparación (29-dic-2026): los pasos, su Word y el botón para escribirla. Plegada, como la receta. */
+function Preparacion({ f, onEditar }: { f: DatosFicha; onEditar?: () => void }) {
+  const x = f.preparacion;
+  const pasos = x?.pasos ?? [];
+  const datos = [["Características", x?.caracteristicas], ["Recomendaciones", x?.recomendaciones], ["Vida útil", x?.vidaUtil], ["Almacenamiento", x?.almacenamiento], ["Rotulado", x?.rotulado]].filter(([, v]) => v);
+  return (
+    <details className="group rounded-xl border border-gray-200/80">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5">
+        <span className="text-[13px] font-semibold text-gray-900">Preparación</span>
+        <span className="text-xs text-gray-500">{pasos.length > 0 ? `${pasos.length} pasos` : "sin escribir"}<span className="ml-1 text-primary group-open:hidden">· ver</span></span>
+      </summary>
+      <div className="space-y-3 border-t border-gray-100 px-3 py-3">
+        {pasos.length > 0 ? <ListaPasos pasos={pasos} /> : <p className="text-xs text-gray-500">Todavía no tiene pasos.</p>}
+        {datos.map(([k, v]) => <p key={k} className="whitespace-pre-line text-xs text-gray-800"><span className="font-semibold text-gray-900">{k}: </span>{v}</p>)}
+        <div className="flex flex-wrap gap-2">
+          {onEditar && (
+            <button type="button" onClick={onEditar} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-light">
+              <Pencil className="h-3.5 w-3.5" /> {pasos.length > 0 ? "Cambiar preparación" : "Escribir preparación"}
+            </button>
+          )}
+          {onEditar && f.recetaRef && f.ingredientes.length > 0 && (
+            <a href={urlWord(f.recetaRef)} className="inline-flex items-center gap-1.5 rounded-lg border border-primary/40 px-3 py-1.5 text-xs font-medium text-primary hover:bg-emerald-50">
+              <Download className="h-3.5 w-3.5" /> Descargar Word
+            </a>
+          )}
+        </div>
       </div>
     </details>
   );

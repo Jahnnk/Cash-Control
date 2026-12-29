@@ -17,6 +17,7 @@ import { ListaPorCategorias, type FilaLista } from "./lista-categorias";
 import { refDeReceta } from "@/lib/recetas";
 import type { CatalogoCafeteria } from "@/lib/carta-sql";
 import type { CostoPreparacion } from "@/lib/costos-preparaciones";
+import { urlWord } from "./preparacion";
 import { EditorReceta, type Borrador } from "./editor-receta";
 
 const PRECIO_DEL_EXCEL = /\(precio del excel\)/i;
@@ -128,6 +129,10 @@ export function RecetasCafeteria({ abiertaDesdeInicio = false }: { abiertaDesdeI
             className="inline-flex items-center gap-1 text-xs font-medium text-gray-600 hover:text-primary hover:bg-primary-50 rounded-lg px-2 py-1.5 whitespace-nowrap">
             <Copy className="w-3.5 h-3.5" /> Duplicar
           </button>
+          <a href={urlWord(i.ref)} title="Descargar la receta en Word" aria-label={`Descargar ${i.nombre} en Word`}
+            className="inline-flex items-center gap-1 text-xs font-medium text-gray-600 hover:text-primary hover:bg-primary-50 rounded-lg px-2 py-1.5 whitespace-nowrap">
+            <Download className="w-3.5 h-3.5" /> Word
+          </a>
           <BotonRevisado revisada={revisadas[claveRev(i)]} cargando={revisando === claveRev(i)} onCambiar={(v) => void cambiarRevision(i, v)} nombre={i.nombre} />
           <button type="button" onClick={() => abrir(i)} className="text-xs font-medium text-primary hover:bg-primary-50 rounded-lg px-2.5 py-1.5 whitespace-nowrap">Editar</button>
           <button type="button" disabled={archivando === i.ref} onClick={() => void archivar(i, !archivada)}
@@ -213,7 +218,7 @@ export function RecetasCafeteria({ abiertaDesdeInicio = false }: { abiertaDesdeI
                     className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-xs font-medium text-white hover:opacity-90">
                     <Download className="h-3.5 w-3.5" /> Descargar
                   </a>
-                  <span className="text-[11px] text-gray-500">Sale de estas recetas: pasos, vida útil y medida de cocina se llenan en «Ficha para el recetario».</span>
+                  <span className="text-[11px] text-gray-500">Solo esta sección. Los pasos se escriben en cada receta, en la pestaña «Preparación».</span>
                 </div>
               )}
               <ListaPorCategorias filas={filasLista} orden={ORDEN} placeholder="Buscar receta, ej. roast beef" />

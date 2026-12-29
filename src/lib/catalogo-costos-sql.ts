@@ -14,7 +14,7 @@ import { catalogoEfectivo, type RecetaSistema } from "@/lib/recetas";
 import { ajustarCatalogo, factoresDe, preciosVigentes, type Factores, type FotoConArchivo, type PrecioVigente } from "@/lib/productos/precios-vigentes";
 import { esInsumoDelSistema } from "@/lib/precios-sugeridos";
 
-type Sql = NeonQueryFunction<false, false>;
+export type Sql = NeonQueryFunction<false, false>;
 
 export type Catalogo = {
   /** Lo que trajo el Excel, tal cual (incluye lo que las recetas reemplazan). */

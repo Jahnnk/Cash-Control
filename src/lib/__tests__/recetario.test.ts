@@ -1,39 +1,71 @@
-/** Recetario de cocina: fichas por sección, bases en orden, medida de cocina y sin líneas «se quita». */
+/** Recetario de cocina: tarjetas con bases, usos, totales, empaque, pasos con título y lo que falta. Datos inventados. */
 import { describe, it, expect } from "vitest";
-import { armarRecetario, lineaDe } from "../recetario";
-import type { RecetaSistema } from "../recetas";
+import { armarTarjetas, lineaDe, pasoDe, pasosDeTexto, porConfirmar, tarjetasCompletas, tarjetasDeSeccion, type FuenteReceta } from "../recetario";
+import { recetarioWord, recetaWord } from "../recetario-word";
+import type { DetalleReceta } from "../costos-preparaciones";
 
-const r = (id: number, nombre: string, tipo: "producto" | "preparacion", categoria: string, ings: { ref: string | null; nombre: string; cantidad: number; unidad?: string; cocina?: string }[], pasos?: string[]): RecetaSistema => ({
-  id, nombre, tipo, categoria, reemplaza: null,
-  detalle: { rendimiento: 1, merma: 0, ingredientes: ings.map((i) => ({ ref: i.ref, nombre: i.nombre, unidad: i.unidad ?? "g", cantidad: i.cantidad, ...(i.cocina ? { cocina: i.cocina } : {}) })), ...(pasos ? { ficha: { pasos } } : {}) },
+type Ing = { ref: string | null; nombre: string; cantidad: number; unidad?: string; cocina?: string };
+const f = (ref: string, nombre: string, tipo: FuenteReceta["tipo"], categoria: string, ings: Ing[], o: Partial<FuenteReceta> & { ficha?: DetalleReceta["ficha"] } = {}): FuenteReceta => {
+  const { ficha, ...resto } = o;
+  return {
+    ref, claves: [ref], nombre, tipo, categoria, sede: "Cafeterías", archivada: false,
+    detalle: { rendimiento: 1, merma: 0, ingredientes: ings.map((i) => ({ unidad: "g", ...i })), ...(ficha ? { ficha } : {}) }, ...resto,
+  };
+};
+
+const fuentes = [
+  f("REC:1", "Zeta", "producto", "Bebidas", [{ ref: "REC:3", nombre: "Base", cantidad: 30.612, cocina: "4 líneas" }, { ref: "X2", nombre: "Pan", cantidad: 0.25, unidad: "und" }, { ref: "X3", nombre: "Leche", cantidad: -153 }]),
+  f("REC:2", "Salsa", "preparacion", "Sub-recetas", [{ ref: "X1", nombre: "Tomate", cantidad: 500 }, { ref: "PK9", nombre: "Manga", cantidad: 1, unidad: "und" }], { archivada: true }),
+  f("REC:3", "Base", "preparacion", "Sub-recetas", [{ ref: "AT-9", nombre: "Salsa (precio interno sugerido)", cantidad: 100 }]),
+  f("REC:4", "Alfa", "producto", "Bebidas", [{ ref: "X4", nombre: "Agua", cantidad: 200, unidad: "ml" }], { ficha: { pasos: ["Servir: Con hielo."] } }),
+  f("REC:5", "Archivado", "producto", "Bebidas", [{ ref: "X4", nombre: "Agua", cantidad: 1 }], { archivada: true }),
+  f("REC:6", "GRAND: Alfa", "producto", "Adicional GRAND", [{ ref: "REC:3", nombre: "Base", cantidad: 5 }]),
+  f("REC:7", "Pan", "producto", "PANADERÍA", [{ ref: "X1", nombre: "Harina", cantidad: 1, unidad: "kg" }], { sede: "Atelier" }),
+];
+fuentes[1].claves.push("AT-9");
+
+describe("armarTarjetas", () => {
+  const todas = armarTarjetas(fuentes);
+  const de = (n: string) => todas.find((t) => t.nombre === n)!;
+  it("bases primero; productos de Atelier y luego cafeterías; sin archivadas ni GRAND, salvo la archivada que se usa", () => {
+    expect(tarjetasCompletas(todas).map((t) => `${t.codigo} ${t.nombre}`)).toEqual(["BASE 01 Base", "BASE 02 Salsa", "PRODUCTO 01 Pan", "PRODUCTO 02 Alfa", "PRODUCTO 03 Zeta"]);
+    expect(de("Archivado").codigo).toBeNull();
+    expect(de("Pan").seccion).toBe("Panadería");
+  });
+  it("dice en qué se usa, también por la otra ref de la receta, y no cuenta los GRAND", () => {
+    expect(de("Salsa").usadoEn).toEqual(["Base"]);
+    expect(de("Base").usadoEn).toEqual(["Zeta"]);
+  });
+  it("el empaque va aparte y no suma en el total", () => {
+    expect(de("Salsa")).toMatchObject({ total: "500 gr", empaque: ["Manga (1 und)"], lineas: [{ nombre: "Tomate", cantidad: "500", unidad: "gr" }] });
+  });
+  it("medida de cocina manda, fracciones legibles, sin notas del sistema ni lo que se quita", () => {
+    expect(de("Zeta").lineas).toEqual([{ nombre: "Base", cantidad: "4 líneas", unidad: "" }, { nombre: "Pan", cantidad: "¼", unidad: "und" }]);
+    expect(de("Base").lineas[0].nombre).toBe("Salsa");
+    expect(lineaDe({ ref: null, nombre: "a", unidad: "g", cantidad: 153.061 })?.cantidad).toBe("153");
+    expect(lineaDe({ ref: null, nombre: "b", unidad: "und", cantidad: 0.02 })?.cantidad).toBe("0,02");
+  });
+  it("una sección trae sus bases una sola vez y luego sus productos", () => {
+    expect(tarjetasDeSeccion(todas, "bebidas").map((t) => t.nombre)).toEqual(["Base", "Salsa", "Alfa", "Zeta"]);
+  });
+  it("genera los Word", async () => {
+    expect((await recetaWord(de("Alfa"), "01-01-2030")).subarray(0, 2).toString()).toBe("PK");
+    expect((await recetarioWord({ titulo: "completo", subtitulo: "x", codigo: "FT" }, tarjetasCompletas(todas), "01-01-2030")).length).toBeGreaterThan(5000);
+  });
 });
 
-const salsa = r(2, "Salsa", "preparacion", "Sub-recetas", [{ ref: "X1", nombre: "Tomate", cantidad: 500 }], ["Licuar."]);
-const base = r(3, "Base", "preparacion", "Sub-recetas", [{ ref: "REC:2", nombre: "Salsa", cantidad: 100 }]);
-const prod = r(1, "Zeta", "producto", "Bebidas", [
-  { ref: "REC:3", nombre: "Base", cantidad: 30.612, cocina: "4 líneas" },
-  { ref: "X2", nombre: "Pan", cantidad: 0.25, unidad: "und" },
-  { ref: "X3", nombre: "Leche entera", cantidad: -153 },
-]);
-const otro = r(4, "Alfa", "producto", "Bebidas", [{ ref: "X4", nombre: "Agua", cantidad: 200, unidad: "ml" }], ["Servir."]);
-
-describe("armarRecetario", () => {
-  const rec = armarRecetario("bebidas", [prod, salsa, base, otro, r(5, "Archivado", "producto", "Bebidas", [])], new Set(["REC:5"]));
-  it("productos de la sección, por nombre, numerados, sin archivados", () => {
-    expect(rec.productos.map((f) => `${f.numero} ${f.nombre}`)).toEqual(["01 Alfa", "02 Zeta"]);
-  });
-  it("las bases van primero lo que necesitan (salsa antes que la base)", () => {
-    expect(rec.productos[1].bases.map((b) => b.nombre)).toEqual(["Salsa", "Base"]);
-  });
-  it("medida de cocina manda, fracciones legibles y sin lo que se quita", () => {
-    expect(rec.productos[1].lineas).toEqual([
-      { nombre: "Base", cantidad: "4 líneas", unidad: "" },
-      { nombre: "Pan", cantidad: "¼", unidad: "und" },
+describe("preparación", () => {
+  it("limpia lo pegado: numeración, viñetas y asteriscos; une el título suelto; no toca «2 huevos» ni «1.5 kg»", () => {
+    expect(pasosDeTexto("1. **Mezclar:** Todo.\n\n- Batir:\nFuerte.\n2 huevos se agregan al final\n1.5 kg de harina\n3) Hornear")).toEqual([
+      "Mezclar: Todo.", "Batir: Fuerte.", "2 huevos se agregan al final", "1.5 kg de harina", "Hornear",
     ]);
-    expect(rec.faltanPasos).toEqual(["Zeta"]);
   });
-  it("redondea: 153.061 g → 153 gr; 2.45 ml → 2,5 ml", () => {
-    expect(lineaDe({ ref: null, nombre: "a", unidad: "g", cantidad: 153.061 })).toEqual({ nombre: "a", cantidad: "153", unidad: "gr" });
-    expect(lineaDe({ ref: null, nombre: "b", unidad: "ml", cantidad: 2.45 })?.cantidad).toBe("2,5");
+  it("separa el título del texto", () => {
+    expect(pasoDe("Batir: A velocidad alta: 5 min.")).toEqual({ titulo: "Batir", texto: "A velocidad alta: 5 min." });
+    expect(pasoDe("Servir frío")).toEqual({ titulo: null, texto: "Servir frío" });
+  });
+  it("lista lo que falta confirmar", () => {
+    expect(porConfirmar(null)).toEqual(["preparación", "características", "vida útil", "almacenamiento", "rotulado"]);
+    expect(porConfirmar({ pasos: ["x"], caracteristicas: "a", vidaUtil: "2 días" })).toEqual(["almacenamiento", "rotulado"]);
   });
 });
