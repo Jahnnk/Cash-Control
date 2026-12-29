@@ -7,6 +7,7 @@
  */
 
 import { Download } from "lucide-react";
+import { BotonVistaPrevia } from "@/components/productos/vista-previa-receta";
 import type { FichaTecnica } from "@/lib/costos-preparaciones";
 import { pasoDe, pasosDeTexto, porConfirmar } from "@/lib/recetario";
 
@@ -73,7 +74,8 @@ export function PestanaPreparacion({ textos, onTextos, filas, onFila, conPan, wo
         <p className="text-xs text-gray-500">Sale en el Word de la receta y en el recetario completo. No cambia el costo.</p>
         {wordRef && (
           <span className="flex flex-wrap items-center gap-2">
-            {sinGuardar && <span className="text-[11px] text-amber-700">Guarda primero: el Word sale con lo último guardado.</span>}
+            {sinGuardar && <span className="text-[11px] text-amber-700">Guarda primero: la vista previa y el Word salen con lo último guardado.</span>}
+            <BotonVistaPrevia recetaRef={wordRef} />
             <a href={urlWord(wordRef)} className="inline-flex items-center gap-1.5 rounded-lg border border-primary/40 bg-white px-3 py-1.5 text-xs font-medium text-primary hover:bg-emerald-50">
               <Download className="h-3.5 w-3.5" /> Descargar Word
             </a>

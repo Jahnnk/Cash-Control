@@ -190,6 +190,12 @@ export function armarTarjetas(fuentes: FuenteReceta[]): Tarjeta[] {
   return tarjetas;
 }
 
+/** La tarjeta de una receta, por su ref o por cualquiera de sus otras refs. */
+export function buscarTarjeta(fuentes: FuenteReceta[], todas: Tarjeta[], ref: string): Tarjeta | null {
+  const propia = (fuentes.find((f) => f.ref === ref) ?? fuentes.find((f) => f.claves.includes(ref)))?.ref;
+  return todas.find((t) => t.ref === propia) ?? null;
+}
+
 /** El recetario completo: todo lo que tiene código. */
 export const tarjetasCompletas = (todas: Tarjeta[]): Tarjeta[] => todas.filter((t) => t.codigo);
 

@@ -1,6 +1,6 @@
 /** Recetario de cocina: tarjetas con bases, usos, totales, empaque, pasos con título y lo que falta. Datos inventados. */
 import { describe, it, expect } from "vitest";
-import { armarTarjetas, lineaDe, pasoDe, pasosDeTexto, porConfirmar, tarjetasCompletas, tarjetasDeSeccion, type FuenteReceta } from "../recetario";
+import { armarTarjetas, buscarTarjeta, lineaDe, pasoDe, pasosDeTexto, porConfirmar, tarjetasCompletas, tarjetasDeSeccion, type FuenteReceta } from "../recetario";
 import { recetarioWord, recetaWord } from "../recetario-word";
 import type { DetalleReceta } from "../costos-preparaciones";
 
@@ -47,6 +47,11 @@ describe("armarTarjetas", () => {
   });
   it("una sección trae sus bases una sola vez y luego sus productos", () => {
     expect(tarjetasDeSeccion(todas, "bebidas").map((t) => t.nombre)).toEqual(["Base", "Salsa", "Alfa", "Zeta"]);
+  });
+  it("encuentra la tarjeta por su ref o por la otra ref de la receta", () => {
+    expect(buscarTarjeta(fuentes, todas, "REC:4")?.nombre).toBe("Alfa");
+    expect(buscarTarjeta(fuentes, todas, "AT-9")?.nombre).toBe("Salsa");
+    expect(buscarTarjeta(fuentes, todas, "NO")).toBeNull();
   });
   it("genera los Word", async () => {
     expect((await recetaWord(de("Alfa"), "01-01-2030")).subarray(0, 2).toString()).toBe("PK");

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { neon } from "@neondatabase/serverless";
 import { getSessionRole } from "@/lib/session-access";
-import { armarTarjetas, tarjetasCompletas, tarjetasDeSeccion } from "@/lib/recetario";
+import { armarTarjetas, buscarTarjeta, tarjetasCompletas, tarjetasDeSeccion } from "@/lib/recetario";
 import { leerFuentesRecetario } from "@/lib/recetario-sql";
 import { recetarioWord, recetaWord } from "@/lib/recetario-word";
 
@@ -32,8 +32,7 @@ export async function GET(req: Request) {
     let buf: Buffer;
     let nombre: string;
     if (receta) {
-      const ref = fuentes.find((f) => f.ref === receta)?.ref ?? fuentes.find((f) => f.claves.includes(receta))?.ref;
-      const x = todas.find((y) => y.ref === ref);
+      const x = buscarTarjeta(fuentes, todas, receta);
       if (!x) return NextResponse.json({ error: "Esa receta todavía no tiene ingredientes en el sistema." }, { status: 404 });
       buf = await recetaWord(x, fecha);
       nombre = `Receta_${x.nombre}`;
