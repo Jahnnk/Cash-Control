@@ -20,6 +20,7 @@ import { CUADRANTES, type Cuadrante } from "@/lib/productos/matriz-carta";
 import { Pastilla, Segmentado } from "@/components/productos/ui";
 import { FormatosVenta } from "./formatos-venta";
 import { ListaPasos, urlWord } from "@/app/grupo/recetas/preparacion";
+import { CuadroUsos } from "@/components/productos/usado-en";
 import { BotonVistaPrevia } from "@/components/productos/vista-previa-receta";
 import { EditorDesdeFicha } from "@/components/productos/editor-desde-ficha";
 
@@ -113,6 +114,7 @@ export function FichaProducto({ cartaRef = null, recetaRef = null, nombreByte = 
                   onGuardado={(ref, precio) => { if (ref === ficha.cartaRef) setFicha((f) => f && { ...f, precios: { ...f.precios, carta: precio }, cambiadoAqui: f.cambiadoAqui || !!f.excel }); }} />
                 {ficha.alcance?.publico !== false && <Matriz f={ficha} menu={menu} error={errorMenu} />}
                 <Receta f={ficha} />
+                {ficha.recetaRef && <CuadroUsos recetaRef={ficha.recetaRef} />}
                 <Preparacion f={ficha} onEditar={ficha.puedeEditar && ficha.recetaRef && ficha.recetaSede ? () => setEditando("preparacion") : undefined} />
               </>
             )}

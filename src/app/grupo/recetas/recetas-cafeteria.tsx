@@ -17,6 +17,7 @@ import { ListaPorCategorias, type FilaLista } from "./lista-categorias";
 import { refDeReceta } from "@/lib/recetas";
 import type { CatalogoCafeteria } from "@/lib/carta-sql";
 import type { CostoPreparacion } from "@/lib/costos-preparaciones";
+import { LineaUsos, useUsosDeRecetas } from "@/components/productos/usado-en";
 import { urlWord } from "./preparacion";
 import { EditorReceta, type Borrador } from "./editor-receta";
 
@@ -52,6 +53,7 @@ export function RecetasCafeteria({ abiertaDesdeInicio = false }: { abiertaDesdeI
     setBorrador({ id: null, nombre: "", tipo: "producto", categoria: null, detalle: { rendimiento: 1, merma: 0, ingredientes: [] }, reemplaza: null });
   }, [cat]);
 
+  const usos = useUsosDeRecetas(cat);
   const cargar = useCallback(async () => {
     const r = await getRecetasCafeteria();
     if (r.ok) { setCat(r.catalogo); setDeAtelier(r.deAtelier); setArchivadas(new Set(r.archivadas)); setRevisadas(r.revisadas); } else setError(r.error);
@@ -123,6 +125,7 @@ export function RecetasCafeteria({ abiertaDesdeInicio = false }: { abiertaDesdeI
               {i.detalle?.ingredientes.length ?? 0} ingredientes
               {revisar.length > 0 && <span className="text-amber-700"> · {revisar.join(" · ")}</span>}
             </div>
+            <LineaUsos uso={usos[i.ref]} />
           </div>
           <div className="text-sm tabular-nums text-gray-900 whitespace-nowrap">{soles4(i.costo)} <span className="text-gray-400 text-xs">/ {i.unidad}</span></div>
           <button type="button" onClick={() => duplicar(i)} title="Crear una receta nueva a partir de esta" aria-label={`Duplicar ${i.nombre}`}

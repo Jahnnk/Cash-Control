@@ -36,6 +36,15 @@ describe("armarTarjetas", () => {
     expect(de("Salsa").usadoEn).toEqual(["Base"]);
     expect(de("Base").usadoEn).toEqual(["Zeta"]);
   });
+  it("reconoce la sub-receta que va como insumo suelto con el mismo nombre, y no una parecida", () => {
+    const xs = armarTarjetas([
+      f("REC:1", "Granola Yayi's Kg", "producto", "Insumos / subrecetas", [{ ref: "A1", nombre: "Avena", cantidad: 5 }]),
+      f("REC:2", "Carne Asada - Roastbeef", "preparacion", "Sub-recetas", [{ ref: "A2", nombre: "Carne", cantidad: 5 }]),
+      f("REC:3", "Bowl", "producto", "Desayunos", [{ ref: "VA1", nombre: "Granola Yayi's", cantidad: 30 }]),
+      f("REC:4", "Sánguche", "producto", "Sánguches", [{ ref: "VA2", nombre: "Carne Asada Yayi's (Roast Beef)", cantidad: 90 }, { ref: "VA3", nombre: "Granola de chocolate", cantidad: 1 }]),
+    ]);
+    expect(xs.filter((t) => t.clase === "base").map((t) => [t.nombre, t.usadoEn])).toEqual([["Carne Asada - Roastbeef", ["Sánguche"]], ["Granola Yayi's Kg", ["Bowl"]]]);
+  });
   it("el empaque va aparte y no suma en el total", () => {
     expect(de("Salsa")).toMatchObject({ total: "500 gr", empaque: ["Manga (1 und)"], lineas: [{ nombre: "Tomate", cantidad: "500", unidad: "gr" }] });
   });
