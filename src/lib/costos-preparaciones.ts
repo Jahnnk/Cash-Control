@@ -88,8 +88,12 @@ export type Ingrediente = {
 export type FichaTecnica = {
   /** Pasos de preparación, en orden. */
   pasos?: string[];
+  /** Cómo debe quedar el producto final: textura, color, brillo (29-dic-2026). */
+  caracteristicas?: string | null;
   recomendaciones?: string | null;
   vidaUtil?: string | null;
+  almacenamiento?: string | null;
+  rotulado?: string | null;
 };
 
 export type DetalleReceta = {

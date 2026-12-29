@@ -16,7 +16,9 @@ import type { CostoPreparacion } from "@/lib/costos-preparaciones";
 
 type Abierto = { borrador: Borrador; catalogo: CostoPreparacion[]; archivados: string[]; precios?: PreciosVenta; secciones: string[]; deAtelier?: CostoPreparacion[] };
 
-export function EditorDesdeFicha({ sede, recetaRef, onCerrar, onGuardada }: {
+export function EditorDesdeFicha({ sede, recetaRef, onCerrar, onGuardada, pestana }: {
+  /** Abre directo en «Preparación» (29-dic-2026). */
+  pestana?: "ingredientes" | "preparacion";
   sede: "atelier" | "cafeterias";
   /** null = receta nueva de cafetería, en blanco (desde «Nuevo producto» de La carta, 10-dic-2026). */
   recetaRef: string | null;
@@ -95,6 +97,7 @@ export function EditorDesdeFicha({ sede, recetaRef, onCerrar, onGuardada }: {
   }
   return (
     <EditorReceta
+      pestanaInicial={pestana}
       sede={sede}
       borrador={abierto.borrador}
       catalogo={abierto.catalogo}

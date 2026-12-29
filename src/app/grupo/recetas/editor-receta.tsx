@@ -7,7 +7,7 @@
  */
 
 import { useMemo, useState } from "react";
-import { X, Plus, Trash2, Loader2, Save, RotateCcw, ChevronDown } from "lucide-react";
+import { X, Plus, Trash2, Loader2, Save, RotateCcw } from "lucide-react";
 import { useToast } from "@/components/toast-provider";
 import { TablaOrdenable, TbodyOrdenable } from "@/components/filas-ordenables";
 import { BuscadorCosto, TIPO_COSTO, soles4 } from "@/components/buscador-costo";
@@ -18,6 +18,7 @@ import { REF_LISTA_ATELIER, costoDeReceta, costoIngrediente, refDeReceta, type R
 import { parteDeAtelier } from "@/lib/recetas-cafeteria";
 import type { CostoPreparacion, DetalleReceta } from "@/lib/costos-preparaciones";
 import { Segmentado } from "@/components/productos/ui";
+import { PestanaPreparacion, fichaDeTextos, textosDe } from "./preparacion";
 import { CamposPrecio, EditarInsumo } from "./insumo-en-receta";
 import { RutaPreciosAtelier, RutaPreciosCafeteria, type PrecioRuta, rutaB2B } from "@/components/productos/ruta-precios";
 import { METAS, esViaInterno, sugeridoCafeteria, sugeridosAtelier } from "@/lib/precios-sugeridos";
@@ -52,7 +53,9 @@ const gramos = (n: number) => n.toLocaleString("es-PE", { maximumFractionDigits:
 const RECARGO_GRAND = 2;
 const UNIDADES: Record<CostoPreparacion["unidad"], string[]> = { kg: ["g", "kg"], l: ["ml", "l"], und: ["und"] };
 
-export function EditorReceta({ borrador, catalogo, archivados = [], precios: preciosIniciales, onCerrar, onGuardada, onPrecioGuardado, sede = "atelier", secciones = [], deAtelier }: {
+export function EditorReceta({ borrador, catalogo, archivados = [], precios: preciosIniciales, onCerrar, onGuardada, onPrecioGuardado, sede = "atelier", secciones = [], deAtelier, pestanaInicial = "ingredientes" }: {
+  /** Pestaña con la que abre (29-dic-2026): «Preparación» desde la ficha. */
+  pestanaInicial?: "ingredientes" | "preparacion";
   /** Cafeterías: insumos que solo están en la lista de Atelier; al guardar se agregan a la suya (23-dic-2026). */
   deAtelier?: CostoPreparacion[];
   /** Secciones de la carta (cafeterías): para el producto nuevo que va a la carta (28-nov-2026). */
@@ -89,12 +92,8 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
   const seccionActual = sede === "cafeterias" ? borrador.reemplaza?.categoria?.trim() ?? "" : "";
   const [seccion, setSeccion] = useState(seccionActual);
   // Ficha técnica para el recetario de cocina (27-nov-2026): pasos, recomendaciones, vida útil y medida de cocina.
-  const [fichaTexto, setFichaTexto] = useState({
-    pasos: (borrador.detalle.ficha?.pasos ?? []).join("\n"),
-    recomendaciones: borrador.detalle.ficha?.recomendaciones ?? "",
-    vidaUtil: borrador.detalle.ficha?.vidaUtil ?? "",
-  });
-  const [verFicha, setVerFicha] = useState(false);
+  const [fichaTexto, setFichaTexto] = useState(() => textosDe(borrador.detalle.ficha));
+  const [pestana, setPestana] = useState(pestanaInicial);
   // El % panadero es solo para panes (27-nov-2026: en una mermelada no tiene sentido). Se muestra si la receta ya lo
   // usa o si es de panadería; en lo demás queda un enlace chico por si una masa nueva lo necesita.
   const esDePan = /\b(pan|panes|panader|focaccia|ciabatta|brioche)/i.test(`${borrador.categoria ?? ""} ${borrador.nombre}`);
@@ -182,6 +181,7 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
     showToast(`${cambio.nombre}: guardado. Ya vale en todo el sistema.`);
   }
 
+  const ficha = fichaDeTextos(fichaTexto);
   const detalle: DetalleReceta = aplicarPanadero({
     rendimiento: Number(rendimiento) > 0 ? Number(rendimiento) : null,
     merma: Math.min(Math.max(Number(merma) || 0, 0), 95) / 100,
@@ -197,11 +197,7 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
       })),
     ...(borrador.detalle.byte?.length ? { byte: borrador.detalle.byte } : {}),
     ...(sede === "cafeterias" && tipo === "producto" && llevar ? { paraLlevar: true } : {}),
-    ...(fichaTexto.pasos.trim() || fichaTexto.recomendaciones.trim() || fichaTexto.vidaUtil.trim() ? { ficha: {
-      pasos: fichaTexto.pasos.split("\n").map((p) => p.replace(/^\s*\d+[.)-]?\s*/, "").trim()).filter(Boolean),
-      recomendaciones: fichaTexto.recomendaciones.trim() || null,
-      vidaUtil: fichaTexto.vidaUtil.trim() || null,
-    } } : {}),
+    ...(ficha ? { ficha } : {}),
     ...(!pan && prodDirecto ? { produccion: prodDirecto } : {}),
     ...(pan ? { panadero: { pesoMasa: Number(pesoMasa) || 0, piezas: Number(piezas) > 0 ? Number(piezas) : null, ...(prodId ? { produccion: prodId } : {}) } } : {}),
   });
@@ -298,7 +294,22 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
           </button>
         </div>
 
-        <div className="p-6 space-y-5">
+        <div className="px-6 pt-4">
+          <Segmentado tamano="sm" valor={pestana} onChange={setPestana} opciones={[
+            { valor: "ingredientes", etiqueta: "Ingredientes y costo" },
+            { valor: "preparacion", etiqueta: ficha?.pasos?.length ? `Preparación · ${ficha.pasos.length} pasos` : "Preparación" },
+          ]} />
+        </div>
+        {pestana === "preparacion" && (
+          <div className="p-6">
+            <h3 className="mb-3 text-sm font-semibold text-gray-900">{nombre || "Receta nueva"}</h3>
+            <PestanaPreparacion textos={fichaTexto} onTextos={setFichaTexto} filas={filas} conPan={pan}
+              onFila={(id, cambio) => setFilas((p) => p.map((f) => (f.id === id ? { ...f, ...cambio } : f)))}
+              wordRef={borrador.id !== null ? refDeReceta(borrador.id) : sede === "atelier" ? borrador.reemplaza?.ref ?? null : null}
+              sinGuardar={JSON.stringify(fichaDeTextos(textosDe(borrador.detalle.ficha))) !== JSON.stringify(ficha)} />
+          </div>
+        )}
+        <div className={`p-6 space-y-5 ${pestana === "preparacion" ? "hidden" : ""}`}>
           <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
             <label className="block">
               <span className="text-[11px] uppercase tracking-wide text-gray-500">Nombre</span>
@@ -510,12 +521,7 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
                               )}
                             </div>
                           ) : null}
-                          {verFicha && (
-                            <input value={f.cocina ?? ""} onChange={(e) => setFila(i, { cocina: e.target.value })} placeholder="En cocina: ej. 4 líneas, c/n"
-                              aria-label={`Medida en cocina de ${f.texto || "ingrediente"}`}
-                              className="mt-1 w-full rounded border border-dashed border-gray-300 px-2 py-0.5 text-[11px] text-gray-700" />
-                          )}
-                          {!pan && f.prod && (verFicha || f.uso || f.cdta) ? (
+                          {!pan && f.prod && (f.uso || f.cdta) ? (
                             <div className="mt-1 flex gap-1">
                               <input value={f.uso ?? ""} onChange={(e) => setFila(i, { uso: e.target.value })} placeholder="Uso: ej. sartén, olla"
                                 aria-label={`Uso de ${f.texto || "ingrediente"} en la hoja de producción`}
@@ -617,46 +623,6 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
             )}
           </div>
 
-          {/* Ficha para el recetario de cocina (27-nov-2026): plegada; no toca el costo. */}
-          <div className="rounded-xl border border-gray-200">
-            <button type="button" onClick={() => setVerFicha((v) => !v)} aria-expanded={verFicha}
-              className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left">
-              <span>
-                <span className="block text-sm font-medium text-gray-900">Ficha para el recetario</span>
-                <span className="block text-[11px] text-gray-500">
-                  {fichaTexto.pasos.trim()
-                    ? `${fichaTexto.pasos.split("\n").filter((p) => p.trim()).length} pasos${fichaTexto.vidaUtil.trim() ? " · vida útil" : ""}${fichaTexto.recomendaciones.trim() ? " · recomendaciones" : ""}`
-                    : "Pasos de preparación, recomendaciones, vida útil y medida de cocina. No cambia el costo."}
-                </span>
-              </span>
-              <ChevronDown className={`h-4 w-4 shrink-0 text-gray-400 transition-transform ${verFicha ? "rotate-180" : ""}`} />
-            </button>
-            {verFicha && (
-              <div className="space-y-3 border-t border-gray-100 px-4 py-3">
-                <p className="text-[11px] text-gray-500">La medida de cocina se escribe debajo de cada ingrediente (ej. «4 líneas», «2 rebanadas», «c/n»). Si la dejas vacía, el recetario usa la cantidad.</p>
-                <label className="block">
-                  <span className="text-[11px] uppercase tracking-wide text-gray-500">Preparación (un paso por línea)</span>
-                  <textarea value={fichaTexto.pasos} onChange={(e) => setFichaTexto((f) => ({ ...f, pasos: e.target.value }))} rows={6}
-                    placeholder={"Lavar y cortar la fruta.\nLicuar con el agua y el azúcar.\nServir en vaso con hielo."}
-                    className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
-                </label>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="block">
-                    <span className="text-[11px] uppercase tracking-wide text-gray-500">Recomendaciones</span>
-                    <textarea value={fichaTexto.recomendaciones} onChange={(e) => setFichaTexto((f) => ({ ...f, recomendaciones: e.target.value }))} rows={3}
-                      className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
-                  </label>
-                  <label className="block">
-                    <span className="text-[11px] uppercase tracking-wide text-gray-500">Vida útil</span>
-                    <textarea value={fichaTexto.vidaUtil} onChange={(e) => setFichaTexto((f) => ({ ...f, vidaUtil: e.target.value }))} rows={3}
-                      placeholder="ej. Se prepara al momento del pedido."
-                      className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
-                  </label>
-                </div>
-              </div>
-            )}
-          </div>
-
           {prod && (
             <div className="rounded-xl border border-gray-200 px-4 py-3 space-y-2">
               <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -734,13 +700,21 @@ export function EditorReceta({ borrador, catalogo, archivados = [], precios: pre
                 return null;
               } : undefined} />
           )}
+        </div>
+
+        <div className="space-y-2 px-6 pb-4 empty:hidden">
           {c.faltantes.length > 0 && (
             <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
               Sin precio: {c.faltantes.join(", ")}. Elige cada uno de la lista (o quítalo) para poder guardar.
             </p>
           )}
+          {/* Primera vez que se guarda una receta del Excel: su costo pasa a calcularse con sus ingredientes. */}
+          {sede !== "cafeterias" && borrador.id === null && excel && c.costo !== null && c.faltantes.length === 0 && Math.abs(c.costo - excel.costo) > 0.005 && (
+            <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+              Esta receta viene del Excel. Al guardarla, su costo se calcula con sus ingredientes: pasa de {soles4(excel.costo)} a {soles4(c.costo)} por {unidadCosto}.
+            </p>
+          )}
         </div>
-
         <div className="px-6 py-4 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2">
           <div>
             {borrador.id !== null && (

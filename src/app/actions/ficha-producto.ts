@@ -15,7 +15,7 @@ import { leerCatalogo } from "@/lib/catalogo-costos-sql";
 import { viajesDesdeCatalogos, type ViajeProducto } from "@/lib/productos/viaje-producto";
 import { leerCambiosCarta, leerCartaConCostos, leerCatalogoCafeteria } from "@/lib/carta-sql";
 import { costoIngrediente, refDeReceta } from "@/lib/recetas";
-import type { CostoPreparacion } from "@/lib/costos-preparaciones";
+import type { CostoPreparacion, FichaTecnica } from "@/lib/costos-preparaciones";
 import { enlazarCosto, type CostoCarta } from "@/lib/productos/costos-carta";
 import { leerPreciosB2BByte } from "@/lib/productos/precio-b2b-byte-sql";
 import type { PrecioB2BByte } from "@/lib/productos/precio-b2b-byte";
@@ -57,6 +57,8 @@ export type DatosFicha = {
   rendimiento: number | null;
   merma: number;
   ingredientes: LineaFicha[];
+  /** Pasos y textos de la preparación (29-dic-2026); null = sin escribir. */
+  preparacion: FichaTecnica | null;
   /** Por qué la receta no se ve (ej. el Excel no la trae). */
   sinReceta: string | null;
   /** Las secciones de la carta (para elegir una). */
@@ -198,6 +200,7 @@ export async function getFichaProducto(pedido: Pedido): Promise<{ ok: true; fich
         rendimiento: (recetaCafe ?? receta)?.detalle?.rendimiento ?? null,
         merma: (recetaCafe ?? receta)?.detalle?.merma ?? 0,
         ingredientes,
+        preparacion: (recetaCafe ?? receta)?.detalle?.ficha ?? null,
         sinReceta,
         secciones: [...new Set(costos.map((c) => c.seccion).filter((s): s is string => !!s))].sort((a, b) => a.localeCompare(b, "es")),
         excel: ex ? { precio: ex.precio, costo: ex.costo, seccion: ex.seccion } : null,

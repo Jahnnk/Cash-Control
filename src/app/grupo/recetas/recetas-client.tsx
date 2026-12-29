@@ -7,7 +7,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, AlertTriangle, Copy, Archive, ArchiveRestore } from "lucide-react";
+import { Loader2, AlertTriangle, Copy, Archive, ArchiveRestore, Download } from "lucide-react";
 import { archivarReceta, marcarRecetaRevisada, type Revisada, getPreciosVenta, getRecetas, type PreciosVenta } from "@/app/actions/recetas";
 import { TIPO_COSTO, soles4 } from "@/components/buscador-costo";
 import { Pastilla } from "@/components/productos/ui";
@@ -16,6 +16,7 @@ import { ListaPorCategorias, type FilaLista } from "./lista-categorias";
 import { costoDeReceta, refDeReceta, type RecetaSistema } from "@/lib/recetas";
 import type { Catalogo } from "@/lib/catalogo-costos-sql";
 import type { CostoPreparacion } from "@/lib/costos-preparaciones";
+import { urlWord } from "./preparacion";
 import { EditorReceta, type Borrador } from "./editor-receta";
 import { AsistenteReceta, type RecetaDePartida } from "./nueva-receta";
 import { FichaProducto } from "@/components/productos/ficha-producto";
@@ -137,6 +138,12 @@ export function RecetasClient() {
               className="inline-flex items-center gap-1 text-xs font-medium text-gray-600 hover:text-primary hover:bg-primary-50 rounded-lg px-2 py-1.5 whitespace-nowrap">
               <Copy className="w-3.5 h-3.5" /> Duplicar
             </button>
+          )}
+          {(i.detalle?.ingredientes.length ?? 0) > 0 && (
+          <a href={urlWord(i.ref)} title="Descargar la receta en Word" aria-label={`Descargar ${i.nombre} en Word`}
+            className="inline-flex items-center gap-1 text-xs font-medium text-gray-600 hover:text-primary hover:bg-primary-50 rounded-lg px-2 py-1.5 whitespace-nowrap">
+            <Download className="w-3.5 h-3.5" /> Word
+          </a>
           )}
           <BotonRevisado revisada={revisadas[claveRev(i)]} cargando={revisando === claveRev(i)} onCambiar={(v) => void revisar(i, v)} nombre={i.nombre} />
           <button type="button" onClick={() => setFicha(i.ref)} className="text-xs font-medium text-gray-700 hover:bg-gray-100 rounded-lg px-2.5 py-1.5 whitespace-nowrap">Abrir</button>

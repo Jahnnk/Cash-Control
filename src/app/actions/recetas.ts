@@ -148,15 +148,18 @@ export type RecetaInput = {
   reemplaza: string | null;
 };
 
-/** Pasos, recomendaciones y vida útil, limpios (sin vacíos, con topes). null si no hay nada. */
+/** Pasos y textos de la preparación, limpios (sin vacíos, con topes). null si no hay nada. */
 function fichaLimpia(f: DetalleReceta["ficha"]): DetalleReceta["ficha"] | null {
   if (!f || typeof f !== "object") return null;
   const texto = (t: unknown, max: number) => (typeof t === "string" && t.trim() ? t.trim().slice(0, max) : null);
-  const pasos = Array.isArray(f.pasos) ? f.pasos.map((p) => texto(p, 600)).filter((p): p is string => !!p).slice(0, 40) : [];
-  const recomendaciones = texto(f.recomendaciones, 2000);
-  const vidaUtil = texto(f.vidaUtil, 300);
-  if (pasos.length === 0 && !recomendaciones && !vidaUtil) return null;
-  return { ...(pasos.length ? { pasos } : {}), ...(recomendaciones ? { recomendaciones } : {}), ...(vidaUtil ? { vidaUtil } : {}) };
+  const pasos = Array.isArray(f.pasos) ? f.pasos.map((p) => texto(p, 2000)).filter((p): p is string => !!p).slice(0, 60) : [];
+  const textos = {
+    caracteristicas: texto(f.caracteristicas, 2000), recomendaciones: texto(f.recomendaciones, 2000),
+    vidaUtil: texto(f.vidaUtil, 300), almacenamiento: texto(f.almacenamiento, 300), rotulado: texto(f.rotulado, 300),
+  };
+  const llenos = Object.fromEntries(Object.entries(textos).filter(([, v]) => v));
+  if (pasos.length === 0 && Object.keys(llenos).length === 0) return null;
+  return { ...(pasos.length ? { pasos } : {}), ...llenos };
 }
 
 export async function guardarReceta(input: RecetaInput): Promise<{ ok: true; ref: string } | { ok: false; error: string }> {
