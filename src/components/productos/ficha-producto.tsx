@@ -109,7 +109,7 @@ export function FichaProducto({ cartaRef = null, recetaRef = null, nombreByte = 
                   <EnLaCarta f={ficha} onSeccion={(seccion) => setFicha((f) => f && { ...f, seccion, faltaSeccion: false, cambiadoAqui: f.cambiadoAqui || (!!f.excel && f.excel.seccion !== seccion) })}
                     onVolverAlExcel={() => setVuelta((v) => v + 1)} />
                 )}
-                {/* Entera o por porciones, con simulador (11-dic-2026). Solo si el producto viaja de Atelier a la cafetería. */}
+                {/* Entera o por porciones, con simulador (11-dic-2026). Solo si se vende de las dos formas. */}
                 <FormatosVenta key={ficha.viaje?.atRef ?? "-"} viaje={ficha.viaje} puedeGuardar={ficha.puedeEditar}
                   onGuardado={(ref, precio) => { if (ref === ficha.cartaRef) setFicha((f) => f && { ...f, precios: { ...f.precios, carta: precio }, cambiadoAqui: f.cambiadoAqui || !!f.excel }); }} />
                 {ficha.alcance?.publico !== false && <Matriz f={ficha} menu={menu} error={errorMenu} />}
@@ -287,15 +287,21 @@ function Matriz({ f, menu, error }: { f: DatosFicha; menu: MenuDeProducto | null
   const [sede, setSede] = useState<"0" | "2" | "3">("0");
   const [verVentas, setVerVentas] = useState(false);
   const v = menu ? menu.vistas[sede] ?? (sede === "0" ? menu : null) : null;
+  // Plegada con la respuesta a la vista, como la receta (29-dic-2026).
+  const t = menu?.encontrado ? menu.vistas["0"] ?? menu : null;
+  const resumen = !f.cartaRef ? "no está en la carta" : error ? "no se pudo leer" : !menu ? "leyendo ventas…" : !t ? "sin ventas en Byte"
+    : [t.cuadrante ? CUADRANTES[t.cuadrante].nombre : t.situacion === "prueba" ? "en prueba" : null, `${un(t.unidadesSemana)} por semana`, t.gananciaMes != null ? `gana ${soles(t.gananciaMes)} al mes` : null].filter(Boolean).join(" · ");
   return (
-    <section className="space-y-2 rounded-xl border border-gray-200/80 p-3" aria-label="En la carta">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-[13px] font-semibold text-gray-900">En la carta (matriz de ingeniería de menú)</h3>
+    <details className="group rounded-xl border border-gray-200/80">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5">
+        <span className="text-[13px] font-semibold text-gray-900">Cómo se vende</span>
+        <span className="text-right text-xs text-gray-500">{resumen}<span className="ml-1 text-primary group-open:hidden">· ver</span></span>
+      </summary>
+      <div className="space-y-2 border-t border-gray-100 p-3">
         {menu?.encontrado && (
           <Segmentado tamano="sm" valor={sede} onChange={setSede}
             opciones={SEDES_MATRIZ.map((o) => ({ ...o, deshabilitado: o.valor !== "0" && !menu.vistas[o.valor] }))} />
         )}
-      </div>
       {!f.cartaRef ? <p className="text-xs text-gray-500">No está en la carta de las cafeterías: no entra en la matriz.</p>
         : error ? <p className="text-xs text-red-700">{error}</p>
         : !menu ? <p className="flex items-center gap-2 text-xs text-gray-400"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Ubicando en la matriz con las ventas desde abril…</p>
@@ -331,7 +337,8 @@ function Matriz({ f, menu, error }: { f: DatosFicha; menu: MenuDeProducto | null
             {verVentas && <VentasPorMes historial={menu.historial} sede={sede} />}
           </div>
         )}
-    </section>
+      </div>
+    </details>
   );
 }
 
