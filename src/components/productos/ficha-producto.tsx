@@ -20,6 +20,7 @@ import { CUADRANTES, type Cuadrante } from "@/lib/productos/matriz-carta";
 import { Pastilla, Segmentado } from "@/components/productos/ui";
 import { FormatosVenta } from "./formatos-venta";
 import { ListaPasos, urlWord } from "@/app/grupo/recetas/preparacion";
+import { BotonVistaPrevia } from "@/components/productos/vista-previa-receta";
 import { EditorDesdeFicha } from "@/components/productos/editor-desde-ficha";
 
 const soles = (n: number) => `S/ ${n.toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -400,6 +401,7 @@ function Preparacion({ f, onEditar }: { f: DatosFicha; onEditar?: () => void }) 
               <Pencil className="h-3.5 w-3.5" /> {pasos.length > 0 ? "Cambiar preparación" : "Escribir preparación"}
             </button>
           )}
+          {onEditar && f.recetaRef && f.ingredientes.length > 0 && <BotonVistaPrevia recetaRef={f.recetaRef} />}
           {onEditar && f.recetaRef && f.ingredientes.length > 0 && (
             <a href={urlWord(f.recetaRef)} className="inline-flex items-center gap-1.5 rounded-lg border border-primary/40 px-3 py-1.5 text-xs font-medium text-primary hover:bg-emerald-50">
               <Download className="h-3.5 w-3.5" /> Descargar Word
