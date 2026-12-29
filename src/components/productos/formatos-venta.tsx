@@ -6,6 +6,10 @@
  * Dos usos (11-dic-2026): simular (escribir otro precio: no se guarda) y, si se decide, «Fijar en la carta»
  * (cambia el precio de carta de ese formato, con confirmación).
  * Datos: el viaje del producto (lib/productos/viaje-producto.ts).
+ *
+ * Desde el 29-dic-2026 («veo demasiada información en una sola ficha»): solo sale cuando de verdad hay que elegir
+ * entre entera y porciones, y plegado con la respuesta a la vista. Los productos hermanos (Bacon Melt, Mixto… del
+ * mismo croissant) se comparan en La carta → Viaje del producto; su precio se simula en la ruta de la ficha.
  */
 
 import { useState } from "react";
@@ -47,33 +51,41 @@ export function FormatosVenta({ viaje, puedeGuardar = false, onGuardado }: {
     onGuardado?.(f.ref, precio);
   }
 
-  if (!viaje || viaje.formatos.length === 0) return null;
+  const hayEntera = viaje?.formatos.some((f) => f.porciones === 1), hayPorciones = viaje?.formatos.some((f) => f.porciones > 1);
+  if (!viaje || !hayEntera || !hayPorciones) return null;
   const filas = viaje.formatos.map((f) => {
     const p = num(precios[f.ref] ?? "");
     const actual = base[f.ref] ?? f.cafeteria.precio;
     const precio = p > 0 ? p : actual;
     return { f, precio, actual, simulado: Math.abs(precio - actual) > 1e-9, hoy: simularFormato(f, actual), r: simularFormato(f, precio) };
   });
-  const mejor = filas.length > 1 ? filas.reduce((a, b) => (b.r.gana > a.r.gana ? b : a)) : null;
+  const mejor = filas.reduce((a, b) => (b.r.gana > a.r.gana ? b : a));
+  const entera = filas.find((x) => x.f.porciones === 1)!, enPorciones = filas.find((x) => x.f.porciones > 1)!;
+  const dif = enPorciones.r.gana - entera.r.gana;
 
   return (
-    <section className="rounded-xl border border-gray-200/80 p-3 sm:p-4 space-y-3" aria-label="Entera o por porciones">
-      <div>
-        <h3 className="text-sm font-semibold text-gray-900">¿Cómo deja más? Una unidad de Atelier en la cafetería</h3>
+    <details className="group rounded-xl border border-gray-200/80">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5">
+        <span className="text-[13px] font-semibold text-gray-900">¿Entera o por porciones?</span>
+        <span className="text-right text-xs text-gray-500">
+          {Math.abs(dif) < 0.005 ? "dejan lo mismo" : <>en porciones deja <b className={dif > 0 ? "text-emerald-700" : "text-red-700"}>{s2(Math.abs(dif))} {dif > 0 ? "más" : "menos"}</b></>}
+          <span className="ml-1 text-primary group-open:hidden">· ver</span>
+        </span>
+      </summary>
+      <div className="space-y-3 border-t border-gray-100 p-3">
         <p className="text-xs text-gray-500">
           {viaje.atelier ? <>Atelier la vende a <b className="text-gray-700">{s2(viaje.atelier.precio)}</b>. </> : null}
           Costo = lo que paga la cafetería más lo que le agrega. Escribe otro precio para simular: no se guarda hasta que tocas «Fijar en la carta».
         </p>
-      </div>
-      <div className={`grid gap-3 ${filas.length > 1 ? "sm:grid-cols-2" : ""}`}>
+      <div className="grid gap-3 sm:grid-cols-2">
         {filas.map(({ f, precio, actual, simulado, hoy, r }) => {
           const pasa = r.foodCost > f.metaCafeteria + 1e-9;
-          const dif = (a: number, b: number, fmt: (n: number) => string) => (simulado && Math.abs(a - b) > 1e-9 ? <span className={`ml-1 text-xs ${a > b ? "text-emerald-700" : "text-red-700"}`}>({a > b ? "+" : "−"}{fmt(Math.abs(a - b))})</span> : null);
+          const cambio = (a: number, b: number, fmt: (n: number) => string) => (simulado && Math.abs(a - b) > 1e-9 ? <span className={`ml-1 text-xs ${a > b ? "text-emerald-700" : "text-red-700"}`}>({a > b ? "+" : "−"}{fmt(Math.abs(a - b))})</span> : null);
           return (
-            <div key={f.ref} className={`rounded-xl border p-3 space-y-2 ${mejor?.f.ref === f.ref ? "border-emerald-300 bg-emerald-50/40" : "border-gray-200"}`}>
+            <div key={f.ref} className={`rounded-xl border p-3 space-y-2 ${mejor.f.ref === f.ref ? "border-emerald-300 bg-emerald-50/40" : "border-gray-200"}`}>
               <div className="flex items-start justify-between gap-2">
                 <p className="text-sm font-semibold text-gray-900">{titulo(f, viaje)}</p>
-                {mejor?.f.ref === f.ref && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-800">deja más</span>}
+                {mejor.f.ref === f.ref && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-800">deja más</span>}
               </div>
               <label className="flex items-center gap-2 text-xs text-gray-600">
                 {f.porciones > 1 ? "Precio por porción" : "Precio"} S/
@@ -87,17 +99,17 @@ export function FormatosVenta({ viaje, puedeGuardar = false, onGuardado }: {
               )}
               <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-sm">
                 <dt className="text-gray-500">Venta{f.porciones > 1 ? ` (${f.porciones} × ${s2(precio)})` : ""}</dt>
-                <dd className="text-right font-semibold tabular-nums text-gray-900">{s2(r.venta)}{dif(r.venta, hoy.venta, s2)}</dd>
+                <dd className="text-right font-semibold tabular-nums text-gray-900">{s2(r.venta)}{cambio(r.venta, hoy.venta, s2)}</dd>
                 <dt className="text-gray-500">Costo</dt>
                 <dd className="text-right tabular-nums text-gray-700">{s2(r.costo)}</dd>
                 <dt className="text-gray-500">Ganancia bruta</dt>
-                <dd className="text-right font-semibold tabular-nums text-emerald-700">{s2(r.gana)}{dif(r.gana, hoy.gana, s2)}</dd>
+                <dd className="text-right font-semibold tabular-nums text-emerald-700">{s2(r.gana)}{cambio(r.gana, hoy.gana, s2)}</dd>
                 <dt className="text-gray-500">Margen bruto</dt>
-                <dd className="text-right font-semibold tabular-nums text-emerald-700">{pct(r.margen)}{dif(r.margen, hoy.margen, pct)}</dd>
+                <dd className="text-right font-semibold tabular-nums text-emerald-700">{pct(r.margen)}{cambio(r.margen, hoy.margen, pct)}</dd>
                 <dt className="text-gray-500">Food cost</dt>
                 <dd className={`text-right tabular-nums ${pasa ? "font-semibold text-red-700" : "text-gray-700"}`} title={`Meta: hasta ${pct(f.metaCafeteria)}`}>{pct(r.foodCost)} <span className="text-[11px] text-gray-400">meta {pct(f.metaCafeteria)}</span></dd>
                 <dt className="text-gray-500">Grupo (Atelier + cafetería)</dt>
-                <dd className="text-right tabular-nums text-gray-700">{s2(r.ganaGrupo)}{dif(r.ganaGrupo, hoy.ganaGrupo, s2)}</dd>
+                <dd className="text-right tabular-nums text-gray-700">{s2(r.ganaGrupo)}{cambio(r.ganaGrupo, hoy.ganaGrupo, s2)}</dd>
               </dl>
               {simulado && puedeGuardar && (
                 <button type="button" disabled={ocupado !== null} onClick={() => void fijar(f, titulo(f, viaje), precio)}
@@ -110,16 +122,7 @@ export function FormatosVenta({ viaje, puedeGuardar = false, onGuardado }: {
           );
         })}
       </div>
-      {mejor && filas.length > 1 && (
-        <p className="text-xs text-gray-600">
-          Por porciones vs entera: {(() => {
-            const e = filas.find((x) => x.f.porciones === 1), p = filas.find((x) => x.f.porciones > 1);
-            if (!e || !p) return null;
-            const d = p.r.gana - e.r.gana;
-            return <>cada unidad deja <b className={d >= 0 ? "text-emerald-700" : "text-red-700"}>{s2(Math.abs(d))} {d >= 0 ? "más" : "menos"}</b> vendida en porciones.</>;
-          })()}
-        </p>
-      )}
-    </section>
+      </div>
+    </details>
   );
 }
