@@ -13,6 +13,7 @@ import { neon } from "@neondatabase/serverless";
 import { revalidatePath } from "next/cache";
 import { getSessionRole, requireFullSession } from "@/lib/session-access";
 import { leerCambiosCarta, leerCartaConCostos } from "@/lib/carta-sql";
+import { CLAVE_ORDEN_CARTA, limpiarOrden, validarOrden, type OrdenCarta } from "@/lib/productos/carta-orden";
 import { marcaDe, precioValido, type MarcaSistema } from "@/lib/productos/carta-sistema";
 import { claveByte, enlazarCosto } from "@/lib/productos/costos-carta";
 import { ORIGEN_DE, erroresDeAlta, refNueva, type LineaTienda, type RecetaCarta } from "@/lib/productos/receta-carta";
@@ -57,16 +58,18 @@ function mesesAtras(n: number): string[] {
   });
 }
 
-export async function getCarta(): Promise<{ ok: true; productos: ProductoCarta[]; secciones: string[] } | { ok: false; error: string }> {
+export async function getCarta(): Promise<{ ok: true; productos: ProductoCarta[]; secciones: string[]; orden: OrdenCarta | null } | { ok: false; error: string }> {
   if (!(await requireFullSession())) return { ok: false, error: "Solo dirección." };
   try {
-    const [{ costos, vinculos }, cambios, excel, ventas, archivados] = await Promise.all([
+    const [{ costos, vinculos }, cambios, excel, ventas, archivados, orden] = await Promise.all([
       leerCartaConCostos(sql),
       leerCambiosCarta(sql),
       (sql`SELECT ref, precio::float AS precio, costo::float AS costo, seccion FROM costos_carta` as unknown as Promise<{ ref: string; precio: number | null; costo: number; seccion: string | null }[]>).catch(() => []),
       (sql`SELECT product_name_raw AS nombre, SUM(units)::float AS u, SUM(revenue)::float AS r FROM product_month_sales
            WHERE business_id IN (2, 3) AND month = ANY(${mesesAtras(3)}::text[]) GROUP BY 1` as unknown as Promise<{ nombre: string; u: number; r: number }[]>).catch(() => []),
       (sql`SELECT clave FROM productos_archivados` as unknown as Promise<{ clave: string }[]>).catch(() => []),
+      // null = no se pudo leer: la carta sale por nombre y no se deja arrastrar (pisaría el orden guardado).
+      (sql`SELECT value FROM app_settings WHERE key = ${CLAVE_ORDEN_CARTA}` as unknown as Promise<{ value: unknown }[]>).then((r) => limpiarOrden(r[0]?.value)).catch(() => null),
     ]);
     const porRefCambio = new Map(cambios.map((c) => [c.ref, c]));
     const porRefExcel = new Map(excel.map((e) => [e.ref, e]));
@@ -99,7 +102,7 @@ export async function getCarta(): Promise<{ ok: true; productos: ProductoCarta[]
       // Lo que está fuera de la carta (exhibidor) va al final.
       .sort((a, b) => Number(!a.seccion) - Number(!b.seccion) || (a.seccion ?? "").localeCompare(b.seccion ?? "", "es") || a.nombre.localeCompare(b.nombre, "es"));
     const secciones = [...new Set(costos.map((c) => c.seccion).filter((s): s is string => !!s))].sort((a, b) => a.localeCompare(b, "es"));
-    return { ok: true, productos, secciones };
+    return { ok: true, productos, secciones, orden };
   } catch (e) {
     console.error("[getCarta] failed:", e);
     return { ok: false, error: "No se pudo leer la carta." };
@@ -266,6 +269,27 @@ export async function guardarDondeSeVende(input: { cartaRef: string; soloMostrad
     return { ok: false, error: "No se pudo guardar dónde se vende." };
   }
   revalidatePath("/grupo/carta");
+  return { ok: true };
+}
+
+/**
+ * El orden de los productos de UNA sección, al arrastrarlos en La carta (1-ene-2027). Una sola consulta: se junta con
+ * lo ya guardado de las otras secciones dentro de la base. Solo dirección.
+ */
+export async function guardarOrdenCarta(input: { seccion: string; refs: string[] }): Promise<{ ok: true } | { ok: false; error: string }> {
+  const role = await getSessionRole();
+  if (role?.kind !== "full") return { ok: false, error: "Solo la dirección puede cambiar el orden de la carta." };
+  const orden = validarOrden(input?.seccion, input?.refs);
+  if (!orden) return { ok: false, error: "No se pudo leer el nuevo orden." };
+  const quien = role.nombre ?? (role.quien === "kelly" ? "Kelly" : "Jahnn");
+  try {
+    await sql`INSERT INTO app_settings (key, value, updated_at, updated_by)
+              VALUES (${CLAVE_ORDEN_CARTA}, ${JSON.stringify({ [orden.seccion]: orden.refs })}::jsonb, now(), ${quien})
+              ON CONFLICT (key) DO UPDATE SET value = app_settings.value || EXCLUDED.value, updated_at = now(), updated_by = EXCLUDED.updated_by`;
+  } catch (e) {
+    console.error("[guardarOrdenCarta] failed:", e);
+    return { ok: false, error: "No se guardó el nuevo orden." };
+  }
   return { ok: true };
 }
 

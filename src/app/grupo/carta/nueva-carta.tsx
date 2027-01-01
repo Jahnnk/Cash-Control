@@ -16,6 +16,7 @@ import { sincronizarConControlCaja } from "@/app/actions/proveedores";
 import { alertaPorCosto, MESES_RONDA, proximaRonda, restarDias, revisarRegla, TOPE_REGLA_PCT, UMBRAL_ALZA_PCT, VENTANA_DIAS, type AlertaCosto } from "@/lib/productos/alerta-costo";
 import { Segmentado } from "@/components/productos/ui";
 import { armarCarta, type MenuCarta, type ProductoEnCarta } from "@/lib/productos/carta-menu";
+import type { OrdenCarta } from "@/lib/productos/carta-orden";
 import {
   calcularNuevaCarta, categoriasCarta, ESCENARIOS_CAIDA_NC, preciosPorCategoria, TOPE_CATEGORIA, ESCENARIOS_INSUMOS, leerPrecio, nivelDe, preciosPorNiveles, preciosSugeridos, resumenSalida, salidasSugeridas, sugerenciaSalida, TEXTO_NIVEL, TEXTO_SALIDA,
   type FilaNuevaCarta, type ProductoNuevaCarta, type ResumenNuevaCarta,
@@ -60,7 +61,7 @@ function leerSalen(): Set<string> | null {
   } catch { return null; }
 }
 
-export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[]; onAbrir: (ref: string) => void }) {
+export function NuevaCarta({ productos, orden, onAbrir }: { productos: ProductoEnCarta[]; orden: OrdenCarta; onAbrir: (ref: string) => void }) {
   const [menus, setMenus] = useState<{ juntas: Map<string, MenuCarta>; f: Record<string, MenuCarta>; c: Record<string, MenuCarta> } | null>(null);
   const [partidas, setPartidas] = useState<PartidaCafeteria[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -98,7 +99,7 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
   // La carta de mesa (sin temporada ni mostrador), con la sugerencia de Fonavi + Centro juntas.
   const base = useMemo<ProductoNuevaCarta[] | null>(() => {
     if (!menus) return null;
-    const carta = armarCarta(productos, menus.juntas);
+    const carta = armarCarta(productos, menus.juntas, orden);
     return carta.secciones.flatMap((s) => s.lineas.map((l) => ({
       ref: l.ref, nombre: l.nombre, seccion: s.seccion, titulo: s.titulo, precio: l.precio!,
       costo: l.costoInsumos != null && l.costoInsumos > 0 ? l.costoInsumos : null, metaPct: l.metaPct,
@@ -106,7 +107,7 @@ export function NuevaCarta({ productos, onAbrir }: { productos: ProductoEnCarta[
       sugerido: l.veredicto === "subir" ? l.precioSugerido : null,
       veredicto: l.veredicto,
     })));
-  }, [productos, menus]);
+  }, [productos, menus, orden]);
 
   // Los precios: lo guardado en este navegador o, la primera vez, la sugerencia.
   useEffect(() => {
