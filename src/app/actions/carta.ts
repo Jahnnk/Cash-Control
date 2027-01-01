@@ -13,6 +13,7 @@ import { neon } from "@neondatabase/serverless";
 import { revalidatePath } from "next/cache";
 import { getSessionRole, requireFullSession } from "@/lib/session-access";
 import { leerCambiosCarta, leerCartaConCostos } from "@/lib/carta-sql";
+import { archivoDeCarta } from "@/lib/productos/carta-archivo";
 import { CLAVE_ORDEN_CARTA, limpiarOrden, validarOrden, type OrdenCarta } from "@/lib/productos/carta-orden";
 import { marcaDe, precioValido, type MarcaSistema } from "@/lib/productos/carta-sistema";
 import { claveByte, enlazarCosto } from "@/lib/productos/costos-carta";
@@ -45,6 +46,9 @@ export type ProductoCarta = {
   receta: RecetaCarta | null;
   /** Nombres con que Byte lo vendió en los últimos 3 meses, y si están archivados en Productos. */
   byte: { nombre: string; clave: string; archivado: boolean }[];
+  /** Archivado (ya no se vende): no sale en la carta. Y las claves que hay que quitar para devolverlo. */
+  retirado: boolean;
+  clavesArchivo: string[];
   /** Parte del costo que son productos de Atelier (AT-) a precio interno, según su desglose (0–1). */
   parteAtelier?: number;
 };
@@ -89,6 +93,7 @@ export async function getCarta(): Promise<{ ok: true; productos: ProductoCarta[]
       .map((c) => {
         const cambio = porRefCambio.get(c.ref);
         const ex = porRefExcel.get(c.ref);
+        const archivo = archivoDeCarta(c, byte.get(c.ref) ?? [], arch);
         return {
           ref: c.ref, nombre: c.nombreCarta ?? c.nombre, seccion: c.seccion ?? null, origen: c.origen ?? null, enCarta: c.enCarta ?? null,
           temporada: c.temporada ?? null,
@@ -96,6 +101,7 @@ export async function getCarta(): Promise<{ ok: true; productos: ProductoCarta[]
           excel: ex ? { precio: ex.precio, costo: ex.costo, seccion: ex.seccion } : null,
           marca: marcaDe(cambio), actualizadoEl: cambio?.actualizadoEl ?? null, receta: cambio?.nuevo ? cambio.receta ?? null : null,
           byte: (byte.get(c.ref) ?? []).sort((a, b) => a.nombre.localeCompare(b.nombre, "es")),
+          retirado: archivo.retirado, clavesArchivo: archivo.claves,
           parteAtelier: c.parteAtelier ?? 0,
         };
       })

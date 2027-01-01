@@ -42,7 +42,7 @@ const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "s
 
 const aProducto = (p: ProductoCarta): ProductoEnCarta => ({
   ref: p.ref, nombre: p.nombre, seccion: p.seccion, origen: p.origen, enCarta: p.enCarta, precio: p.precio,
-  costoInsumos: p.costoInsumos, retirado: p.byte.length > 0 && p.byte.every((b) => b.archivado),
+  costoInsumos: p.costoInsumos, retirado: p.retirado,
   vendido: p.byte.some((b) => !b.archivado), parteAtelier: p.parteAtelier ?? 0,
   temporada: p.temporada ?? null, fueraDeTemporada: !!p.temporada?.length && !p.temporada.includes(mesLima()),
 });
@@ -53,7 +53,7 @@ const SEDES: { valor: "0" | "2" | "3"; etiqueta: string }[] = [
 ];
 
 export default function CartaPage() {
-  // Lo que trae getCarta tal cual: «Retirar» y «Volver a la carta» lo necesitan (nombres de Byte).
+  // Lo que trae getCarta tal cual: «Archivar» y «Volver a la carta» lo necesitan (nombres de Byte).
   const [crudos, setCrudos] = useState<ProductoCarta[] | null>(null);
   const [menus, setMenus] = useState<Map<string, MenuCarta> | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
@@ -109,7 +109,7 @@ export default function CartaPage() {
 
   const productos = useMemo(() => crudos?.map(aProducto) ?? null, [crudos]);
   const porRef = useMemo(() => new Map((crudos ?? []).map((p) => [p.ref, p])), [crudos]);
-  const retirados = useMemo(() => (crudos ?? []).filter((p) => p.byte.length > 0 && p.byte.every((b) => b.archivado)), [crudos]);
+  const retirados = useMemo(() => (crudos ?? []).filter((p) => p.retirado), [crudos]);
   const orden = useMemo<OrdenCarta>(() => ({ ...ordenLeido, ...movido }), [ordenLeido, movido]);
   const carta = useMemo(() => (productos ? armarCarta(productos, menus, orden) : null), [productos, menus, orden]);
 
@@ -135,21 +135,26 @@ export default function CartaPage() {
     setFicha(null);
     setAlta("asistente");
   };
-  // «Retirar» = archivar sus nombres de Byte en Productos (mismo concepto que Candidatos a reemplazo).
-  const retirar = async (p: ProductoCarta) => {
-    if (!window.confirm(`¿Retirar «${p.nombre}» de la carta? Se archiva en Productos y deja de evaluarse. Puedes volver a ponerlo.`)) return;
+  // Archivar (1-ene-2027, también lo que ya no se vende): el producto y los nombres de Byte que tenga, en la misma
+  // lista de Productos (lib/productos/carta-archivo.ts).
+  const archivar = async (p: ProductoCarta) => {
+    if (!window.confirm(`¿Archivar «${p.nombre}»? Sale de la carta y deja de evaluarse. No se borra: puedes devolverlo desde «Archivados», al final de la carta.`)) return;
     setOcupado(true);
-    const r = await archivarProductos(p.byte.filter((x) => !x.archivado).map((x) => ({ nombre: x.nombre, motivo: "sacado-de-carta" as const })));
+    const motivo = "sacado-de-carta" as const;
+    const r = await archivarProductos([{ nombre: p.nombre, motivo, cartaRef: p.ref }, ...p.byte.filter((x) => !x.archivado).map((x) => ({ nombre: x.nombre, motivo }))])
+      .catch(() => ({ ok: false as const, error: "No se pudo archivar. Intenta de nuevo." }));
     setOcupado(false);
+    if (!r.ok) { showToast(r.error, "error"); return; }
     setFicha(null);
-    setAviso(r.ok ? { tono: "ok", texto: `${p.nombre}: retirado de la carta.` } : { tono: "error", texto: r.error });
+    showToast(`${p.nombre}: archivado.`);
     await cargar();
   };
   const reactivar = async (p: ProductoCarta) => {
     setOcupado(true);
-    for (const x of p.byte.filter((y) => y.archivado)) await restaurarProducto(x.clave);
+    let ok = true;
+    for (const clave of p.clavesArchivo) ok = (await restaurarProducto(clave).catch(() => ({ ok: false }))).ok && ok;
     setOcupado(false);
-    setAviso({ tono: "ok", texto: `${p.nombre}: vuelve a la carta.` });
+    if (ok) showToast(`${p.nombre}: vuelve a la carta.`); else showToast(`No se pudo devolver «${p.nombre}» a la carta. Intenta de nuevo.`, "error");
     await cargar();
   };
   const enFicha = ficha ? porRef.get(ficha) ?? null : null;
@@ -325,7 +330,7 @@ export default function CartaPage() {
           )}
 
           {retirados.length > 0 && (
-            <SeccionDesplegable titulo="Retirados de la carta" subtitulo="Archivados en Productos: no se evalúan. Puedes volver a ponerlos."
+            <SeccionDesplegable titulo="Archivados" subtitulo="Ya no se venden: no salen en la carta ni se evalúan. Puedes devolverlos."
               resumen={<span className="text-xs text-gray-500">{retirados.length} productos</span>}>
               <ul className="divide-y divide-gray-100 max-w-2xl">
                 {retirados.filter((p) => coincide(p.nombre, p.seccion)).map((p) => (
@@ -362,8 +367,8 @@ export default function CartaPage() {
             <>
               {/* «Corregir» (formulario viejo de Nuevo producto) se quitó el 10-dic-2026: la receta se edita con
                   «Editar receta», el mismo editor de Recetas y costos. Un solo formulario por cosa. */}
-              {enFicha.byte.some((b) => !b.archivado) && (
-                <button type="button" disabled={ocupado} onClick={() => void retirar(enFicha)} className="rounded-lg px-4 py-2 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50">Retirar de la carta</button>
+              {!enFicha.retirado && (
+                <button type="button" disabled={ocupado} onClick={() => void archivar(enFicha)} className="rounded-lg px-4 py-2 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50">Archivar (ya no se vende)</button>
               )}
             </>
           )} />

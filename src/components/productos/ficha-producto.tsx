@@ -40,7 +40,7 @@ export function FichaProducto({ cartaRef = null, recetaRef = null, nombreByte = 
   onCerrar: () => void;
   /** En Recetas y costos: abre el editor ahí mismo. En otras pantallas, «Editar receta» lleva a Recetas y costos. */
   onEditarReceta?: (recetaRef: string) => void;
-  /** Botones extra al pie (La carta: «Retirar de la carta», «Corregir»). */
+  /** Botones extra al pie (La carta: «Archivar»). */
   acciones?: ReactNode;
 }) {
   const [ficha, setFicha] = useState<DatosFicha | null>(null);
