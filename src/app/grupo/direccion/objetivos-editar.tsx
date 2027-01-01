@@ -20,6 +20,7 @@ import type { ComparacionVentas } from "@/lib/comparacion-ventas";
 import { aumentoContra, metaDesdeAumento } from "@/lib/metas-avance";
 import { cambiosDelMes, leerNumero, textoDe, type Campo, type CambioMes, type Escrito } from "@/lib/objetivos-editar";
 import { ebitdaEsperado } from "@/lib/objetivos-tarjeta";
+import { ContraRitmo } from "./comparacion-ventas";
 import { nombreMes, pct1, soles2 } from "./objetivos-formato";
 import { ModalPresupuestoCelda } from "./presupuesto-celda";
 
@@ -37,7 +38,9 @@ export function EditarMes({ c, sede, businessId, k, contra, e, pres, mesActual, 
     venta: textoDe("venta", p.vendido), meta: textoDe("meta", c.meta), ebitda: textoDe("ebitda", e.meta), margen: textoDe("margen", e.margenMeta),
   }));
   // El % contra el año pasado y la utilidad neta no se guardan: calculan la meta y el EBITDA objetivo.
-  const base = k.tipo === "mes" || k.tipo === "mismos_dias" ? k.base : null;
+  const base = k.tipo === "mes" || k.tipo === "mismos_dias" || k.tipo === "ritmo" ? k.base : null;
+  // Aunque la pantalla compare con otro mes, aquí se dice contra qué ritmo se mide la sede.
+  const ritmo = c.comparacion?.tipo === "ritmo" ? c.comparacion : null;
   const impuestos = e.impuestosPct;
   const pctDe = (meta: string) => { const x = aumentoContra(leerNumero(meta), base); return x === null ? "" : r1(x).toFixed(1); };
   const utilidadDe = (ebitda: string) => { const x = leerNumero(ebitda); return x === null || impuestos === null ? "" : r1(x - impuestos).toFixed(1); };
@@ -124,7 +127,7 @@ export function EditarMes({ c, sede, businessId, k, contra, e, pres, mesActual, 
         <div className="space-y-4">
           {conVenta && (
             <Casilla nombre={NOMBRE.venta} unidad="S/" valor={escrito.venta ?? textoDe("venta", p.byte)} autoFocus={!abierto} onCambio={(v) => poner("venta", v)}
-              ayuda={<>{nombreMes(p.mes)}, todos los días del mes. Solo cambia la comparación.{p.byte !== null && <> El sistema tiene {soles2(p.byte)}.</>}</>}>
+              ayuda={ritmo ? <>Reparto estimado. No sirve para medir el crecimiento.</> : <>{nombreMes(p.mes)}, todos los días del mes. Solo cambia la comparación.{p.byte !== null && <> El sistema tiene {soles2(p.byte)}.</>}</>}>
               {p.aMano && p.byte !== null && escrito.venta !== null && <BotonChico onClick={() => poner("venta", null)}>Volver al valor del sistema</BotonChico>}
             </Casilla>
           )}
@@ -137,8 +140,14 @@ export function EditarMes({ c, sede, businessId, k, contra, e, pres, mesActual, 
                   <BotonChico onClick={() => { poner("meta", null); setPct(""); }}>Quitar meta</BotonChico>
                 )}
               </Casilla>
+              {ritmo && (
+                <div className="-mt-2 text-xs text-gray-600" aria-live="polite">
+                  <p>Ritmo real de {ritmo.anio}: <b className="tabular-nums text-gray-900">{soles2(ritmo.base)}</b></p>
+                  <ContraRitmo ritmo={ritmo} meta={metaNueva} />
+                </div>
+              )}
               {base !== null && (
-                <Casilla nombre={`Aumento contra ${k.tipo === "mismos_dias" ? `los mismos días de ${anioPasado}` : contra.replace(/^en /, "")}`} unidad="%" valor={pct}
+                <Casilla nombre={`Aumento contra ${k.tipo === "mismos_dias" ? `los mismos días de ${anioPasado}` : k.tipo === "ritmo" ? `su ritmo de ${k.anio}` : contra.replace(/^en /, "")}`} unidad="%" valor={pct}
                   ayuda="Escribe el % y el sistema calcula la meta."
                   onCambio={(v) => { setPct(v); const n = leerNumero(v); const m = n === null ? null : metaDesdeAumento(base, n); poner("meta", m === null ? "" : textoDe("meta", m)); }} />
               )}

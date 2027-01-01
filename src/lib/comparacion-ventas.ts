@@ -22,8 +22,20 @@ export type ComparacionVentas =
   | { tipo: "mismos_dias"; base: number; pct: number | null; pctMesCompleto: number | null }
   /** Con cierres, pero faltan ventas diarias del año pasado: no se inventa la base. */
   | { tipo: "sin_base"; faltan: string[]; pctMesCompleto: number | null }
-  /** La venta del año pasado de esa sede es un reparto: no se compara. */
+  /** La venta del año pasado es un reparto, pero la sede ya tiene ritmo propio: se compara contra ese ritmo. */
+  | { tipo: "ritmo"; base: number; pct: number | null; anio: string; diasAtencion: number }
+  /** La venta del año pasado es un reparto y no hay ritmo con qué comparar. */
   | { tipo: "sin_comparacion"; motivo: string };
+
+/** Menos que esto, hacia arriba o hacia abajo, es «igual a su ritmo». */
+const IGUAL_PCT = 0.5;
+
+/** La meta contra el ritmo de la sede. null si falta la meta. `porDia`: soles de más (o de menos, negativo) por día de atención. */
+export function contraRitmo(meta: number | null, r: { base: number; diasAtencion: number }): { pct: number; igual: boolean; porDia: number } | null {
+  if (meta === null || meta <= 0 || r.base <= 0 || r.diasAtencion <= 0) return null;
+  const pct = ((meta - r.base) / r.base) * 100;
+  return { pct, igual: Math.abs(pct) < IGUAL_PCT, porDia: (meta - r.base) / r.diasAtencion };
+}
 
 export type AtencionMes = { dias: number; motivo: string };
 
@@ -63,8 +75,13 @@ export function compararVentas(p: {
   sinComparacion: SinComparacion[];
   /** Días del año pasado en que la sede no abrió: no tienen venta, y no es un dato que falte. */
   cerradosAnioPasado?: Set<string>;
+  /** Lo que la sede vende a su ritmo en los días de atención del mes. Solo se usa si el año pasado es un reparto. */
+  ritmo?: { monto: number; anio: string; diasAtencion: number } | null;
 }): ComparacionVentas {
   const excepcion = p.sinComparacion.find((x) => x.businessId === p.businessId && x.mesDesde <= p.mesPasado && p.mesPasado <= x.mesHasta);
+  if (excepcion && p.ritmo && p.ritmo.monto > 0) {
+    return { tipo: "ritmo", base: p.ritmo.monto, pct: aumentoContra(p.meta, p.ritmo.monto), anio: p.ritmo.anio, diasAtencion: p.ritmo.diasAtencion };
+  }
   if (excepcion) return { tipo: "sin_comparacion", motivo: excepcion.motivo };
 
   const pctMesCompleto = aumentoContra(p.meta, p.ventaMesCompleto);
