@@ -11,7 +11,7 @@ import { DIAS_PRECIO_VIEJO } from "@/lib/insumos-ficha";
 import { leerTasas } from "@/lib/tasa-impuesto-sql";
 import type { TasaImpuesto } from "@/lib/tasa-impuesto";
 import { limpiarConfig, type ConfigCotizador } from "./config";
-import { nombreCliente } from "./mensaje";
+import { nombreClienteDe } from "./mensaje";
 import { sumarDias } from "./reglas";
 import type { FilaCotizacion, InsumoViejo } from "./vista";
 
@@ -39,7 +39,7 @@ export async function leerProductos(sql: Sql): Promise<ProductoCotizador[]> {
       const v = d.sku ? fechaDe.get(claveInsumo(origen, d.sku.split("·")[0])) : undefined;
       return v ? [v] : [];
     });
-    return { ref: c.ref, nombre: nombreCliente(c.nombre, c.nombreCarta), seccion: c.seccion!, precio: c.precio!, costo: c.costo > 0 ? c.costo : null, temporada: c.temporada ?? null, insumos };
+    return { ref: c.ref, nombre: nombreClienteDe(c), seccion: c.seccion!, precio: c.precio!, costo: c.costo > 0 ? c.costo : null, temporada: c.temporada ?? null, insumos };
   }).sort((a, b) => a.seccion.localeCompare(b.seccion, "es") || a.nombre.localeCompare(b.nombre, "es"));
 }
 

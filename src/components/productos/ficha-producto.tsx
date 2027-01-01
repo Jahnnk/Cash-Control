@@ -14,7 +14,7 @@ import { getFichaProducto, type DatosFicha } from "@/app/actions/ficha-producto"
 import { getMenuDeProducto, type MenuDeProducto } from "@/app/actions/productos-panorama";
 import { VentasPorMes } from "@/components/productos/ventas-por-mes";
 import { RutaPreciosAtelier, RutaPreciosCafeteria, rutaB2B, type GuardarPrecio, type PrecioRuta } from "@/components/productos/ruta-precios";
-import { guardarAlcanceVenta, guardarDondeSeVende, guardarPrecioVenta, guardarSeccionCarta, volverCartaAlExcel } from "@/app/actions/carta";
+import { guardarAlcanceVenta, guardarDondeSeVende, guardarNombreCarta, guardarPrecioVenta, guardarSeccionCarta, volverCartaAlExcel } from "@/app/actions/carta";
 import { precioPorFoodCost, sugeridoCafeteria, sugeridosAtelier } from "@/lib/precios-sugeridos";
 import { CUADRANTES, type Cuadrante } from "@/lib/productos/matriz-carta";
 import { Pastilla, Segmentado } from "@/components/productos/ui";
@@ -107,7 +107,7 @@ export function FichaProducto({ cartaRef = null, recetaRef = null, nombreByte = 
                 {/* Si no llega al público (elegido), la sección y la matriz de la carta no aplican (29-nov-2026). */}
                 {ficha.cartaRef && ficha.puedeEditar && ficha.alcance?.publico !== false && (
                   <EnLaCarta f={ficha} onSeccion={(seccion) => setFicha((f) => f && { ...f, seccion, faltaSeccion: false, cambiadoAqui: f.cambiadoAqui || (!!f.excel && f.excel.seccion !== seccion) })}
-                    onVolverAlExcel={() => setVuelta((v) => v + 1)} />
+                    onReleer={() => setVuelta((v) => v + 1)} />
                 )}
                 {/* Entera o por porciones, con simulador (11-dic-2026). Solo si se vende de las dos formas. */}
                 <FormatosVenta key={ficha.viaje?.atRef ?? "-"} viaje={ficha.viaje} puedeGuardar={ficha.puedeEditar}
@@ -121,7 +121,7 @@ export function FichaProducto({ cartaRef = null, recetaRef = null, nombreByte = 
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 px-4 py-4 sm:px-6">
-          <p className="text-[11px] text-gray-500">Los precios de venta y la sección se cambian aquí. La receta, con «Editar receta». Los precios de insumos, en Insumos y packaging.</p>
+          <p className="text-[11px] text-gray-500">El nombre, los precios de venta y la sección se cambian aquí. La receta, con «Editar receta». Los precios de insumos, en Insumos y packaging.</p>
           <div className="flex flex-wrap gap-2">
             {acciones}
             <button onClick={onCerrar} className="rounded-lg px-4 py-2 text-sm text-gray-600 hover:bg-gray-50">Cerrar</button>
@@ -160,8 +160,52 @@ function Ruta({ f, onGuardar, onAlcance }: { f: DatosFicha; onGuardar?: GuardarP
     alcance={f.alcance} onAlcance={onAlcance} />;
 }
 
+/** «Nombre en la carta» (1-ene-2027): antes solo se podía cambiar el de la receta, que es otro. */
+function NombreEnCarta({ f, onGuardado }: { f: DatosFicha; onGuardado: () => void }) {
+  const [valor, setValor] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function guardar() {
+    const n = (valor ?? "").replace(/\s+/g, " ").trim();
+    if (n === f.nombreCarta) { setValor(null); return; }
+    setOcupado(true); setError(null);
+    const r = await guardarNombreCarta({ cartaRef: f.cartaRef!, nombre: n }).catch(() => ({ ok: false as const, error: "No se pudo guardar el nombre." }));
+    setOcupado(false);
+    if (!r.ok) { setError(r.error); return; }
+    setValor(null);
+    onGuardado();
+  }
+
+  return (
+    <div className="mb-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span className="text-gray-500">Nombre en la carta:</span>
+        {valor !== null ? (
+          <>
+            <input autoFocus value={valor} maxLength={80} onChange={(e) => setValor(e.target.value)} aria-label="Nombre en la carta"
+              onKeyDown={(e) => { if (e.key === "Enter" && !ocupado) void guardar(); if (e.key === "Escape") { setValor(null); setError(null); } }}
+              className="w-64 max-w-full rounded-lg border border-gray-300 px-2 py-1 text-sm text-gray-900" />
+            <button type="button" disabled={ocupado} onClick={() => void guardar()} className="rounded-lg bg-primary px-3 py-1 font-medium text-white disabled:opacity-50">{ocupado ? "Guardando…" : "Guardar"}</button>
+            <button type="button" onClick={() => { setValor(null); setError(null); }} className="px-2 py-1 text-gray-600">Cancelar</button>
+          </>
+        ) : (
+          <>
+            <span className="font-medium text-gray-900">{f.nombreCarta}</span>
+            <button type="button" onClick={() => setValor(f.nombreCarta ?? "")} aria-label="Cambiar el nombre en la carta" className="inline-flex items-center gap-0.5 text-primary underline decoration-dotted">
+              <Pencil className="h-3 w-3" /> cambiar
+            </button>
+          </>
+        )}
+      </div>
+      {valor !== null && <p className="mt-1 text-[11px] text-gray-500">No cambia el nombre en Byte ni el de la receta.</p>}
+      {error && <p className="mt-1 text-red-700">{error}</p>}
+    </div>
+  );
+}
+
 /** Sección y «volver a lo del Excel» (lo que antes hacía «Cambiar» en la Carta de las cafeterías). */
-function EnLaCarta({ f, onSeccion, onVolverAlExcel }: { f: DatosFicha; onSeccion: (s: string) => void; onVolverAlExcel: () => void }) {
+function EnLaCarta({ f, onSeccion, onReleer }: { f: DatosFicha; onSeccion: (s: string) => void; onReleer: () => void }) {
   const [editando, setEditando] = useState(false);
   const [valor, setValor] = useState(f.seccion ?? "");
   const [ocupado, setOcupado] = useState(false);
@@ -203,17 +247,18 @@ function EnLaCarta({ f, onSeccion, onVolverAlExcel }: { f: DatosFicha; onSeccion
 
   async function volver() {
     const ex = f.excel;
-    const partes = ex ? [ex.precio != null ? `carta ${soles(ex.precio)}` : null, f.origen === "Atelier" ? `interno ${soles(ex.costo)}` : null, ex.seccion ? `sección «${ex.seccion}»` : null].filter(Boolean).join(", ") : "";
+    const partes = ex ? [ex.nombre !== f.nombreCarta ? `nombre «${ex.nombre}»` : null, ex.precio != null ? `carta ${soles(ex.precio)}` : null, f.origen === "Atelier" ? `interno ${soles(ex.costo)}` : null, ex.seccion ? `sección «${ex.seccion}»` : null].filter(Boolean).join(", ") : "";
     if (!window.confirm(`¿Volver a lo del Excel${partes ? ` (${partes})` : ""}? Se quitan los cambios hechos en el sistema a este producto.`)) return;
     setOcupado(true); setError(null);
     const r = await volverCartaAlExcel(f.cartaRef!);
     setOcupado(false);
     if (!r.ok) { setError(r.error); return; }
-    onVolverAlExcel();
+    onReleer();
   }
 
   return (
     <section className="rounded-xl border border-gray-200/80 px-3 py-2.5 text-xs" aria-label="Datos en la carta">
+      <NombreEnCarta f={f} onGuardado={onReleer} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <span className="text-gray-500">Sección de la carta:</span>
         {editando ? (
@@ -269,7 +314,7 @@ function EnLaCarta({ f, onSeccion, onVolverAlExcel }: { f: DatosFicha; onSeccion
       )}
       {f.cambiadoAqui && f.excel && (
         <p className="mt-1 text-[11px] text-gray-500">
-          Cambiado en el sistema. El Excel dice: {[f.excel.precio != null ? `carta ${soles(f.excel.precio)}` : null, f.origen === "Atelier" ? `interno ${soles(f.excel.costo)}` : null, f.excel.seccion ? `sección «${f.excel.seccion}»` : null].filter(Boolean).join(" · ")}.
+          Cambiado en el sistema. El Excel dice: {[f.excel.nombre !== f.nombreCarta ? `nombre «${f.excel.nombre}»` : null, f.excel.precio != null ? `carta ${soles(f.excel.precio)}` : null, f.origen === "Atelier" ? `interno ${soles(f.excel.costo)}` : null, f.excel.seccion ? `sección «${f.excel.seccion}»` : null].filter(Boolean).join(" · ")}.
         </p>
       )}
       {error && <p className="mt-1 text-red-700">{error}</p>}

@@ -23,6 +23,13 @@ export function nombreCliente(nombre: string, nombreCarta: string | null | undef
   return largo(b) >= largo(a) && b ? b : a;
 }
 
+/** Igual, si además Jahnn lo renombró en la ficha: manda el nombre nuevo, salvo donde la carta usa uno corto («Fresa»). */
+export function nombreClienteDe(c: { nombre: string; nombreCarta: string | null; nombreEnlace?: string | null }): string {
+  if (c.nombreEnlace === undefined) return nombreCliente(c.nombre, c.nombreCarta);
+  const antes = nombreCliente(c.nombre, c.nombreEnlace);
+  return antes === nombreCliente(c.nombreEnlace ?? c.nombre, null) ? nombreCliente(c.nombreCarta ?? c.nombre, null) : antes;
+}
+
 const minusculas = (s: string) => s.toLocaleLowerCase("es").replace(/yayi[’']?s/g, "Yayi's");
 const mayuscula = (s: string) => s.charAt(0).toLocaleUpperCase("es") + s.slice(1);
 
