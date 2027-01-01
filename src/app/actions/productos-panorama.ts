@@ -26,6 +26,7 @@ import {
   armarCandidatos, plazoDe, type AccionPlan, type Archivado, type Candidato, type Decision, type MotivoArchivo, type PlanConResultado,
   type PlanSede, type ProductoEnSede, type ResultadoCandidatos, type SedeCandidatos,
 } from "@/lib/productos/candidatos";
+import { claveCarta } from "@/lib/productos/carta-archivo";
 import { claveByte, enlazarCosto, type CostoCarta } from "@/lib/productos/costos-carta";
 import { unirPorFicha } from "@/lib/productos/unir-por-ficha";
 import { mesLima } from "@/lib/productos/carta-sistema";
@@ -620,13 +621,13 @@ async function calcularCandidatos(hastaMes: string): Promise<{ r: ResultadoCandi
       SELECT clave, nombre, motivo, archivado_por AS "archivadoPor",
              to_char(archivado_el AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS "archivadoEl",
              reemplazo, venta_dia_al_archivar::float AS "ventaDiaAlArchivar"
-      FROM productos_archivados WHERE clave NOT LIKE 'atelier:%'
+      FROM productos_archivados WHERE clave NOT LIKE 'atelier:%' AND clave NOT LIKE 'carta:%'
     ` as unknown as Promise<Archivado[]>).catch(() =>
       // Antes de la migración de decisiones: sin las columnas nuevas.
       (sql`
         SELECT clave, nombre, motivo, archivado_por AS "archivadoPor",
                to_char(archivado_el AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS "archivadoEl"
-        FROM productos_archivados WHERE clave NOT LIKE 'atelier:%'
+        FROM productos_archivados WHERE clave NOT LIKE 'atelier:%' AND clave NOT LIKE 'carta:%'
       ` as unknown as Promise<Archivado[]>).catch(() => [] as Archivado[])),
     (sql`
       SELECT clave, nombre, tipo, motivo, fecha_salida::text AS "fechaSalida", reemplazo, hasta::text AS hasta,
@@ -1100,13 +1101,15 @@ export async function archivarProductos(items: {
   ventaDia?: number | null;
   /** De «Qué sacar → Atelier»: se guarda aparte, para no esconderlo en las cafeterías. */
   atelier?: boolean;
+  /** De La carta: el producto mismo (su ref), no un nombre de Byte (lib/productos/carta-archivo.ts). */
+  cartaRef?: string;
 }[]): Promise<Res<{ archivados: number }>> {
   const role = await getSessionRole();
   if (role?.kind !== "full") return { ok: false, error: "Solo dirección." };
   const validos = (Array.isArray(items) ? items : [])
     .filter((i) => i?.nombre?.trim() && (i.motivo === "ya-no-se-vende" || i.motivo === "sacado-de-carta"))
     .map((i) => ({
-      clave: claveByte(i.nombre) ? (i.atelier === true ? CLAVE_ATELIER : "") + claveByte(i.nombre) : "", nombre: i.nombre.trim(), motivo: i.motivo,
+      clave: i.cartaRef !== undefined ? claveCarta(i.cartaRef) ?? "" : claveByte(i.nombre) ? (i.atelier === true ? CLAVE_ATELIER : "") + claveByte(i.nombre) : "", nombre: i.nombre.trim(), motivo: i.motivo,
       reemplazo: typeof i.reemplazo === "string" && i.reemplazo.trim() ? i.reemplazo.trim().slice(0, 120) : null,
       ventaDia: typeof i.ventaDia === "number" && Number.isFinite(i.ventaDia) ? i.ventaDia : null,
     }))

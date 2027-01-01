@@ -44,8 +44,8 @@ function hoja(wb: ExcelJS.Workbook, nombre: string, columnas: { titulo: string; 
 const ORIGEN: Record<string, string> = { Cafetería: "Se prepara en tienda", Atelier: "Lo hace Atelier", Externo: "Reventa" };
 
 /** El estado de un producto en la carta, en palabras. Exportada para probarla. */
-export function estadoEnCarta(p: Pick<ProductoCarta, "seccion" | "byte">): string {
-  if (p.byte.length > 0 && p.byte.every((b) => b.archivado)) return "Retirado";
+export function estadoEnCarta(p: Pick<ProductoCarta, "seccion" | "retirado">): string {
+  if (p.retirado) return "Retirado";
   return p.seccion ? "En carta" : "Exhibidor / fuera de carta";
 }
 

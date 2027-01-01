@@ -8,14 +8,14 @@ import type { ProductoCarta } from "@/app/actions/carta";
 
 const producto = (p: Partial<ProductoCarta>): ProductoCarta => ({
   ref: "CF-011", nombre: "Latte", seccion: "Café Caliente", origen: "Cafetería", enCarta: true, precio: 12, costo: 3, costoInsumos: 3,
-  excel: null, marca: { precio: false, costo: false, seccion: false, nuevo: false }, actualizadoEl: null, receta: null, byte: [], ...p,
+  excel: null, marca: { precio: false, costo: false, seccion: false, nuevo: false }, actualizadoEl: null, receta: null, byte: [], retirado: false, clavesArchivo: [], ...p,
 });
 
 describe("Excel de la carta", () => {
   it("el estado en la carta en palabras", () => {
     expect(estadoEnCarta(producto({}))).toBe("En carta");
     expect(estadoEnCarta(producto({ seccion: null }))).toBe("Exhibidor / fuera de carta");
-    expect(estadoEnCarta(producto({ byte: [{ nombre: "LATTE", clave: "latte", archivado: true }] }))).toBe("Retirado");
+    expect(estadoEnCarta(producto({ retirado: true }))).toBe("Retirado");
   });
 
   it("arma las hojas con la carta, los insumos y las recetas nuevas", async () => {

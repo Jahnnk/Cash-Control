@@ -238,7 +238,7 @@ export function NuevaCarta({ productos, orden, onAbrir }: { productos: ProductoE
           <p>
             El EBITDA de las tarjetas supone que el cliente pide otro producto de la carta. Si nadie lo reemplaza, se pierde
             como máximo lo que dejaban: {soles(salida.porSede[2]?.margen ?? 0)} al mes en Fonavi y {soles(salida.porSede[3]?.margen ?? 0)} en Centro
-            (precio − insumos). Sacarlo de verdad se hace en la ficha del producto: «Retirar de la carta».
+            (precio − insumos). Sacarlo de verdad se hace en la ficha del producto: «Archivar».
           </p>
           <button type="button" onClick={() => setSalen(new Set(salidasSugeridas(base)))} className="font-medium text-primary">Volver a la sugerencia de qué sale</button>
         </div>
