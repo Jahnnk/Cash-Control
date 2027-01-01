@@ -11,6 +11,7 @@
  */
 
 import { cartaPorMeta, esViaInterno, frenteMeta, metaCostoCarta, type FrenteMeta } from "@/lib/precios-sugeridos";
+import { ordenarSeccion, type OrdenCarta } from "./carta-orden";
 import type { Cuadrante } from "./matriz-carta";
 import { FACTOR_PASO_MAXIMO, TOPE_SUBIR, precioRedondo, riesgoDe } from "./subida-precios";
 
@@ -157,9 +158,9 @@ const pos = (s: string) => { const i = (ORDEN_CARTA as readonly string[]).indexO
 /**
  * La carta por sección, en el orden de la impresa. Lo retirado no sale. Lo que no está en la carta (exhibidor:
  * panes, tortas enteras, bolsas de infusión) va aparte en `fuera`.
- * `menus` = undefined mientras la matriz no llega.
+ * `menus` = undefined mientras la matriz no llega. `orden` = el que puso Jahnn arrastrando (sin él, por nombre).
  */
-export function armarCarta(productos: ProductoEnCarta[], menus: Map<string, MenuCarta> | undefined): { secciones: SeccionCarta[]; fuera: LineaCarta[]; temporada: LineaCarta[]; resumen: ResumenCarta } {
+export function armarCarta(productos: ProductoEnCarta[], menus: Map<string, MenuCarta> | undefined, orden: OrdenCarta = {}): { secciones: SeccionCarta[]; fuera: LineaCarta[]; temporada: LineaCarta[]; resumen: ResumenCarta } {
   const lineas = productos.filter((p) => !p.retirado && p.precio !== null && p.precio > 0)
     .map((p) => armarLinea(p, menus === undefined ? undefined : menus.get(p.ref) ?? null));
   // De temporada (11-dic-2026): bloque propio, fuera de la carta impresa y del mostrador de todo el año.
@@ -171,7 +172,7 @@ export function armarCarta(productos: ProductoEnCarta[], menus: Map<string, Menu
   const grupos = new Map<string, LineaCarta[]>();
   for (const l of enCarta) grupos.set(l.seccion!, [...(grupos.get(l.seccion!) ?? []), l]);
   const secciones = [...grupos].sort(([a], [b]) => pos(a) - pos(b) || a.localeCompare(b, "es"))
-    .map(([seccion, ls]) => ({ seccion, titulo: tituloSeccion(seccion), lineas: ls.sort((a, b) => a.nombre.localeCompare(b.nombre, "es")) }));
+    .map(([seccion, ls]) => ({ seccion, titulo: tituloSeccion(seccion), lineas: ordenarSeccion(ls, orden[seccion]) }));
 
   const porVeredicto = Object.fromEntries(Object.keys(VEREDICTOS).map((k) => [k, 0])) as Record<ClaveVeredicto, number>;
   for (const l of enCarta) porVeredicto[l.veredicto]++;

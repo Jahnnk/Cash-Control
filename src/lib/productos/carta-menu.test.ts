@@ -95,6 +95,12 @@ describe("armarCarta", () => {
     expect(resumen.porVeredicto["sin-ventas"]).toBe(1);
     expect(resumen.costoPctVendido).toBe(25); // 5 / 20 en los dos con ventas
   });
+  it("dentro de cada sección manda el orden guardado; las demás siguen por nombre", () => {
+    const ps = [["a", "Americano", "Café Caliente"], ["b", "Latte", "Café Caliente"], ["c", "Yayis", "Desayunos"], ["d", "Rústico", "Desayunos"]]
+      .map(([ref, nombre, seccion]) => prod({ ref, nombre, seccion }));
+    const refs = armarCarta(ps, undefined, { "Café Caliente": ["b", "a"] }).secciones.map((s) => s.lineas.map((l) => l.ref));
+    expect(refs).toEqual([["d", "c"], ["b", "a"]]);
+  });
   it("mientras no llegan las ventas, nadie tiene veredicto de ventas", () => {
     const { resumen } = armarCarta([prod()], undefined);
     expect(resumen.porVeredicto.esperando).toBe(1);

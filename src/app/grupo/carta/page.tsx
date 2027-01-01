@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Plus, Search } from "lucide-react";
-import { getCarta, type ProductoCarta } from "@/app/actions/carta";
+import { getCarta, guardarOrdenCarta, type ProductoCarta } from "@/app/actions/carta";
 import { archivarProductos, getMenuDeCarta, restaurarProducto } from "@/app/actions/productos-panorama";
 import { FichaProducto } from "@/components/productos/ficha-producto";
 import { Pastilla, SeccionDesplegable, Segmentado } from "@/components/productos/ui";
@@ -18,12 +18,15 @@ import { EditorDesdeFicha } from "@/components/productos/editor-desde-ficha";
 import { ViajeProductos } from "./viaje";
 import { CartaAtelier } from "./carta-atelier";
 import { NuevaCarta } from "./nueva-carta";
+import { LineaOrdenable, SeccionOrdenable } from "./seccion-ordenable";
+import { useToast } from "@/components/toast-provider";
 import { BuscadorProducto } from "@/app/grupo/productos/buscador-producto";
 import { VentasDeLaCarta, VentasYDatos } from "@/app/grupo/productos/grupo-productos-client";
 import { mesLima } from "@/lib/productos/carta-sistema";
 import {
   armarCarta, ORDEN_VEREDICTOS, VEREDICTOS, type ClaveVeredicto, type LineaCarta, type MenuCarta, type ProductoEnCarta,
 } from "@/lib/productos/carta-menu";
+import type { OrdenCarta } from "@/lib/productos/carta-orden";
 import { buscador } from "@/lib/productos/busqueda";
 
 /** Precio como en la carta impresa: 25, 2.5, 15.9. */
@@ -72,9 +75,16 @@ export default function CartaPage() {
   // «Nuevo producto» (10-dic-2026) = el mismo asistente de «Nueva receta»; lo de cafetería abre su editor aquí mismo.
   const [alta, setAlta] = useState<"asistente" | "cafeteria" | null>(null);
 
+  /** El orden guardado (null = no se pudo leer: no se arrastra) y, encima, lo que se movió en esta visita. */
+  const [ordenLeido, setOrdenLeido] = useState<OrdenCarta | null>(null);
+  const [movido, setMovido] = useState<OrdenCarta>({});
+  const guardado = useRef<OrdenCarta>({});
+  const turno = useRef<Record<string, number>>({});
+  const { showToast } = useToast();
+
   const cargar = useCallback(async () => {
     const r = await getCarta();
-    if (r.ok) setCrudos(r.productos); else setError(r.error);
+    if (r.ok) { setCrudos(r.productos); setOrdenLeido(r.orden); } else setError(r.error);
   }, []);
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect -- fetch al montar */
@@ -100,7 +110,25 @@ export default function CartaPage() {
   const productos = useMemo(() => crudos?.map(aProducto) ?? null, [crudos]);
   const porRef = useMemo(() => new Map((crudos ?? []).map((p) => [p.ref, p])), [crudos]);
   const retirados = useMemo(() => (crudos ?? []).filter((p) => p.byte.length > 0 && p.byte.every((b) => b.archivado)), [crudos]);
-  const carta = useMemo(() => (productos ? armarCarta(productos, menus) : null), [productos, menus]);
+  const orden = useMemo<OrdenCarta>(() => ({ ...ordenLeido, ...movido }), [ordenLeido, movido]);
+  const carta = useMemo(() => (productos ? armarCarta(productos, menus, orden) : null), [productos, menus, orden]);
+
+  // Se ve al instante y se guarda detrás. Si falla, vuelve a lo último guardado, salvo que ya haya otro cambio en
+  // camino en esa sección (ese lleva la lista completa y decide).
+  const mover = async (seccion: string, refs: string[], nombre: string) => {
+    const n = (turno.current[seccion] ?? 0) + 1;
+    turno.current[seccion] = n;
+    setMovido((m) => ({ ...m, [seccion]: refs }));
+    const r = await guardarOrdenCarta({ seccion, refs }).catch(() => ({ ok: false as const, error: "No se guardó el nuevo orden." }));
+    if (r.ok) { guardado.current[seccion] = refs; return; }
+    if (turno.current[seccion] !== n) return;
+    setMovido((m) => {
+      const previo = { ...m };
+      if (guardado.current[seccion]) previo[seccion] = guardado.current[seccion]; else delete previo[seccion];
+      return previo;
+    });
+    showToast(`${r.error} «${nombre}» volvió a su lugar.`, "error");
+  };
 
   const abrirAlta = () => {
     setAviso(null);
@@ -170,7 +198,7 @@ export default function CartaPage() {
       {vista === "atelier" && <CartaAtelier />}
       {/* «Cuadro de precios» (15-dic-2026, antes «Nueva carta»): armar los precios de la próxima carta y ver el EBITDA de cada sede. Solo simula. */}
       {vista === "nueva" && error && <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
-      {vista === "nueva" && productos && <NuevaCarta productos={productos} onAbrir={setFicha} />}
+      {vista === "nueva" && productos && <NuevaCarta productos={productos} orden={orden} onAbrir={setFicha} />}
       {vista === "datos" && <VentasYDatos />}
 
       {vista === "carta" && error && <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
@@ -243,9 +271,20 @@ export default function CartaPage() {
                 return (
                   <section key={s.seccion} className="break-inside-avoid mb-8">
                     <h2 className="text-2xl text-[#004C40] border-b border-[#098B5F]/40 pb-1 mb-3">{s.titulo}</h2>
-                    <ul className="space-y-2">
-                      {lineas.map((l) => <Linea key={l.ref} l={l} tenue={!resaltada(l)} onAbrir={() => setFicha(l.ref)} />)}
-                    </ul>
+                    {/* Buscando se ve solo una parte de la sección: ahí no se ordena. */}
+                    {busca || ordenLeido === null || lineas.length < 2 ? (
+                      <ul className="space-y-2">
+                        {lineas.map((l) => <Linea key={l.ref} l={l} tenue={!resaltada(l)} onAbrir={() => setFicha(l.ref)} />)}
+                      </ul>
+                    ) : (
+                      <SeccionOrdenable items={lineas} onMover={(refs, p) => void mover(s.seccion, refs, p.nombre)}>
+                        {lineas.map((l) => (
+                          <LineaOrdenable key={l.ref} item={l}>
+                            <CuerpoLinea l={l} tenue={!resaltada(l)} onAbrir={() => setFicha(l.ref)} />
+                          </LineaOrdenable>
+                        ))}
+                      </SeccionOrdenable>
+                    )}
                   </section>
                 );
               })}
@@ -300,6 +339,7 @@ export default function CartaPage() {
           )}
 
           <p className="text-xs text-gray-500 leading-relaxed">
+            Para cambiar el orden de una sección, arrastra el producto; en el celular, mantenlo presionado un momento.
             El % es lo que cuestan los insumos sobre el precio de carta. <span className="text-emerald-700">Verde</span> = holgado,
             <span className="text-red-700"> rojo</span> = pasa la meta: 30% si lo prepara la cafetería, 22% si lo hace Atelier y 55% si la cafetería porciona una torta de Atelier (precio interno).
             «Por semana» es de la sede elegida (o las dos juntas). El veredicto junta el costo con cómo se vende frente al resto de la carta de esa sede, desde abril.
@@ -332,32 +372,34 @@ export default function CartaPage() {
   );
 }
 
-function Linea({ l, tenue, onAbrir }: { l: LineaCarta; tenue: boolean; onAbrir: () => void }) {
+type PropsLinea = { l: LineaCarta; tenue: boolean; onAbrir: () => void };
+
+const Linea = (p: PropsLinea) => <li><CuerpoLinea {...p} /></li>;
+
+function CuerpoLinea({ l, tenue, onAbrir }: PropsLinea) {
   const v = VEREDICTOS[l.veredicto];
   return (
-    <li className={`transition-opacity ${tenue ? "opacity-25" : ""}`}>
-      <button type="button" onClick={onAbrir} className="w-full text-left group rounded-lg -mx-2 px-2 py-1 hover:bg-emerald-50/50">
-        <div className="flex items-baseline gap-2">
-          <span className="text-[15px] text-gray-900 group-hover:text-[#004C40]">{l.nombre}</span>
-          <span className="flex-1 border-b border-dotted border-gray-300 translate-y-[-3px]" />
-          <span className="text-[15px] font-medium text-gray-900 tabular-nums">{precioCarta(l.precio!)}</span>
-        </div>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5 text-xs">
-          {l.costoPct !== null
-            ? <span className={`tabular-nums font-medium ${COLOR_COSTO[l.frente!]}`}
-                title={`Insumos S/ ${l.costoInsumos!.toFixed(2)} de S/ ${l.precio!.toFixed(2)}. Meta ${l.metaPct}%${l.viaInterno ? " (lleva un producto de Atelier a precio interno)" : ""}.`}>
-                {l.costoPct.toFixed(0)}%
-              </span>
-            : <span className="text-gray-400">sin costo</span>}
-          {l.menu && l.menu.unidadesSemana > 0 && <span className="text-gray-500 tabular-nums">{un(l.menu.unidadesSemana)} por semana</span>}
-          {l.menu?.tendencia && <span className="text-gray-400">{l.menu.tendencia}</span>}
-          {l.veredicto !== "esperando" && (
-            <span title={l.veredicto === "subir" && l.precioMeta ? `Para llegar a la meta haría falta S/ ${precioCarta(l.precioMeta)}.${l.precioSugerido ? "" : " El paso más chico ya es mucho para una ronda: mejor en la siguiente carta."}` : v.ayuda}>
-              <Pastilla tono={v.tono}>{v.texto}{l.veredicto === "subir" && l.precioSugerido ? ` → ${precioCarta(l.precioSugerido)}` : ""}</Pastilla>
+    <button type="button" onClick={onAbrir} className={`w-full text-left group rounded-lg -mx-2 px-2 py-1 hover:bg-emerald-50/50 transition-opacity ${tenue ? "opacity-25" : ""}`}>
+      <div className="flex items-baseline gap-2">
+        <span className="text-[15px] text-gray-900 group-hover:text-[#004C40]">{l.nombre}</span>
+        <span className="flex-1 border-b border-dotted border-gray-300 translate-y-[-3px]" />
+        <span className="text-[15px] font-medium text-gray-900 tabular-nums">{precioCarta(l.precio!)}</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5 text-xs">
+        {l.costoPct !== null
+          ? <span className={`tabular-nums font-medium ${COLOR_COSTO[l.frente!]}`}
+              title={`Insumos S/ ${l.costoInsumos!.toFixed(2)} de S/ ${l.precio!.toFixed(2)}. Meta ${l.metaPct}%${l.viaInterno ? " (lleva un producto de Atelier a precio interno)" : ""}.`}>
+              {l.costoPct.toFixed(0)}%
             </span>
-          )}
-        </div>
-      </button>
-    </li>
+          : <span className="text-gray-400">sin costo</span>}
+        {l.menu && l.menu.unidadesSemana > 0 && <span className="text-gray-500 tabular-nums">{un(l.menu.unidadesSemana)} por semana</span>}
+        {l.menu?.tendencia && <span className="text-gray-400">{l.menu.tendencia}</span>}
+        {l.veredicto !== "esperando" && (
+          <span title={l.veredicto === "subir" && l.precioMeta ? `Para llegar a la meta haría falta S/ ${precioCarta(l.precioMeta)}.${l.precioSugerido ? "" : " El paso más chico ya es mucho para una ronda: mejor en la siguiente carta."}` : v.ayuda}>
+            <Pastilla tono={v.tono}>{v.texto}{l.veredicto === "subir" && l.precioSugerido ? ` → ${precioCarta(l.precioSugerido)}` : ""}</Pastilla>
+          </span>
+        )}
+      </div>
+    </button>
   );
 }
