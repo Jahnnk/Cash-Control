@@ -21,6 +21,11 @@ export type CostoCarta = {
   ref: string;
   nombre: string;
   nombreCarta: string | null;
+  /**
+   * Solo si Jahnn lo renombró en la ficha (1-ene-2027): el nombre de carta que tenía. Byte se sigue enlazando con este,
+   * para que renombrar no desconecte sus ventas. undefined = no se renombró.
+   */
+  nombreEnlace?: string | null;
   categoria: string | null;
   /** Lo que le cuesta a la cafetería una unidad (receta propia o precio interno de Atelier). */
   costo: number;
@@ -100,6 +105,10 @@ export function parecido(a: string, b: string): number {
 
 const UMBRAL = 0.8;
 
+/** El nombre de carta con que se busca en Byte: el de antes de renombrarlo, si se renombró. */
+export const nombreParaEnlazar = (i: { nombreCarta?: string | null; nombreEnlace?: string | null }): string | null =>
+  (i.nombreEnlace !== undefined ? i.nombreEnlace : i.nombreCarta) ?? null;
+
 /**
  * Parecido pesado por lo DISTINTIVO de cada palabra en la lista: "semilla"
  * aparece en dos productos y pesa mucho; "pan", "tipo", "molde" aparecen en
@@ -123,7 +132,7 @@ const FORMATO = new Set(["tipo", "molde", "normal", "ovalado", "grande", "bolsa"
 function pesosDe(lista: CostoCarta[]): (w: string) => number {
   const df = new Map<string, number>();
   for (const i of lista) {
-    for (const w of new Set([...palabras(i.nombre), ...(i.nombreCarta ? palabras(i.nombreCarta) : [])])) df.set(w, (df.get(w) ?? 0) + 1);
+    for (const w of new Set([...palabras(i.nombre), ...palabras(nombreParaEnlazar(i) ?? "")])) df.set(w, (df.get(w) ?? 0) + 1);
   }
   const n = Math.max(1, lista.length);
   return (w) => (FORMATO.has(w) || /^\d/.test(w) ? 0.3 : Math.log(1 + n / (df.get(w) ?? 1)));
@@ -154,14 +163,15 @@ export function enlazarCosto(
   const peso = pesosDe(lista);
   const puntuados = lista
     .filter(precioCalza)
-    .map((i) => ({
+    .map((i) => ({ i, corto: nombreParaEnlazar(i) }))
+    .map(({ i, corto }) => ({
       i,
-      p: Math.max(parecido(nombreByte, i.nombre), i.nombreCarta ? parecido(nombreByte, i.nombreCarta) : 0),
+      p: Math.max(parecido(nombreByte, i.nombre), corto ? parecido(nombreByte, corto) : 0),
       // Desempates, en orden: lo distintivo de las palabras; el nombre
       // principal del Excel (si dos dicen "Jugo de Piña" en carta, gana el
       // que SE LLAMA Jugo de Piña); que se venda en carta ("Sánguche de Pavo"
       // antes que el "Pavo" por kg que Atelier le vende a la cocina).
-      d: Math.max(parecidoPesado(nombreByte, i.nombre, peso), i.nombreCarta ? parecidoPesado(nombreByte, i.nombreCarta, peso) : 0),
+      d: Math.max(parecidoPesado(nombreByte, i.nombre, peso), corto ? parecidoPesado(nombreByte, corto, peso) : 0),
       m: parecido(nombreByte, i.nombre),
       c: i.precio !== null ? 1 : 0,
     }))

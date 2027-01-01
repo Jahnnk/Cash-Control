@@ -134,7 +134,7 @@ export async function guardarCambioCarta(input: { ref: string; precio: number | 
   if (costo !== null && item.origen === "Cafetería") return { ok: false, error: "Lo que se prepara en la cafetería toma el costo de su receta." };
   const anterior = (await leerCambiosCarta(sql)).find((c) => c.ref === ref);
   try {
-    if (precio === null && costo === null && seccion === null && !anterior?.nuevo) {
+    if (precio === null && costo === null && seccion === null && !anterior?.nuevo && !anterior?.nombreCarta) {
       await sql`DELETE FROM carta_sistema WHERE ref = ${ref}`;
     } else {
       await sql`
@@ -306,7 +306,48 @@ export async function volverCartaAlExcel(cartaRef: string): Promise<{ ok: true }
   const anterior = (await leerCambiosCarta(sql)).find((x) => x.ref === ref);
   if (!anterior) return { ok: true };
   if (anterior.nuevo) return { ok: false, error: "Es un producto creado en el sistema: no tiene datos del Excel." };
-  return guardarCambioCarta({ ref, precio: null, costo: null, seccion: null });
+  try {
+    await sql`DELETE FROM carta_sistema WHERE ref = ${ref} AND nuevo = false`;
+  } catch (e) {
+    console.error("[volverCartaAlExcel] failed:", e);
+    return { ok: false, error: "No se pudo guardar el cambio." };
+  }
+  revalidatePath("/grupo/recetas");
+  revalidatePath("/grupo/direccion");
+  revalidatePath("/grupo/productos");
+  return { ok: true };
+}
+
+/**
+ * El nombre que se lee en la carta, desde la ficha (1-ene-2027, pedido de Jahnn). No cambia el nombre de la receta ni
+ * el de Byte, y Byte se sigue enlazando con el nombre de antes (costos-carta.ts, nombreParaEnlazar).
+ */
+export async function guardarNombreCarta(input: { cartaRef: string; nombre: string }): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!(await requireFullSession())) return { ok: false, error: "Solo dirección." };
+  const ref = typeof input?.cartaRef === "string" ? input.cartaRef.trim() : "";
+  const nombre = typeof input?.nombre === "string" ? input.nombre.replace(/\s+/g, " ").trim() : "";
+  if (nombre.length < 2) return { ok: false, error: "Escribe el nombre." };
+  if (nombre.length > 80) return { ok: false, error: "El nombre es muy largo: máximo 80 letras." };
+  try {
+    const [cambios, excel] = await Promise.all([
+      leerCambiosCarta(sql),
+      sql`SELECT COALESCE(nombre_carta, nombre) AS nombre FROM costos_carta WHERE ref = ${ref}` as unknown as Promise<{ nombre: string }[]>,
+    ]);
+    const nuevo = cambios.some((c) => c.ref === ref && c.nuevo);
+    if (!nuevo && excel.length === 0) return { ok: false, error: "No encontré ese producto en la carta." };
+    // El mismo del Excel = sin cambio propio.
+    const valor = !nuevo && excel[0].nombre.trim() === nombre ? null : nombre;
+    await sql`INSERT INTO carta_sistema (ref, nombre_carta) VALUES (${ref}, ${valor})
+      ON CONFLICT (ref) DO UPDATE SET nombre_carta = EXCLUDED.nombre_carta, actualizado_el = NOW()`;
+    if (valor === null) await sql`DELETE FROM carta_sistema WHERE ref = ${ref} AND nuevo = false AND nombre IS NULL AND nombre_carta IS NULL AND seccion IS NULL AND precio IS NULL AND costo IS NULL`;
+  } catch (e) {
+    console.error("[guardarNombreCarta] failed:", e);
+    return { ok: false, error: "No se pudo guardar el nombre." };
+  }
+  revalidatePath("/grupo/recetas");
+  revalidatePath("/grupo/direccion");
+  revalidatePath("/grupo/productos");
+  return { ok: true };
 }
 
 export type OpcionesAlta = {

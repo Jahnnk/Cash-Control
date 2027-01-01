@@ -42,6 +42,7 @@ export function aplicarCartaSistema(excel: CostoCarta[], cambios: CambioCarta[])
       ...i,
       nombre: c.nombre ?? i.nombre,
       nombreCarta: c.nombreCarta ?? i.nombreCarta,
+      ...(c.nombreCarta ? { nombreEnlace: i.nombreCarta } : {}),
       categoria: c.categoria ?? i.categoria,
       origen: c.origen ?? i.origen,
       seccion: c.seccion ?? i.seccion,
@@ -55,7 +56,7 @@ export function aplicarCartaSistema(excel: CostoCarta[], cambios: CambioCarta[])
   for (const c of cambios) {
     if (!c.nuevo || enExcel.has(c.ref) || !c.nombre) continue;
     out.push({
-      ref: c.ref, nombre: c.nombre, nombreCarta: c.nombreCarta, categoria: c.categoria, origen: c.origen,
+      ref: c.ref, nombre: c.nombre, nombreCarta: c.nombreCarta, ...(c.nombreCarta && c.nombreCarta !== c.nombre ? { nombreEnlace: c.nombre } : {}), categoria: c.categoria, origen: c.origen,
       seccion: c.seccion, enCarta: c.seccion ? true : null, precio: c.precio, costo: c.costo ?? 0,
       insumos: null, desglose: null,
     });

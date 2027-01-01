@@ -27,6 +27,8 @@ export type LineaFicha = { nombre: string; cantidad: number | null; unidad: stri
 
 export type DatosFicha = {
   nombre: string;
+  /** Como se lee en la carta («Fresa» dentro de «Jugos»); null = no está en la carta. */
+  nombreCarta: string | null;
   /** Atelier = lo produce Atelier (va por precio interno a las cafeterías y a B2B); Cafetería = se prepara en tienda. */
   origen: "Atelier" | "Cafetería";
   seccion: string | null;
@@ -64,8 +66,8 @@ export type DatosFicha = {
   /** Las secciones de la carta (para elegir una). */
   secciones: string[];
   /** Lo que dice el Excel de este producto; null = no viene del Excel (creado en el sistema o fuera de la carta). */
-  excel: { precio: number | null; costo: number; seccion: string | null } | null;
-  /** Tiene algo cambiado en el sistema sobre lo del Excel (precio, precio interno o sección). */
+  excel: { nombre: string; precio: number | null; costo: number; seccion: string | null } | null;
+  /** Tiene algo cambiado en el sistema sobre lo del Excel (nombre, precio, precio interno o sección). */
   cambiadoAqui: boolean;
   /** Entera o por porciones (11-dic-2026): el viaje del producto si Atelier se lo vende a la cafetería. */
   viaje: ViajeProducto | null;
@@ -89,7 +91,7 @@ export async function getFichaProducto(pedido: Pedido): Promise<{ ok: true; fich
       leerCartaConCostos(sql),
       leerCambiosCarta(sql),
       (sql`SELECT ref, precio::float AS precio FROM precios_b2b` as unknown as Promise<{ ref: string; precio: number }[]>).catch(() => []),
-      (sql`SELECT ref, precio::float AS precio, costo::float AS costo, seccion FROM costos_carta` as unknown as Promise<{ ref: string; precio: number | null; costo: number; seccion: string | null }[]>).catch(() => []),
+      (sql`SELECT ref, COALESCE(nombre_carta, nombre) AS nombre, precio::float AS precio, costo::float AS costo, seccion FROM costos_carta` as unknown as Promise<{ ref: string; nombre: string; precio: number | null; costo: number; seccion: string | null }[]>).catch(() => []),
       (sql`SELECT ref, publico, b2b FROM alcance_venta` as unknown as Promise<{ ref: string; publico: boolean; b2b: boolean }[]>).catch(() => []),
       leerCatalogoCafeteria(sql).catch(() => null),
       // Precio interno de lo de Atelier que no está en la carta (galletas de cortesía, frosting en manga): 17-dic-2026.
@@ -182,7 +184,9 @@ export async function getFichaProducto(pedido: Pedido): Promise<{ ok: true; fich
           }
         })(),
         // El nombre completo (la carta tiene uno corto por sección: «De Lomito» dentro de «Empanadas»).
-        nombre: receta?.nombre ?? carta?.nombre ?? "",
+        // Si lo renombró en la ficha, ese.
+        nombre: (carta?.nombreEnlace !== undefined ? carta.nombreCarta : null) ?? receta?.nombre ?? carta?.nombre ?? "",
+        nombreCarta: carta ? carta.nombreCarta ?? carta.nombre : null,
         origen: deAtelier ? "Atelier" : "Cafetería",
         seccion: carta?.seccion ?? null,
         soloMostrador: !!carta && (carta.enCarta === false || !carta.seccion),
@@ -203,7 +207,7 @@ export async function getFichaProducto(pedido: Pedido): Promise<{ ok: true; fich
         preparacion: (recetaCafe ?? receta)?.detalle?.ficha ?? null,
         sinReceta,
         secciones: [...new Set(costos.map((c) => c.seccion).filter((s): s is string => !!s))].sort((a, b) => a.localeCompare(b, "es")),
-        excel: ex ? { precio: ex.precio, costo: ex.costo, seccion: ex.seccion } : null,
+        excel: ex ? { nombre: ex.nombre, precio: ex.precio, costo: ex.costo, seccion: ex.seccion } : null,
         cambiadoAqui: !!cambio && !cambio.nuevo,
       },
     };
